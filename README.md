@@ -5,7 +5,7 @@ A three-lane elemental survival game with optional camera motion controls and in
 ## Play on iPhone
 1. Open the HTTPS GitHub Pages site in Safari; refresh and verify the header reads The 3D Update 0.4. Use **Graphics → Auto** for the first match. If the view stutters, try **Low** or **Classic 2D**; the match and controls carry over.
 2. Tap Motion, then Enable camera. Allow camera access. First use downloads the tracking code, WebAssembly runtime and model.
-3. Set the phone on a stable surface, ideally in landscape, with shoulders, hips, elbows and wrists visible. Stand with relaxed arms until calibration completes (approximately 1.5 seconds of valid neutral frames).
+3. Set the phone on a stable surface, ideally in landscape, with shoulders, hips, elbows and wrists visible. The landscape layout expands the arena while keeping the HUD and touch buttons in view. Stand with relaxed arms until calibration completes (approximately 1.5 seconds of valid neutral frames).
 4. Hide settings or hold both hands overhead for about one second to start. Use the live action label to practice. Touch and keyboard remain available.
 
 | Gesture | Action |

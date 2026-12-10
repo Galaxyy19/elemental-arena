@@ -6,7 +6,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
-from test_motion import motion_page, serve, set_pose, wait_calibrated, wait_game
+from test_motion import check_landscape_layout, motion_page, serve, set_pose, wait_calibrated, wait_game
 
 THREE = 'https://unpkg.com/three@0.170.0/build/three.module.min.js'
 LOCAL_THREE = os.environ.get('THREE_MODULE_PATH')
@@ -141,6 +141,11 @@ def combat(browser, base, errors):
         assert page.locator('#arena3d').bounding_box()['height'] > 120
         wait_renderer(page, '3d')
         if width == 844:
+            layout = check_landscape_layout(page)
+            page.locator('.graphics summary').click()
+            check_landscape_layout(page)
+            page.locator('.graphics summary').click()
+            print('Landscape playfield:', json.dumps(layout), flush=True)
             save(page, 'landscape')
     context.close()
     print('Four elements, replay resource counts, renderer switching, context loss, and mobile sizes passed.', flush=True)
@@ -189,6 +194,12 @@ def motion(browser, base, errors):
     wait_calibrated(page)
     page.locator('#start').click()
     wait_game(page, "state === 'play' && game.enemies.length > 0")
+    page.set_viewport_size({'width': 844, 'height': 390})
+    if page.locator('#motionPanel').is_visible():
+        page.locator('#motionCollapse').click()
+    page.evaluate('window.scrollTo(0, 0)')
+    check_landscape_layout(page)
+    page.set_viewport_size({'width': 620, 'height': 750})
     page.wait_for_timeout(650)
     set_pose(page, 'cast')
     wait_game(page, 'game.charge > 0')
