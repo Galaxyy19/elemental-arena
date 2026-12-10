@@ -201,6 +201,10 @@ def motion(browser, base, errors):
     check_landscape_layout(page)
     page.set_viewport_size({'width': 620, 'height': 750})
     page.wait_for_timeout(650)
+    set_pose(page, 'step-left')
+    wait_game(page, 'game.lane === 0')
+    set_pose(page, 'neutral')
+    page.wait_for_timeout(500)
     set_pose(page, 'cast')
     wait_game(page, 'game.charge > 0')
     set_pose(page, 'block')
@@ -214,7 +218,7 @@ def motion(browser, base, errors):
     wait_game(page, "state === 'play'")
     wait_renderer(page, '3d')
     page.context.close()
-    print('Synthetic camera calibration, 3D casting and shielding, tracking-loss pause, and gesture resume passed.', flush=True)
+    print('Synthetic camera calibration, 3D step-to-dodge, casting and shielding, tracking-loss pause, and gesture resume passed.', flush=True)
 
 
 def main():

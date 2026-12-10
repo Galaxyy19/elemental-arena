@@ -308,11 +308,13 @@ export function createMotionControls(actions, getGameState) {
       return;
     }
 
-    const gesture = classify(body, baseline, Number(sensitivity.value), tracker.active);
+    const snapshot = getGameState();
+    const movement = snapshot.state === 'play' ? 'step' : 'lean';
+    const gesture = classify(body, baseline, Number(sensitivity.value), tracker.active, movement);
     if (gesture === 'block') lastBlockSeen = time;
     badge('Tracking · ' + fps + ' fps');
     feedback(NAMES[gesture]);
-    dispatch(gesture, time, getGameState());
+    dispatch(gesture, time, snapshot);
   }
 
   function loop(time) {

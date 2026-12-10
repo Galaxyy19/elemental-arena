@@ -12,7 +12,7 @@ A three-lane elemental survival game with optional camera motion controls and in
 |---|---|
 | One arm straight out sideways, near shoulder height | Repeated basic spell |
 | Cross wrists over chest | Hold shield |
-| Lean left/right, then return to neutral | Move one lane |
+| Take a small step left/right, then return to center | Dodge one lane |
 | Both arms straight out sideways | Special (requires full charge; return to neutral to rearm) |
 | Lean in selection menu | Previous/next element or upgrade |
 | Both wrists above shoulders, hold | Confirm selection, start, replay or resume |
@@ -34,8 +34,8 @@ Camera is opt-in, video only. The game has no frame upload or recording code. It
 - Use HTTPS and Safari rather than the GitHub source file preview.
 - Allow camera access in Safari website settings; if denied, re-enable and retry.
 - If tracking is slow, close other tabs and apps; use good lighting and the default Lite model. Sensitivity controls gesture thresholds, not camera quality.
-- If leaning goes the wrong direction, toggle Mirror controls and recalibrate.
-- Return to neutral between special, dodge and menu gestures. Keep both wrists and elbows visible for arm gestures. Start with Casual difficulty.
+- If a step moves you the wrong way, toggle Mirror controls and recalibrate.
+- Return to your calibrated position after each dodge. Stepping back to center rearms the gesture without moving you another lane. Return to neutral between special and menu gestures. Keep both wrists and elbows visible for arm gestures. Start with Casual difficulty.
 - Motion-held shield releases promptly when tracking is interrupted. A sustained loss of tracking pauses the match. Return into view, hold a neutral stance briefly, then raise hands or tap Resume.
 
 ## Development
