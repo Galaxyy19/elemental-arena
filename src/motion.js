@@ -1,0 +1,369 @@
+import { $, clamp } from './shared.js';
+import { visible, features, classify, calibrationSample, createCalibration, createGestureTracker } from './gestures.js';
+
+const CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21';
+const MODEL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
+const NAMES = {
+  neutral: 'Ready · neutral stance', cast: 'CAST · one arm extended',
+  block: 'SHIELD · wrists crossed', left: 'DODGE LEFT', right: 'DODGE RIGHT',
+  special: 'SPECIAL · both arms extended', confirm: 'CONFIRM · hands overhead',
+  uncertain: 'Hold a clear pose · keep your arms in view'
+};
+const BODY_LINKS = [[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28]];
+const BODY_POINTS = [11,12,13,14,15,16,23,24,25,26,27,28];
+
+async function loadPoseDetector() {
+  const { FilesetResolver, PoseLandmarker } = await import(CDN + '/vision_bundle.mjs');
+  const files = await FilesetResolver.forVisionTasks(CDN + '/wasm');
+  return PoseLandmarker.createFromOptions(files, {
+    baseOptions: { modelAssetPath: MODEL, delegate: 'CPU' },
+    runningMode: 'VIDEO', numPoses: 1, minPoseDetectionConfidence: 0.55,
+    minPosePresenceConfidence: 0.55, minTrackingConfidence: 0.55,
+    outputSegmentationMasks: false
+  });
+}
+
+function cameraError(error) {
+  switch (error?.name) {
+    case 'NotAllowedError': return 'Camera permission denied. Allow camera access in website settings, then try again.';
+    case 'NotFoundError': return 'No camera was found. Try another device.';
+    case 'NotReadableError': return 'Camera is busy or unavailable. Close other camera apps and retry.';
+    default: return 'Motion setup failed. Check your connection and retry. Touch and keyboard are still available.';
+  }
+}
+
+function setText(node, text) {
+  if (node.textContent !== text) node.textContent = text;
+}
+
+export function createMotionControls(actions, getGameState) {
+  const video = $('poseVideo'), canvas = $('poseCanvas'), context = canvas.getContext('2d');
+  const panel = $('motionPanel'), preview = $('motionPreview'), facing = $('cameraFacing');
+  const mirror = $('mirrorMotion'), sensitivity = $('motionSensitivity');
+  const calibration = createCalibration(), tracker = createGestureTracker();
+  // Calibration and gesture history belong to this input source, independently of the shared detector.
+  let modelPromise, detector, stream, session = 0, running = false, frameHandle;
+  let baseline, lastSeen, lastFrame, lastInfer, lastBlockSeen, lastState, menuIndex;
+  let lost, recoveryFrames, fps, fpsSince, fpsCount;
+
+  function badge(text) {
+    setText($('motionBadge'), text);
+    setText($('motionStripStatus'), text);
+  }
+
+  function feedback(text) {
+    setText($('motionFeedback'), text);
+    setText($('motionStripAction'), text);
+  }
+
+  function status(text) {
+    setText($('motionStatus'), text);
+  }
+
+  function progress(value) {
+    const rounded = String(Math.round(clamp(value, 0, 100)));
+    const bar = $('calProgress');
+    if (bar.getAttribute('aria-valuenow') === rounded) return;
+    bar.setAttribute('aria-valuenow', rounded);
+    $('calFill').style.width = rounded + '%';
+  }
+
+  function controls() {
+    $('cameraStart').disabled = running;
+    $('cameraStop').disabled = !running;
+    $('motionCalibrate').disabled = !running || !detector;
+    $('motionToggle').setAttribute('aria-expanded', String(!panel.hidden));
+    setText($('motionToggle'), running ? 'Motion on' : 'Motion');
+    $('motionStrip').hidden = !running;
+  }
+
+  function resetGestures() {
+    tracker.reset();
+    actions.blockOff('motion');
+  }
+
+  function stop(reason = 'Camera stopped. Touch and keyboard still work.') {
+    session++;
+    running = false;
+    baseline = null;
+    lastState = null;
+    resetGestures();
+    cancelAnimationFrame(frameHandle);
+    stream?.getTracks().forEach(track => track.stop());
+    stream = null;
+    video.pause();
+    video.srcObject = null;
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    progress(0);
+    status(reason);
+    badge('Camera off');
+    feedback('Motion off');
+    controls();
+  }
+
+  function startCalibration() {
+    if (!running || !detector || !stream) return;
+    resetGestures();
+    calibration.reset();
+    baseline = null;
+    lost = false;
+    recoveryFrames = 0;
+    lastSeen = lastBlockSeen = performance.now();
+    progress(0);
+    badge('Calibrating');
+    status('Face the camera with your arms relaxed. Hold still for about 1.5 seconds.');
+    feedback('Waiting for neutral stance');
+    if (getGameState().state === 'play') actions.pause();
+    controls();
+  }
+
+  async function startCamera() {
+    if (running) return;
+    panel.hidden = false;
+    controls();
+    if (!isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+      status('Camera access requires HTTPS or localhost.');
+      return;
+    }
+
+    const id = ++session;
+    running = true;
+    detector = null;
+    lastFrame = -1;
+    lastInfer = fps = fpsCount = 0;
+    controls();
+    badge('Requesting camera');
+    status('Allow camera access when prompted.');
+    try {
+      const opened = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: { facingMode: { ideal: facing.value }, width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 24, max: 30 } }
+      });
+      if (id !== session) {
+        opened.getTracks().forEach(track => track.stop());
+        return;
+      }
+      stream = opened;
+      for (const track of stream.getVideoTracks()) {
+        track.addEventListener('ended', () => {
+          if (id !== session) return;
+          if (getGameState().state === 'play') actions.pause();
+          stop('Camera disconnected. Re-enable it to continue motion play.');
+        }, { once: true });
+      }
+      video.srcObject = stream;
+      await video.play();
+      if (id !== session) return;
+      badge('Loading AI model');
+      status('Downloading the lightweight body-tracking model. First use requires internet.');
+      modelPromise ??= loadPoseDetector().catch(error => {
+        modelPromise = null;
+        throw error;
+      });
+      let timer;
+      const timeout = new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('Model load timeout')), 45000);
+      });
+      const loaded = await Promise.race([modelPromise, timeout]).finally(() => clearTimeout(timer));
+      if (id !== session) return;
+      detector = loaded;
+      startCalibration();
+      fpsSince = performance.now();
+      frameHandle = requestAnimationFrame(loop);
+    } catch (error) {
+      if (id === session) stop(cameraError(error));
+    }
+  }
+
+  function draw(pose) {
+    if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      preview.style.aspectRatio = canvas.width + '/' + canvas.height;
+    }
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    if (!pose) return;
+    context.lineWidth = Math.max(2, canvas.width / 160);
+    context.strokeStyle = '#9bf6ce';
+    context.fillStyle = '#e7fff5';
+    for (const [a, b] of BODY_LINKS) {
+      if (!visible(pose, a, 0.45) || !visible(pose, b, 0.45)) continue;
+      context.beginPath();
+      context.moveTo(pose[a].x * canvas.width, pose[a].y * canvas.height);
+      context.lineTo(pose[b].x * canvas.width, pose[b].y * canvas.height);
+      context.stroke();
+    }
+    for (const index of BODY_POINTS) {
+      if (!visible(pose, index, 0.45)) continue;
+      context.beginPath();
+      context.arc(pose[index].x * canvas.width, pose[index].y * canvas.height, Math.max(3, canvas.width / 110), 0, Math.PI * 2);
+      context.fill();
+    }
+  }
+
+  function dispatch(gesture, time, { state, chosen, game }) {
+    if (lastState !== state) {
+      lastState = state;
+      menuIndex = 0;
+      resetGestures();
+      panel.ownerDocument.querySelectorAll('.motion-selected').forEach(button => button.classList.remove('motion-selected'));
+    }
+    const accepted = tracker.observe(gesture, time);
+    if (accepted !== 'block' && time - lastBlockSeen >= 150) actions.blockOff('motion');
+    if (!accepted) return;
+    if (accepted !== 'block') actions.blockOff('motion');
+
+    if (state === 'play') {
+      if (accepted === 'block') actions.blockOn('motion');
+      else if (accepted === 'special') {
+        if (game.charge < 100) feedback('Special needs 100% charge');
+        actions.act(accepted);
+      } else if (accepted === 'cast' || accepted === 'left' || accepted === 'right') actions.act(accepted);
+      return;
+    }
+    if (accepted === 'confirm') {
+      if (state === 'paused') actions.pause();
+      if (state === 'upgrade') $('upgrades').children[menuIndex]?.click();
+      if (state === 'menu' || state === 'end') {
+        panel.hidden = true;
+        controls();
+        actions.start();
+        window.scrollTo(0, 0);
+      }
+      return;
+    }
+    if ((accepted !== 'left' && accepted !== 'right') || (state !== 'menu' && state !== 'upgrade')) return;
+    const buttons = [...$(state === 'menu' ? 'choices' : 'upgrades').children];
+    if (!buttons.length) return;
+    if (state === 'menu') menuIndex = buttons.findIndex(button => button.dataset.element === chosen);
+    menuIndex = (menuIndex + (accepted === 'left' ? -1 : 1) + buttons.length) % buttons.length;
+    if (state === 'menu') actions.select(buttons[menuIndex].dataset.element);
+    buttons.forEach((button, index) => button.classList.toggle('motion-selected', index === menuIndex));
+    feedback('Selected: ' + buttons[menuIndex].innerText.replace(/\n/g, ' '));
+  }
+
+  function missingPose(time) {
+    recoveryFrames = 0;
+    if (!baseline) {
+      calibration.reset();
+      progress(0);
+    }
+    if (time - lastSeen >= 150) resetGestures();
+    if (time - lastSeen >= 500) {
+      badge('Player not found');
+      feedback('Step into view · shoulders and hips');
+    }
+    if (baseline && !lost && time - lastSeen >= 1200) {
+      lost = true;
+      if (getGameState().state === 'play') actions.pause();
+      status('Tracking lost. Return to view and stand neutral, then raise both hands or tap Resume.');
+    }
+  }
+
+  function accept(pose, time) {
+    const body = features(pose, video.videoWidth / video.videoHeight, mirror.checked);
+    if (!body) {
+      missingPose(time);
+      return;
+    }
+    lastSeen = time;
+    if (lost) {
+      if (++recoveryFrames < 4) return;
+      lost = false;
+      resetGestures();
+      status('Player found. Stand neutral, then raise both hands or tap Resume.');
+    }
+    if (!baseline) {
+      const sample = calibrationSample(body);
+      if (!sample) {
+        calibration.reset();
+        progress(0);
+        feedback('Relax both arms and face forward');
+        return;
+      }
+      const result = calibration.observe(sample, time);
+      progress(result.progress);
+      if (result.baseline) {
+        baseline = result.baseline;
+        lastBlockSeen = time;
+        badge('Tracking ready');
+        status('Calibrated. Stand neutral before trying a gesture.');
+      }
+      return;
+    }
+
+    const gesture = classify(body, baseline, Number(sensitivity.value), tracker.active);
+    if (gesture === 'block') lastBlockSeen = time;
+    badge('Tracking · ' + fps + ' fps');
+    feedback(NAMES[gesture]);
+    dispatch(gesture, time, getGameState());
+  }
+
+  function loop(time) {
+    if (!running || !detector || !stream) return;
+    frameHandle = requestAnimationFrame(loop);
+    if (document.hidden || time - lastInfer < 40) return;
+    if (video.readyState < 2 || !video.videoHeight || video.currentTime === lastFrame) {
+      if (time - lastSeen >= 150) missingPose(time);
+      return;
+    }
+    lastInfer = time;
+    lastFrame = video.currentTime;
+    try {
+      const result = detector.detectForVideo(video, time);
+      const pose = result.landmarks?.[0];
+      fpsCount++;
+      if (time - fpsSince >= 1000) {
+        fps = Math.round(fpsCount * 1000 / (time - fpsSince));
+        fpsCount = 0;
+        fpsSince = time;
+      }
+      if (!panel.hidden) draw(pose);
+      accept(pose, time);
+    } catch {
+      if (getGameState().state === 'play') actions.pause();
+      stop('Tracking stopped unexpectedly. Re-enable camera or use touch controls.');
+    }
+  }
+
+  function updateMirror() {
+    video.classList.toggle('mirrored', mirror.checked);
+    canvas.classList.toggle('mirrored', mirror.checked);
+  }
+
+  $('motionToggle').onclick = () => {
+    panel.hidden = !panel.hidden;
+    controls();
+    if (!panel.hidden) panel.scrollIntoView({ block: 'nearest' });
+  };
+  $('motionCollapse').onclick = () => {
+    panel.hidden = true;
+    controls();
+    $('motionToggle').focus();
+  };
+  $('motionSettings').onclick = () => {
+    panel.hidden = false;
+    controls();
+    panel.scrollIntoView({ block: 'nearest' });
+  };
+  $('cameraStart').onclick = startCamera;
+  $('cameraStop').onclick = () => stop();
+  $('motionQuickStop').onclick = () => stop();
+  $('motionCalibrate').onclick = startCalibration;
+  facing.onchange = () => {
+    const wasRunning = running;
+    stop('Camera changed.');
+    mirror.checked = facing.value === 'user';
+    updateMirror();
+    if (wasRunning) startCamera();
+  };
+  mirror.onchange = () => { updateMirror(); startCalibration(); };
+  $('showVideo').onchange = () => video.classList.toggle('private', !$('showVideo').checked);
+  sensitivity.oninput = () => setText($('sensitivityValue'), sensitivity.value);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && running) stop('Camera stopped when the page was hidden. Re-enable to continue.');
+  });
+  addEventListener('pagehide', () => stop());
+  updateMirror();
+  controls();
+}

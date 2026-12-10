@@ -1,0 +1,199 @@
+import { clamp, lanes, playerY as py } from './shared.js';
+import { E } from './rules.js';
+
+export function createCanvasRenderer(canvas) {
+  const ctx = canvas.getContext('2d');
+  const { width: W, height: H } = canvas;
+  function ellipse(x, y, rx, ry, fill, stroke) {
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI*2);
+    if (fill) {
+      ctx.fillStyle = fill;
+      ctx.fill()
+    }
+    if (stroke) {
+      ctx.strokeStyle = stroke;
+      ctx.stroke()
+    }
+  }
+  function line(x, y, x2, y2, c, w = 1) {
+    ctx.strokeStyle = c;
+    ctx.lineWidth = w;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x2, y2);
+    ctx.stroke()
+  }
+  function label(s, x, y, c = '#fff', size = 16, align = 'center') {
+    ctx.fillStyle = c;
+    ctx.font = `700 ${size}px system-ui`;
+    ctx.textAlign = align;
+    ctx.fillText(s, x, y)
+  }
+  function poly(points, c) {
+    ctx.beginPath();
+    points.forEach(([x, y], i) => i ? ctx.lineTo(x, y): ctx.moveTo(x, y));
+    ctx.closePath();
+    ctx.fillStyle = c;
+    ctx.fill()
+  }
+  function orb(x, y, r, c) {
+    let gr = ctx.createRadialGradient(x, y, 0, x, y, r*2.5);
+    gr.addColorStop(0, c);
+    gr.addColorStop(.3, c+'aa');
+    gr.addColorStop(1, c+'00');
+    ellipse(x, y, r*2.5, r*2.5, gr);
+    ellipse(x, y, r, r, c);
+    ellipse(x-2, y-2, r*.45, r*.45, '#fff6da')
+  }
+  function arena(t) {
+    let bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, '#141a30');
+    bg.addColorStop(.5, '#414052');
+    bg.addColorStop(1, '#131a29');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+    for (let i = 0; i < 11; i++) {
+      let x = i*104-35;
+      poly([[x-60, 180], [x+28, 35+(i%3)*25], [x+100, 180]], i%2 ? '#262b42': '#303448')
+    }
+    // distant arches and elemental obelisks
+    for (let i = 0; i < 9; i++) {
+      let x = 45+i*109;
+      ctx.fillStyle = '#22293b';
+      ctx.fillRect(x-13, 75+(i%2)*15, 26, 140);
+      ctx.fillStyle = '#42485c';
+      ctx.fillRect(x-17, 72+(i%2)*15, 34, 7)
+    }
+    let colors = ['#ff9b56', '#76d9ff', '#a5e78d', '#d3a2ff'];
+    for (let i = 0; i < 4; i++) {
+      let x = [115, 342, 618, 845][i], y = [192, 116, 116, 192][i];
+      ellipse(x, y+45, 30, 8, '#0e1423aa');
+      poly([[x-16, y+40], [x+16, y+40], [x+12, y-8], [x, y-33], [x-12, y-8]], '#58647c');
+      poly([[x-12, y-8], [x, y-33], [x, y+23], [x-12, y+12]], colors[i]);
+      poly([[x, y-33], [x+12, y-8], [x+12, y+12], [x, y+23]], colors[i]+'a0');
+      orb(x, y-3, 5, colors[i])
+    }
+    ellipse(480, 303, 437, 186, '#111827');
+    ellipse(480, 283, 432, 179, '#707185');
+    ellipse(480, 279, 410, 165, '#303b4e', '#afb1c344');
+    ellipse(480, 279, 388, 150, '#3c4659', '#858b9c88');
+    for (let i = 0; i < 20; i++) {
+      let a = i*Math.PI/10;
+      line(480+Math.cos(a)*350, 279+Math.sin(a)*132, 480+Math.cos(a)*409, 279+Math.sin(a)*163, '#1e293d', 2)
+    }
+    ellipse(480, 279, 320, 112, null, '#969ab133');
+    ellipse(480, 279, 170, 66, null, '#999ca555');
+    for (let i = 0; i < 4; i++) {
+      let a = Math.PI*(.25+i*.5);
+      let x = 480+Math.cos(a)*290, y = 279+Math.sin(a)*112;
+      ellipse(x, y, 44, 12, colors[i]+'18', colors[i]+'99');
+      line(x-23, y, x+23, y, colors[i]+'99', 2)
+    }
+    for (let i = 0; i < 3; i++) {
+      let x = lanes[i];
+      line(x, 163, x, 402, '#c2d5f323', 2);
+      ellipse(x, py+16, 42, 13, '#151d2c99', '#b9c8e04a')
+    }
+    label('ELEMENTAL COLOSSEUM', 480, 28, '#d1dbef', 13);
+  }
+  function character(x, y, c, enemy = false, heavy = false, flash = false) {
+    let scale = heavy ? 1.35: 1;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+    ellipse(0, 17, 29, 9, '#080d1c99');
+    poly([[-14, -23], [-25, 8], [0, 15], [25, 8], [14, -23]], enemy ? '#742f52': '#1c263d');
+    poly([[-13, -24], [-18, 5], [0, 10], [18, 5], [13, -24]], flash ? '#fff': c);
+    poly([[-9, -22], [0, -9], [9, -22], [0, -30]], '#e5edf9');
+    line(-14, -19, -29, -6, c, 8);
+    line(14, -19, 29, -7, c, 8);
+    ellipse(0, -39, 13, 15, flash ? '#fff': '#222d45', c);
+    line(-6, -40, 6, -40, enemy ? '#ffd0d8': '#e4f2ff', 3);
+    orb(enemy ? -29: 29, -9, 4, c);
+    ctx.restore()
+  }
+  function render(t, { game: g, chosen }) {
+    arena(t);
+    const e = E[chosen];
+    if (!g) {
+      character(480, py, e.color);
+      return
+    }
+    for (const a of g.enemies) {
+      if (a.wind > 0) {
+        for (const lane of a.targets) {
+          let x = lanes[lane];
+          ctx.fillStyle = '#ff6b6b26';
+          ctx.fillRect(x-38, 167, 76, 239);
+          ellipse(x, py+16, 48, 18, '#ff727c55', '#ff9090');
+          label('!', x, py+22, '#fff', 25);
+          line(a.x, a.y+12, x, py-15, '#ff7c7c88', 2)
+        }
+      }
+      let col = a.type === 'guardian' ? '#ffce75': a.type === 'heavy' ? '#f9ad70': a.type === 'charger' ? '#70e0b0': '#dc8fc1';
+      if (a.type === 'guardian') {
+        ctx.lineWidth = 3;
+        ellipse(a.x, a.y-20, 65, 58, '#ffbd6320', '#ffc870aa');
+        ctx.lineWidth = 1
+      }
+      character(a.x, a.y, col, true, a.type === 'heavy' || a.type === 'guardian', a.flash > 0);
+      let w = a.type === 'guardian' ? 108: a.type === 'heavy' ? 76: 58;
+      label(a.type.toUpperCase(), a.x, a.y+34, col, 11);
+      ctx.fillStyle = '#101729';
+      ctx.fillRect(a.x-w/2, a.y-72, w, 6);
+      ctx.fillStyle = '#f3a0a9';
+      ctx.fillRect(a.x-w/2, a.y-72, w*clamp(a.hp/a.max, 0, 1), 6);
+      if (a.wind > 0) label('CASTING', a.x, a.y-80, '#ffad9c', 12);
+      else if (a.slow > 0)label('SLOWED', a.x, a.y-80, '#a5e9ff', 11)
+    }
+    for (const s of g.shots) {
+      let p = clamp(s.life/s.duration, 0, 1), x = s.x+(s.tx-s.x)*p, y = s.y+(s.ty-s.y)*p, px = s.x+(s.tx-s.x)*Math.max(0, p-.17), pyy = s.y+(s.ty-s.y)*Math.max(0, p-.17);
+      let col = s.kind === 'enemy' ? (s.attack === 'charger' ? '#81f0b0': s.attack === 'guardian' ? '#ffc470': '#ff8aa1'): E[s.element].color;
+      line(px, pyy, x, y, col+'88', 7);
+      line(px, pyy, x, y, col, 2);
+      if (s.kind === 'player' && s.element === 'earth') {
+        poly([[x-12, y-6], [x-4, y-13], [x+10, y-9], [x+14, y+3], [x+4, y+12], [x-10, y+7]], col);
+        line(x-4, y-13, x+4, y+12, '#3a5641', 2)
+      } else if (s.kind === 'player' && s.element === 'water') {
+        poly([[x, y-13], [x+8, y], [x, y+13], [x-8, y]], col);
+        line(x, y-13, x, y+13, '#e2faff', 2)
+      } else if (s.kind === 'player' && s.element === 'lightning') {
+        line(px, pyy, (px+x)/2+10, (pyy+y)/2-7, col, 4);
+        line((px+x)/2+10, (pyy+y)/2-7, x, y, '#f1ddff', 3);
+        orb(x, y, 6, col)
+      } else orb(x, y, s.kind === 'enemy' ? 8: 10, col)
+    }
+    if (g.specialFx > 0) {
+      ctx.lineWidth = 5;
+      ellipse(g.x, py, 40+(1-g.specialFx/.55)*440, 15+(1-g.specialFx/.55)*140, null, e.color+'b0');
+      ctx.lineWidth = 1
+    }
+    ellipse(g.x, py+16, 42, 13, e.color+'22', e.color);
+    character(g.x, py, e.color, false, false, g.hit > 0);
+    if (g.block) {
+      ctx.lineWidth = 3;
+      ellipse(g.x, py-20, 48, 57, e.color+'19', e.color);
+      ctx.lineWidth = 1;
+      label('SHIELD', g.x, py+46, e.color, 12)
+    } else label(e.title.toUpperCase(), g.x, py+46, e.color, 12);
+    for (const p of g.fx) {
+      ctx.globalAlpha = clamp(p.life/p.max, 0, 1);
+      ellipse(p.x, p.y, 3, 3, p.color)
+    }
+    ctx.globalAlpha = 1;
+    for (const f of g.texts) {
+      ctx.globalAlpha = clamp(f.life*2, 0, 1);
+      label(f.t, f.x, f.y, f.c, 17)
+    }
+    ctx.globalAlpha = 1;
+    if (g.combo > 1) label(`${g.combo}× COMBO`, 24, 35, '#ffcf8a', 18, 'left');
+    if (g.waveText > 0) {
+      ctx.globalAlpha = clamp(g.waveText, 0, 1);
+      label(g.bossWave ? 'GUARDIAN WAVE': `WAVE ${g.wave}`, 480, 235, '#fff3d7', 35);
+      ctx.globalAlpha = 1
+    }
+    if (g.breakTimer > 0) label('WAVE CLEARED', 480, 235, '#8ff0bb', 29);
+  }
+  return { render };
+}
