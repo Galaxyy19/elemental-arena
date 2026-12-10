@@ -1,0 +1,228 @@
+"""Real WebGL integration tests and optional captures on local Chromium."""
+
+import json
+import os
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+from test_motion import motion_page, serve, set_pose, wait_calibrated, wait_game
+
+THREE = 'https://unpkg.com/three@0.170.0/build/three.module.min.js'
+LOCAL_THREE = os.environ.get('THREE_MODULE_PATH')
+CAPTURES = os.environ.get('ARENA_CAPTURES')
+
+
+def configure(context):
+    if LOCAL_THREE:
+        context.route(THREE, lambda route: route.fulfill(
+            path=LOCAL_THREE, content_type='text/javascript',
+            headers={'Access-Control-Allow-Origin': '*'}))
+
+
+def wait_renderer(page, mode):
+    expect(page.locator('.stage')).to_have_attribute('data-renderer', mode, timeout=20000)
+    if mode == '3d':
+        page.wait_for_function("Number(document.querySelector('#arena3d').dataset.drawCalls) > 0")
+
+
+def inspect(page):
+    page.evaluate("async () => { window.inspectGame = (await import('/src/game.js')).getGameState; }")
+
+
+def save(page, name):
+    if CAPTURES:
+        folder = Path(CAPTURES)
+        folder.mkdir(parents=True, exist_ok=True)
+        page.screenshot(path=folder / f'{name}.png', animations='disabled')
+
+
+def combat(browser, base, errors):
+    context = browser.new_context(viewport={'width': 1440, 'height': 900}, device_scale_factor=1)
+    configure(context)
+    page = context.new_page()
+    page.on('pageerror', lambda error: errors.append(str(error)))
+    page.goto(base)
+    wait_renderer(page, '3d')
+    inspect(page)
+    health_before = []
+    for element in ('fire', 'water', 'earth', 'lightning'):
+        page.locator(f'[data-element={element}]').click()
+        wait_game(page, f"chosen === '{element}'")
+        page.wait_for_timeout(280)
+        save(page, f'preview-{element}')
+        page.locator('#start').click()
+        wait_game(page, 'game.enemies.length > 0')
+        page.keyboard.press('Space')
+        wait_game(page, 'game.charge > 0')
+        page.keyboard.down('s')
+        wait_game(page, 'game.block')
+        page.keyboard.up('s')
+        page.keyboard.press('a')
+        wait_game(page, 'game.lane === 0')
+        page.evaluate("""() => {
+          const {game} = inspectGame();
+          const types = ['caster', 'charger', 'guardian'];
+          game.enemies = types.map((type, lane) => ({
+            type, lane, x: 300 + lane * 180, y: lane === 1 ? 173 : 150,
+            hp: 550, max: 550, wind: .95, timer: 90, targets: lane === 2 ? [0,2] : [],
+            slow: 0, burn: 0, flash: 0
+          }));
+          game.spawnLeft = 0;
+          game.spawnTimer = 90;
+          game.charge = 100;
+        }""")
+        if element == 'fire':
+            page.wait_for_timeout(270)
+            save(page, 'arena')
+        page.keyboard.press('q')
+        wait_game(page, 'game.charge < 100 && game.specialFx > 0')
+        if CAPTURES:
+            # Capture the expanding effect after it has moved past the player.
+            page.evaluate("""() => {
+              const {game} = inspectGame();
+              game.specialFx = .29;
+              game.hp = Math.max(game.hp, 10);
+            }""")
+            save(page, f'combat-{element}')
+        page.evaluate("() => { inspectGame().game.hp = 0; }")
+        wait_game(page, "state === 'end'")
+        page.wait_for_timeout(575)
+        health_before.append(page.locator('#arena3d').get_attribute('data-geometries'))
+        page.locator('#choose').click()
+        wait_game(page, "state === 'menu'")
+    assert all(int(value) <= 25 for value in health_before), health_before
+
+    page.locator('#start').click()
+    wait_game(page, 'game.enemies.length > 0')
+    page.keyboard.press('d')
+    wait_game(page, 'game.lane === 2')
+    page.locator('.graphics summary').click()
+    old_canvas = page.locator('#arena3d').element_handle()
+    for _ in range(3):
+        page.locator('#rendererChoice').select_option('2d')
+        wait_renderer(page, '2d')
+        assert not old_canvas.evaluate('(node) => node.isConnected')
+        expect(page.locator('#combatLabels')).to_be_empty()
+        wait_game(page, "state === 'play' && game.lane === 2")
+        page.locator('#rendererChoice').select_option('3d')
+        wait_renderer(page, '3d')
+        old_canvas = page.locator('#arena3d').element_handle()
+        assert page.locator('#combatLabels > div').count() == 30
+        wait_game(page, "state === 'play' && game.lane === 2")
+
+    assert page.evaluate("""() => {
+      const canvas = document.querySelector('#arena3d');
+      const lose = canvas.getContext('webgl2').getExtension('WEBGL_lose_context');
+      if (!lose) return false;
+      lose.loseContext();
+      return true;
+    }""")
+    wait_renderer(page, '2d')
+    expect(page.locator('#graphicsStatus')).to_contain_text('context lost')
+    wait_game(page, "state === 'play' && game.lane === 2")
+    page.locator('#rendererChoice').select_option('3d')
+    wait_renderer(page, '3d')
+    page.locator('#graphicsQuality').select_option('low')
+    expect(page.locator('#arena3d')).to_have_attribute('data-tier', 'low')
+    page.locator('#graphicsQuality').select_option('high')
+    expect(page.locator('#arena3d')).to_have_attribute('data-tier', 'high')
+    page.locator('#graphicsQuality').select_option('auto')
+    page.locator('#reduceVisualMotion').check()
+    page.locator('#cameraShake').uncheck()
+    page.locator('.graphics summary').click()
+    page.wait_for_timeout(1700)
+    stats = page.locator('#arena3d').evaluate('(canvas) => ({...canvas.dataset})')
+    print('Chromium software WebGL2 metrics:', json.dumps(stats), flush=True)
+    for width, height in [(390, 844), (844, 390), (360, 640)]:
+        page.set_viewport_size({'width': width, 'height': height})
+        page.wait_for_timeout(180)
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        assert page.locator('#arena3d').bounding_box()['height'] > 120
+        wait_renderer(page, '3d')
+        if width == 844:
+            save(page, 'landscape')
+    context.close()
+    print('Four elements, replay resource counts, renderer switching, context loss, and mobile sizes passed.', flush=True)
+
+
+def failures(browser, base):
+    context = browser.new_context()
+    configure(context)
+    context.add_init_script("""(() => {
+      const get = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function(kind, ...options) {
+        return kind === 'webgl2' ? null : get.call(this, kind, ...options);
+      };
+    })()""")
+    page = context.new_page()
+    page.goto(base)
+    wait_renderer(page, '2d')
+    expect(page.locator('#graphicsStatus')).to_contain_text('could not start', timeout=20000)
+    page.locator('#start').click()
+    inspect(page)
+    wait_game(page, "game.enemies.length > 0 && state === 'play'")
+    context.close()
+
+    context = browser.new_context()
+    context.route(THREE, lambda route: route.abort())
+    page = context.new_page()
+    page.goto(base)
+    expect(page.locator('#graphicsStatus')).to_contain_text('could not start', timeout=20000)
+    wait_renderer(page, '2d')
+    context.close()
+    print('WebGL2 creation and Three.js load failure fallbacks passed.', flush=True)
+
+
+def motion(browser, base, errors):
+    class BrowserWith3D:
+        def new_page(self):
+            context = browser.new_context(viewport={'width': 620, 'height': 750})
+            configure(context)
+            context.add_init_script("""localStorage.setItem('elementalArenaGraphics',
+                JSON.stringify({mode: '3d', quality: 'auto', reduced: true, shake: false}));""")
+            return context.new_page()
+
+    page = motion_page(BrowserWith3D(), base, errors)
+    wait_renderer(page, '3d')
+    page.locator('#cameraStart').click()
+    wait_calibrated(page)
+    page.locator('#start').click()
+    wait_game(page, "state === 'play' && game.enemies.length > 0")
+    page.wait_for_timeout(650)
+    set_pose(page, 'cast')
+    wait_game(page, 'game.charge > 0')
+    set_pose(page, 'block')
+    wait_game(page, 'game.block')
+    set_pose(page, None)
+    wait_game(page, "state === 'paused' && !game.block")
+    set_pose(page, 'neutral')
+    expect(page.locator('#motionStatus')).to_contain_text('Player found')
+    page.wait_for_timeout(650)
+    set_pose(page, 'confirm')
+    wait_game(page, "state === 'play'")
+    wait_renderer(page, '3d')
+    page.context.close()
+    print('Synthetic camera calibration, 3D casting and shielding, tracking-loss pause, and gesture resume passed.', flush=True)
+
+
+def main():
+    with serve() as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(
+            executable_path=os.environ.get('CHROMIUM_EXECUTABLE'),
+            args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
+        errors = []
+        if os.environ.get('ARENA_MOTION_ONLY'):
+            motion(browser, base, errors)
+        elif os.environ.get('ARENA_CAPTURE_ONLY'):
+            combat(browser, base, errors)
+        else:
+            failures(browser, base)
+            combat(browser, base, errors)
+            motion(browser, base, errors)
+        assert not errors, errors
+        browser.close()
+
+
+if __name__ == '__main__':
+    main()

@@ -1,3 +1,4 @@
+import { recordChain } from './presentation.js';
 import { $, clamp, lanes, playerY as py } from './shared.js';
 import { E, D, U } from './rules.js';
 let chosen = 'fire', state = 'menu', game = null, held = new Set(), blocks = new Set();
@@ -244,7 +245,10 @@ function impact(s) {
     if (chosen === 'fire') t.burn = 2.2+g.mastery*.5;
     if (chosen === 'water') t.slow = 2.4+g.mastery*.7;
     if (chosen === 'lightning') {
-      for (const other of g.enemies.filter(x => x !== t).slice(0, g.mastery >= 2 ? 2: 1)) hurt(other, (7+g.mastery*3)*g.power, 'lightning')
+      for (const other of g.enemies.filter(x => x !== t).slice(0, g.mastery >= 2 ? 2: 1)) {
+        recordChain(g, t, other);
+        hurt(other, (7+g.mastery*3)*g.power, 'lightning');
+      }
     }
     return
   }

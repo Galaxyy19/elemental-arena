@@ -4,14 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#111626">
-<title>Elemental Arena | Survival / v0.3.1</title>
+<title>Elemental Arena | The 3D Update / v0.4</title>
 <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
 <main>
 <header>
 <div>
-<div class="eyebrow">Survival / Early access 0.3.1</div>
+<div class="eyebrow">Survival / The 3D Update 0.4</div>
 <h1>Elemental Arena</h1>
 <p>Master your element. Build your power. Survive the Colosseum.</p>
 </div>
@@ -21,6 +21,16 @@
 <button id="pause" disabled aria-label="Pause game">Pause</button>
 </div>
 </header>
+<details class="graphics">
+<summary>Graphics <span id="graphicsSummary">· 2D</span></summary>
+<div class="graphics-options">
+<label>Renderer <select id="rendererChoice"><option value="3d">Three.js 3D</option><option value="2d">Classic 2D</option></select></label>
+<label>Quality <select id="graphicsQuality"><option value="auto">Auto</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+<label><input id="reduceVisualMotion" type="checkbox"> Reduced motion</label>
+<label><input id="cameraShake" type="checkbox" checked> Camera shake</label>
+<p id="graphicsStatus" role="status"></p>
+</div>
+</details>
 <section class="hud" aria-label="Combat statistics">
 <div class="stat">
 <label>Vitality</label>
@@ -63,6 +73,8 @@
 <div class="stage">
 <canvas id="arena" width="960" height="500" aria-label="Arena combat field">
 </canvas>
+<canvas id="arena3d" width="960" height="500" hidden aria-label="3D arena combat field"></canvas>
+<div id="combatLabels" aria-hidden="true" hidden></div>
 <div class="overlay" id="menu">
 <div class="panel">
 <div class="eyebrow">The Elemental Colosseum</div>

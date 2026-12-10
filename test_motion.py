@@ -368,12 +368,21 @@ def main():
         executable = os.environ.get('CHROMIUM_EXECUTABLE')
         engine = os.environ.get('PLAYWRIGHT_ENGINE', 'chromium')
         browser = getattr(playwright, engine).launch(executable_path=executable)
+
+        class ClassicBrowser:
+            def new_page(self, **options):
+                page = browser.new_page(**options)
+                page.add_init_script("""localStorage.setItem('elementalArenaGraphics',
+                    JSON.stringify({mode: '2d'}));""")
+                return page
+
+        classic = ClassicBrowser()
         errors = []
         for scenario in (play_with_motion, verify_camera_lifecycle, verify_camera_failures,
                          verify_stall_recovery, play_with_touch):
-            scenario(browser, base, errors)
+            scenario(classic, base, errors)
             print(f'{engine}: {scenario.__name__} passed', flush=True)
-        verify_elements(browser, base)
+        verify_elements(classic, base)
         print(f'{engine}: verify_elements passed', flush=True)
         assert not errors, errors
         browser.close()

@@ -384,4 +384,5 @@ export function createMotionControls(actions, getGameState) {
   addEventListener('pagehide', () => stop());
   updateMirror();
   controls();
+  return () => running;
 }
