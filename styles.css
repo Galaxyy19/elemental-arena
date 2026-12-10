@@ -442,7 +442,7 @@ canvas {
   .game-screen {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-rows: auto auto auto minmax(155px, 1fr) auto auto;
+    grid-template-rows: auto auto minmax(155px, 1fr);
     gap: 3px 6px;
     min-height: calc(100vh - var(--play-top) - var(--play-bottom));
     min-height: calc(100dvh - var(--play-top) - var(--play-bottom));
@@ -459,15 +459,15 @@ canvas {
   }
   h1 {
     margin: 0;
-    font-size: clamp(16px, 3vw, 22px);
+    font-size: 13px;
   }
   .settings {
     gap: 4px;
   }
   .settings button {
     padding: 3px 6px;
-    min-height: 28px;
-    font-size: 12px;
+    min-height: 26px;
+    font-size: 10px;
   }
 
   .game-screen > .graphics {
@@ -475,8 +475,9 @@ canvas {
     grid-row: 1;
     align-self: center;
     position: relative;
-    z-index: 1;
+    z-index: 4;
     margin: 0;
+    font-size: 11px;
   }
   .graphics > .graphics-options {
     position: absolute;
@@ -489,60 +490,35 @@ canvas {
     grid-column: 1 / -1;
     grid-row: 2;
     margin: 0;
-    gap: 4px;
+    gap: 8px;
   }
   .stat {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-    gap: 2px 4px;
-    padding: 3px 7px;
+    gap: 1px 4px;
+    padding: 0 3px;
+    background: none;
+    border: 0;
   }
   .stat label {
-    font-size: 9px;
+    font-size: 8px;
   }
   .value {
-    font-size: 14px;
+    font-size: 12px;
     line-height: 1.1;
   }
   .track {
     grid-column: 1 / -1;
-    height: 3px;
+    height: 2px;
     margin: 0;
   }
 
-  .runbar {
+  .stage, .runbar, .motion-strip:not([hidden]), .controls, .hint {
     grid-column: 1 / -1;
     grid-row: 3;
-    margin: 0;
-    gap: 3px 8px;
-    padding: 2px 5px;
-    font-size: 11px;
-    flex-wrap: wrap;
   }
-  .game-screen:has(.motion-strip:not([hidden])) .runbar {
-    grid-column: 1;
-    align-self: center;
-    justify-content: flex-start;
-  }
-  .motion-strip:not([hidden]) {
-    grid-column: 2;
-    grid-row: 3;
-    min-width: 0;
-    max-width: 62vw;
-    margin: 0;
-    padding: 2px 5px;
-    font-size: 10px;
-  }
-  .game-screen .motion-strip-buttons button {
-    padding: 3px 6px;
-    min-height: 26px;
-    font-size: 10px;
-  }
-
   .stage {
-    grid-column: 1 / -1;
-    grid-row: 4;
     min-height: 0;
     border-radius: 8px;
   }
@@ -558,21 +534,105 @@ canvas {
     object-fit: contain;
   }
 
-  .controls {
-    grid-column: 1 / -1;
-    grid-row: 5;
-    margin: 0;
+  .runbar, .motion-strip:not([hidden]), .hint {
+    z-index: 1;
+    margin: 5px;
+    border-radius: 5px;
+    color: #f0f5ff;
+    background: #0b1321dd;
+    font-size: 9px;
+  }
+  .runbar {
+    align-self: start;
+    justify-self: start;
+    justify-content: flex-start;
+    gap: 2px 6px;
+    padding: 2px 4px;
+    pointer-events: none;
+  }
+  .game-screen:has(.motion-strip:not([hidden])) .runbar {
+    max-width: 38%;
+  }
+  .motion-strip:not([hidden]) {
+    align-self: start;
+    justify-self: end;
+    z-index: 3;
+    max-width: calc(62% - 12px);
+    padding: 1px 4px;
     gap: 5px;
   }
-  .controls button {
-    min-height: 44px;
-    padding: 4px;
+  .game-screen .motion-strip-buttons button {
+    padding: 2px 5px;
+    min-height: 25px;
+    font-size: 10px;
   }
   .hint {
-    grid-column: 1 / -1;
-    grid-row: 6;
+    align-self: end;
+    justify-self: center;
+    max-width: calc(100% - 320px);
+    padding: 2px 5px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    pointer-events: none;
+  }
+
+  .controls {
+    align-self: end;
+    z-index: 1;
+    grid-template-columns: auto auto minmax(0, 1fr) auto auto auto;
+    gap: 4px;
+    margin: 6px;
+    pointer-events: none;
+  }
+  .controls .cast {
+    grid-column: 4;
+  }
+  .controls button {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 3px 6px;
+    font-size: 11px;
+    background-color: #243249e6;
+    pointer-events: auto;
+  }
+  .controls button.cast {
+    background-color: #463528e6;
+  }
+  .controls button.special {
+    background-color: #493461e6;
+  }
+  .controls button.active {
+    background-color: #596782;
+  }
+  .controls small {
+    display: none;
+  }
+  .controls #block small {
+    display: block;
+    font-size: 8px;
     margin: 0;
+  }
+  .game-screen:has(.overlay:not([hidden])) > :is(.controls, .runbar, .hint) {
+    visibility: hidden;
+  }
+
+  .stage .combat-label.enemy {
+    min-width: 22px;
+    width: 22px;
     font-size: 10px;
+    line-height: 1;
+  }
+  .stage .combat-label.enemy span {
+    display: none;
+  }
+  .stage .combat-label.enemy[data-danger="true"]::before {
+    content: "!";
+    display: block;
+    margin-bottom: 1px;
+  }
+  .stage .combat-label.enemy meter {
+    height: 4px;
   }
 
   .panel h2 {

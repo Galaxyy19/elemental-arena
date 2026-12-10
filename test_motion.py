@@ -303,17 +303,23 @@ def check_landscape_layout(page):
       const rect = selector => document.querySelector(selector).getBoundingClientRect();
       const stage = rect('.stage');
       const controls = rect('.controls');
+      const buttons = [...document.querySelectorAll('.controls button')];
+      const centerTarget = document.elementFromPoint(stage.left + stage.width / 2, controls.top + controls.height / 2);
       return {
         arenaWidth: stage.width / innerWidth,
         arenaHeight: stage.height / innerHeight,
-        shortViewport: innerHeight < 350,
-        controlsVisible: controls.top >= 0 && controls.bottom <= innerHeight + 1,
+        controlsVisible: controls.top >= stage.top && controls.bottom <= stage.bottom && stage.bottom <= innerHeight + 1,
+        touchTargets: buttons.every(button => {
+          const bounds = button.getBoundingClientRect();
+          return bounds.width >= 44 && bounds.height >= 44 && getComputedStyle(button).visibility === 'visible';
+        }),
+        centerUnblocked: !centerTarget?.closest('.controls'),
         horizontalOverflow: document.documentElement.scrollWidth > innerWidth
       };
     }""")
-    minimum_height = .50 if layout['shortViewport'] else .55
-    assert layout['arenaWidth'] > .95 and layout['arenaHeight'] > minimum_height, layout
-    assert layout['controlsVisible'] and not layout['horizontalOverflow'], layout
+    assert layout['arenaWidth'] > .95 and layout['arenaHeight'] > .75, layout
+    assert layout['controlsVisible'] and layout['touchTargets'] and layout['centerUnblocked'], layout
+    assert not layout['horizontalOverflow'], layout
     return layout
 
 
