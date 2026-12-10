@@ -51,6 +51,11 @@ window.makePose = (kind = 'neutral') => {
   if (kind === 'special') { set(14, .29, .35); set(16, .16, .35); }
   if (kind === 'block') { set(15, .44, .45); set(16, .56, .45); }
   if (kind === 'confirm') { set(15, .61, .09); set(16, .39, .09); }
+  if (kind === 'step-left' || kind === 'step-right') {
+    for (const id of [11, 12, 13, 14, 15, 16, 23, 24]) {
+      points[id].x += kind === 'step-left' ? .11 : -.11;
+    }
+  }
   if (kind === 'left' || kind === 'right') {
     for (const id of [11, 12, 13, 14, 15, 16]) points[id].x += kind === 'left' ? .08 : -.08;
   }
@@ -151,7 +156,18 @@ def play_with_motion(browser, base, errors):
     set_pose(page, 'neutral')
     page.wait_for_timeout(250)
     set_pose(page, 'left')
+    expect(page.locator('#motionStripAction')).to_contain_text('Hold a clear pose')
+    page.wait_for_timeout(250)
+    assert page.evaluate('inspectGame().game.lane') == 1
+    set_pose(page, 'step-left')
     wait_game(page, 'game.lane === 0')
+    set_pose(page, 'neutral')
+    page.wait_for_timeout(350)
+    assert page.evaluate('inspectGame().game.lane') == 0
+    set_pose(page, 'step-right')
+    wait_game(page, 'game.lane === 1')
+    page.wait_for_timeout(400)
+    assert page.evaluate('inspectGame().game.lane') == 1
     set_pose(page, 'neutral')
     page.wait_for_timeout(450)
     # Place a durable target so the special has a valid target independent of wave timing.

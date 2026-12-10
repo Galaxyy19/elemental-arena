@@ -13,6 +13,11 @@ function pose(kind = 'neutral') {
   if (kind === 'special') { set(14, .29, .35); set(16, .16, .35); }
   if (kind === 'block') { set(15, .44, .45); set(16, .56, .45); }
   if (kind === 'confirm') { set(15, .61, .09); set(16, .39, .09); }
+  if (kind === 'step-left' || kind === 'step-right') {
+    for (const id of [11, 12, 13, 14, 15, 16, 23, 24]) {
+      points[id].x += kind === 'step-left' ? .11 : -.11;
+    }
+  }
   if (kind === 'left' || kind === 'right') {
     for (const id of [11, 12, 13, 14, 15, 16]) points[id].x += kind === 'left' ? .08 : -.08;
   }
@@ -27,6 +32,38 @@ test('recognizes all supported gestures and mirrors lean direction', () => {
   }
   const unmirrored = calibrationSample(features(pose(), 4 / 3, false));
   assert.equal(classify(features(pose('left'), 4 / 3, false), unmirrored), 'right');
+});
+
+test('combat sidesteps require both shoulders and hips to travel', () => {
+  const stepGesture = (kind, active = 'neutral') =>
+    classify(features(pose(kind), 4 / 3, true), baseline, 50, active, 'step');
+
+  assert.equal(stepGesture('step-left'), 'left');
+  assert.equal(stepGesture('step-right'), 'right');
+  assert.equal(stepGesture('left'), 'uncertain');
+  assert.equal(stepGesture('right'), 'uncertain');
+  assert.equal(stepGesture('neutral', 'left'), 'neutral');
+  assert.equal(stepGesture('cast'), 'cast');
+  assert.equal(stepGesture('block'), 'block');
+  const unmirrored = calibrationSample(features(pose(), 4 / 3, false));
+  assert.equal(classify(features(pose('step-left'), 4 / 3, false), unmirrored, 50, 'neutral', 'step'), 'right');
+});
+
+test('holding a step does not repeat it, and returning to center only rearms', () => {
+  const tracker = createGestureTracker();
+  const observe = (kind, time) => tracker.observe(
+    classify(features(pose(kind), 4 / 3, true), baseline, 50, tracker.active, 'step'), time
+  );
+
+  observe('neutral', 0);
+  assert.equal(observe('neutral', 130), 'neutral');
+  observe('step-left', 150);
+  assert.equal(observe('step-left', 260), 'left');
+  assert.equal(observe('step-left', 600), null);
+  assert.equal(observe('neutral', 620), null);
+  assert.equal(observe('neutral', 750), 'neutral');
+  observe('step-right', 780);
+  assert.equal(observe('step-right', 890), 'right');
 });
 
 test('occluded wrists cannot trigger cast or count as a neutral stance', () => {
@@ -48,7 +85,9 @@ test('calibration requires stable samples and restarts on stance changes', () =>
   for (let time = 1100; time < 2500; time += 100) {
     assert.equal(calibration.observe(shifted, time).baseline, null);
   }
-  assert.ok(Math.abs(calibration.observe(shifted, 2500).baseline.x - shifted.x) < 1e-12);
+  const settled = calibration.observe(shifted, 2500).baseline;
+  assert.ok(Math.abs(settled.x - shifted.x) < 1e-12);
+  assert.ok(Math.abs(settled.hipX - shifted.hipX) < 1e-12);
 });
 
 test('one-shot actions require dwell and confirmed neutral after use or reset', () => {

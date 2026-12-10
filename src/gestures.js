@@ -32,27 +32,28 @@ export function features(pose, aspect, mirror) {
     return { wr, reach: (wr.x - shoulder.x) * side / width, straight: cosine < -0.35 };
   }
 
-  return { sc, width, torso, ls, rs, l: arm(ls, 13, 15), r: arm(rs, 14, 16), lean: (sc.x - hc.x) / width };
+  return { sc, hc, width, torso, ls, rs, l: arm(ls, 13, 15), r: arm(rs, 14, 16), lean: (sc.x - hc.x) / width };
 }
 
 export function calibrationSample(pose) {
   if (!pose?.l || !pose.r) return null;
-  const { sc, torso, l, r, lean, width } = pose;
+  const { sc, hc, torso, l, r, lean, width } = pose;
   if (Math.min(l.wr.y, r.wr.y) <= sc.y + torso * 0.15 || Math.abs(lean) >= 0.35) return null;
-  return { x: sc.x, lean, width };
+  return { x: sc.x, hipX: hc.x, lean, width };
 }
 
 export function createCalibration() {
-  let first, started, count, totalX, totalLean, totalWidth;
+  let first, started, count, totalX, totalHipX, totalLean, totalWidth;
   reset();
 
   function reset() {
     first = null;
-    started = count = totalX = totalLean = totalWidth = 0;
+    started = count = totalX = totalHipX = totalLean = totalWidth = 0;
   }
 
   function observe(sample, time) {
     if (first && (Math.abs(sample.x - first.x) > first.width * 0.2
+      || Math.abs(sample.hipX - first.hipX) > first.width * 0.2
       || Math.abs(sample.lean - first.lean) > 0.12
       || Math.abs(sample.width - first.width) > first.width * 0.2)) reset();
     if (!first) {
@@ -61,11 +62,12 @@ export function createCalibration() {
     }
     count++;
     totalX += sample.x;
+    totalHipX += sample.hipX;
     totalLean += sample.lean;
     totalWidth += sample.width;
     const progress = Math.min(100, (time - started) / 15);
     const baseline = progress === 100 && count >= 8
-      ? { x: totalX / count, lean: totalLean / count, width: totalWidth / count }
+      ? { x: totalX / count, hipX: totalHipX / count, lean: totalLean / count, width: totalWidth / count }
       : null;
     return { progress, baseline };
   }
@@ -73,7 +75,7 @@ export function createCalibration() {
   return { reset, observe };
 }
 
-export function classify(pose, baseline, sensitivity = 50, active = 'neutral') {
+export function classify(pose, baseline, sensitivity = 50, active = 'neutral', movement = 'lean') {
   if (!pose || !baseline) return 'uncertain';
   const { l, r, sc, width, torso } = pose;
   const factor = 1 + (50 - sensitivity) * 0.006;
@@ -81,8 +83,6 @@ export function classify(pose, baseline, sensitivity = 50, active = 'neutral') {
     && Math.abs(arm.wr.y - sc.y) < torso * 0.48;
   const up = arm => arm && arm.wr.y < sc.y - torso * 0.35;
   const near = arm => Math.abs(arm.wr.y - (sc.y + torso * 0.28)) < torso * 0.58;
-  const move = pose.lean - baseline.lean
-    + clamp((sc.x - baseline.x) / Math.max(baseline.width, 0.045) * 0.18, -0.12, 0.12);
 
   if (up(l) && up(r)) return 'confirm';
   if (l && r && near(l) && near(r)
@@ -90,13 +90,23 @@ export function classify(pose, baseline, sensitivity = 50, active = 'neutral') {
     && Math.abs(l.wr.x - sc.x) < width * 0.65 && Math.abs(r.wr.x - sc.x) < width * 0.65) return 'block';
   if (out(l) && out(r)) return 'special';
 
-  const threshold = 0.23 * factor;
-  if (move < -threshold * (active === 'left' ? 0.72 : 1)) return 'left';
-  if (move > threshold * (active === 'right' ? 0.72 : 1)) return 'right';
+  const baseWidth = Math.max(baseline.width, 0.045);
+  const shoulderShift = (sc.x - baseline.x) / baseWidth;
+  const hipShift = (pose.hc.x - baseline.hipX) / baseWidth;
+  const lean = pose.lean - baseline.lean + clamp(shoulderShift * 0.18, -0.12, 0.12);
+  const stepping = movement === 'step';
+  const threshold = (stepping ? 0.40 : 0.23) * factor;
+  // A step moves both landmarks in the same direction. A shoulder-only lean
+  // remains useful in menus but cannot trigger a combat dodge.
+  const left = stepping ? Math.max(shoulderShift, hipShift) : lean;
+  const right = stepping ? Math.min(shoulderShift, hipShift) : lean;
+  if (left < -threshold * (active === 'left' ? 0.72 : 1)) return 'left';
+  if (right > threshold * (active === 'right' ? 0.72 : 1)) return 'right';
   if (!l || !r) return 'uncertain';
   if (out(l) || out(r)) return 'cast';
   // Transition frames cannot rearm a one-shot gesture.
-  if (Math.abs(move) > threshold * 0.65 || up(l) || up(r)
+  const offCenter = stepping ? Math.max(Math.abs(shoulderShift), Math.abs(hipShift)) : Math.abs(lean);
+  if (offCenter > threshold * 0.65 || up(l) || up(r)
     || Math.min(l.wr.y, r.wr.y) <= sc.y + torso * 0.10) return 'uncertain';
   return 'neutral';
 }
