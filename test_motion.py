@@ -12,7 +12,7 @@ from playwright.sync_api import expect, sync_playwright
 ROOT = Path(__file__).resolve().parent
 
 FAKE_CAMERA = """
-Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {value: async options => {
+Object.defineProperty(Object.getPrototypeOf(navigator.mediaDevices), 'getUserMedia', {value: async options => {
   if (options.audio !== false) throw new Error('Camera must request video only');
   if (window.denyCamera) throw new DOMException('Denied by test', 'NotAllowedError');
   // One canvas source per page. Cloned tracks let delayed requests model
