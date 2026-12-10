@@ -104,13 +104,13 @@ export function classify(pose, baseline, sensitivity = 50, active = 'neutral') {
 const dwell = { confirm: 750, neutral: 130, block: 70, cast: 110, left: 110, right: 110, special: 160 };
 
 export function createGestureTracker() {
-  let candidate, since, active, armed;
+  let candidate, since, active, ready, armed;
   reset();
 
   function reset() {
     candidate = active = 'uncertain';
     since = 0;
-    armed = false;
+    ready = armed = false;
   }
 
   function observe(gesture, time) {
@@ -121,9 +121,10 @@ export function createGestureTracker() {
     if (gesture === 'uncertain' || time - since < dwell[gesture]) return null;
     active = gesture;
     if (gesture === 'neutral') {
-      armed = true;
+      ready = armed = true;
       return gesture;
     }
+    if (!ready) return null;
     if (gesture === 'block' || gesture === 'cast') return gesture;
     if (!armed) return null;
     armed = false;

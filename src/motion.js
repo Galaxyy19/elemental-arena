@@ -1,6 +1,8 @@
 import { $, clamp } from './shared.js';
 import { visible, features, classify, calibrationSample, createCalibration, createGestureTracker } from './gestures.js';
 
+import { createDetectorLoader } from './detector-loader.js';
+
 const CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21';
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
 const NAMES = {
@@ -42,7 +44,10 @@ export function createMotionControls(actions, getGameState) {
   const mirror = $('mirrorMotion'), sensitivity = $('motionSensitivity');
   const calibration = createCalibration(), tracker = createGestureTracker();
   // Calibration and gesture history belong to this input source, independently of the shared detector.
-  let modelPromise, detector, stream, session = 0, running = false, frameHandle;
+  const getDetector = createDetectorLoader(loadPoseDetector);
+  let detector, stream, session = 0, running = false, frameHandle, videoFrameHandle;
+  let videoFrameNumber = 0;
+  const usesVideoFrameCallback = typeof video.requestVideoFrameCallback === 'function';
   let baseline, lastSeen, lastFrame, lastInfer, lastBlockSeen, lastState, menuIndex;
   let lost, recoveryFrames, fps, fpsSince, fpsCount;
 
@@ -82,13 +87,20 @@ export function createMotionControls(actions, getGameState) {
     actions.blockOff('motion');
   }
 
+  function pauseCombat() {
+    if (getGameState().state === 'play') actions.pause();
+  }
+
   function stop(reason = 'Camera stopped. Touch and keyboard still work.') {
+    if (running) pauseCombat();
     session++;
     running = false;
     baseline = null;
     lastState = null;
     resetGestures();
     cancelAnimationFrame(frameHandle);
+    if (videoFrameHandle !== undefined) video.cancelVideoFrameCallback(videoFrameHandle);
+    videoFrameHandle = undefined;
     stream?.getTracks().forEach(track => track.stop());
     stream = null;
     video.pause();
@@ -113,7 +125,7 @@ export function createMotionControls(actions, getGameState) {
     badge('Calibrating');
     status('Face the camera with your arms relaxed. Hold still for about 1.5 seconds.');
     feedback('Waiting for neutral stance');
-    if (getGameState().state === 'play') actions.pause();
+    pauseCombat();
     controls();
   }
 
@@ -126,6 +138,7 @@ export function createMotionControls(actions, getGameState) {
       return;
     }
 
+    pauseCombat();
     const id = ++session;
     running = true;
     detector = null;
@@ -144,10 +157,11 @@ export function createMotionControls(actions, getGameState) {
         return;
       }
       stream = opened;
-      for (const track of stream.getVideoTracks()) {
+      const tracks = stream.getVideoTracks();
+      if (!tracks.some(track => track.readyState === 'live')) throw new DOMException('Camera stream ended', 'NotReadableError');
+      for (const track of tracks) {
         track.addEventListener('ended', () => {
           if (id !== session) return;
-          if (getGameState().state === 'play') actions.pause();
           stop('Camera disconnected. Re-enable it to continue motion play.');
         }, { once: true });
       }
@@ -156,17 +170,17 @@ export function createMotionControls(actions, getGameState) {
       if (id !== session) return;
       badge('Loading AI model');
       status('Downloading the lightweight body-tracking model. First use requires internet.');
-      modelPromise ??= loadPoseDetector().catch(error => {
-        modelPromise = null;
-        throw error;
-      });
-      let timer;
-      const timeout = new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new Error('Model load timeout')), 45000);
-      });
-      const loaded = await Promise.race([modelPromise, timeout]).finally(() => clearTimeout(timer));
+      const loaded = await getDetector();
       if (id !== session) return;
       detector = loaded;
+      if (usesVideoFrameCallback) {
+        function onVideoFrame() {
+          if (id !== session) return;
+          videoFrameNumber++;
+          videoFrameHandle = video.requestVideoFrameCallback(onVideoFrame);
+        }
+        videoFrameHandle = video.requestVideoFrameCallback(onVideoFrame);
+      }
       startCalibration();
       fpsSince = performance.now();
       frameHandle = requestAnimationFrame(loop);
@@ -244,6 +258,7 @@ export function createMotionControls(actions, getGameState) {
 
   function missingPose(time) {
     recoveryFrames = 0;
+    tracker.reset();
     if (!baseline) {
       calibration.reset();
       progress(0);
@@ -255,7 +270,7 @@ export function createMotionControls(actions, getGameState) {
     }
     if (baseline && !lost && time - lastSeen >= 1200) {
       lost = true;
-      if (getGameState().state === 'play') actions.pause();
+      pauseCombat();
       status('Tracking lost. Return to view and stand neutral, then raise both hands or tap Resume.');
     }
   }
@@ -266,6 +281,7 @@ export function createMotionControls(actions, getGameState) {
       missingPose(time);
       return;
     }
+    if (time - lastSeen >= 150) resetGestures();
     lastSeen = time;
     if (lost) {
       if (++recoveryFrames < 4) return;
@@ -303,12 +319,15 @@ export function createMotionControls(actions, getGameState) {
     if (!running || !detector || !stream) return;
     frameHandle = requestAnimationFrame(loop);
     if (document.hidden || time - lastInfer < 40) return;
-    if (video.readyState < 2 || !video.videoHeight || video.currentTime === lastFrame) {
+    // The video clock can advance on a stalled MediaStream. Track rendered
+    // frames where supported, and use media time on older browsers.
+    const frame = usesVideoFrameCallback ? videoFrameNumber : video.currentTime;
+    if (video.readyState < 2 || !video.videoHeight || frame === lastFrame) {
       if (time - lastSeen >= 150) missingPose(time);
       return;
     }
     lastInfer = time;
-    lastFrame = video.currentTime;
+    lastFrame = frame;
     try {
       const result = detector.detectForVideo(video, time);
       const pose = result.landmarks?.[0];
@@ -321,7 +340,6 @@ export function createMotionControls(actions, getGameState) {
       if (!panel.hidden) draw(pose);
       accept(pose, time);
     } catch {
-      if (getGameState().state === 'play') actions.pause();
       stop('Tracking stopped unexpectedly. Re-enable camera or use touch controls.');
     }
   }

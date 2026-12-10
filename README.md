@@ -41,10 +41,19 @@ Run `python -m http.server 8000` from the project root and visit `http://localho
 
 Calibration now checks position, lean, and apparent shoulder width for a stable stance. Low-confidence arm poses no longer count as neutral or trigger a one-arm cast. A short loss releases a motion-held shield before the longer match-pause threshold. One-shot gestures require a settled neutral stance between uses, and lean has separate entry and release thresholds to reduce jitter. The game skips skeleton drawing while the panel is hidden and avoids rewriting unchanged HUD text. Keyboard and pointer cast holds are tracked separately.
 
+Switching cameras, enabling or stopping motion during combat, and changing calibration pause the match. When a camera or model fails, use the pause menu to continue with touch or keyboard. To resume with motion, wait for tracking, stand neutral, then raise both hands. A confirmed neutral stance is also required after tracking recovery before combat gestures can fire.
+
 ## Tests
 
 - `npm test` runs the landmark, calibration, and gesture timing tests with Node 22+.
 - Install Python Playwright with `python -m pip install playwright`, then run `python -m playwright install chromium` and `npm run test:browser`. Set `CHROMIUM_EXECUTABLE` to use a system Chromium binary.
-- The browser suite serves the shipped modules over localhost and substitutes a synthetic stream and detector. It checks motion combat and recovery, touch and keyboard controls, upgrades, replay, and local high scores.
+- To run the browser suite with the Playwright WebKit engine, install it using `python -m playwright install webkit` and run `PLAYWRIGHT_ENGINE=webkit npm run test:browser`.
+- The browser suite serves the shipped modules over localhost and substitutes a synthetic stream and detector. It checks camera switching and restart, permission denial, stream interruption and stalls, model failure and retry, ignored gestures during calibration and recovery, touch and keyboard controls, all elemental abilities, upgrades, replay, and local high scores. The Node suite also checks model timeouts and cleanup.
+
+## Safari and performance
+
+Use HTTPS and a current version of iPhone Safari. The camera uses muted inline video. When supported, video-frame callbacks distinguish a frozen picture from an advancing media clock. Older browsers fall back to the media clock, which can miss a stalled picture until the browser signals an interruption or tracking degrades.
+
+MediaPipe inference runs synchronously on the main thread alongside the game loop. The full arena redraws even on menus and pause screens. Visible skeletons also redraw at camera resolution. Profile inference, rendering, and input latency on a physical iPhone before adjusting inference cadence or moving work to a worker.
 
 Live MediaPipe downloads, real-camera inference, and lighting and latency on physical iPhones require device testing. Three.js, two-player gameplay, and native Nex publishing are future work.

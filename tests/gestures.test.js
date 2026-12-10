@@ -68,3 +68,20 @@ test('one-shot actions require dwell and confirmed neutral after use or reset', 
   tracker.observe('confirm', 1300);
   assert.equal(tracker.observe('confirm', 2100), null);
 });
+
+test('reset requires confirmed neutral before cast or shield, even after full dwell', () => {
+  const tracker = createGestureTracker();
+  tracker.observe('cast', 0);
+  assert.equal(tracker.observe('cast', 200), null);
+  tracker.observe('block', 210);
+  assert.equal(tracker.observe('block', 400), null);
+  tracker.observe('neutral', 410);
+  assert.equal(tracker.observe('neutral', 540), 'neutral');
+  tracker.observe('cast', 560);
+  assert.equal(tracker.observe('cast', 670), 'cast');
+  tracker.observe('block', 680);
+  assert.equal(tracker.observe('block', 750), 'block');
+  tracker.reset();
+  tracker.observe('block', 800);
+  assert.equal(tracker.observe('block', 900), null);
+});

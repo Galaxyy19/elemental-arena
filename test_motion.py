@@ -14,20 +14,27 @@ ROOT = Path(__file__).resolve().parent
 FAKE_CAMERA = """
 Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {value: async options => {
   if (options.audio !== false) throw new Error('Camera must request video only');
-  const canvas = document.createElement('canvas');
-  canvas.width = 640;
-  canvas.height = 480;
-  const context = canvas.getContext('2d');
-  let frame = 0;
-  const timer = setInterval(() => {
-    context.fillStyle = frame++ % 2 ? '#182538' : '#192639';
-    context.fillRect(0, 0, 640, 480);
-  }, 34);
-  const stream = canvas.captureStream(30);
-  const track = stream.getVideoTracks()[0];
-  const stop = track.stop.bind(track);
-  track.stop = () => { clearInterval(timer); stop(); };
+  if (window.denyCamera) throw new DOMException('Denied by test', 'NotAllowedError');
+  // One canvas source per page. Cloned tracks let delayed requests model
+  // independent camera sessions without calling canvas.captureStream repeatedly.
+  if (!window.cameraSource) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 640;
+    canvas.height = 480;
+    const context = canvas.getContext('2d');
+    let frame = 0;
+    setInterval(() => {
+      if (window.stallCamera) return;
+      context.fillStyle = frame++ % 2 ? '#182538' : '#192639';
+      context.fillRect(0, 0, 640, 480);
+    }, 34);
+    window.cameraSource = canvas.captureStream(30).getVideoTracks()[0];
+  }
+  if (window.cameraGate) await window.cameraGate;
+  const track = window.cameraSource.clone();
+  const stream = new MediaStream([track]);
   window.cameraTrack = track;
+  window.requestedFacing = options.video.facingMode.ideal;
   return stream;
 }});
 window.makePose = (kind = 'neutral') => {
@@ -54,9 +61,13 @@ window.pose = makePose();
 
 FAKE_DETECTOR = """
 export const FilesetResolver = {forVisionTasks: async () => ({})};
-export const PoseLandmarker = {createFromOptions: async () => ({
-  detectForVideo: () => ({landmarks: window.pose ? [window.pose] : []})
-})};
+export const PoseLandmarker = {createFromOptions: async () => {
+  if (window.failModel) throw new Error('Model asset unavailable');
+  return {detectForVideo: () => {
+    if (window.failInference) throw new Error('Detector interrupted');
+    return {landmarks: window.pose ? [window.pose] : []};
+  }};
+}};
 """
 
 
@@ -86,7 +97,7 @@ def wait_game(page, expression):
     page.wait_for_function(f'() => {{ const {{game, state, chosen}} = inspectGame(); return {expression}; }}')
 
 
-def play_with_motion(browser, base, errors):
+def motion_page(browser, base, errors):
     page = browser.new_page()
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.add_init_script(FAKE_CAMERA)
@@ -96,9 +107,21 @@ def play_with_motion(browser, base, errors):
     page.goto(base)
     page.evaluate("async () => { window.inspectGame = (await import('/src/game.js')).getGameState; }")
     page.locator('#motionToggle').click()
-    page.locator('#cameraStart').click()
-    expect(page.locator('#calProgress')).to_have_attribute('aria-valuenow', '100')
+    return page
+
+
+def wait_calibrated(page):
+    try:
+        expect(page.locator('#calProgress')).to_have_attribute('aria-valuenow', '100', timeout=15000)
+    except AssertionError as error:
+        raise AssertionError(f"Calibration did not finish: {page.locator('#motionStatus').inner_text()}") from error
     expect(page.locator('#motionBadge')).to_contain_text('Tracking')
+
+
+def play_with_motion(browser, base, errors):
+    page = motion_page(browser, base, errors)
+    page.locator('#cameraStart').click()
+    wait_calibrated(page)
     page.wait_for_timeout(220)  # Hold the neutral stance through its dwell window.
     page.locator('[data-element=water]').click()
     set_pose(page, 'right')
@@ -107,6 +130,8 @@ def play_with_motion(browser, base, errors):
     page.wait_for_timeout(250)
     set_pose(page, 'confirm')
     wait_game(page, "state === 'play'")
+    set_pose(page, 'neutral')
+    page.wait_for_timeout(250)
     set_pose(page, 'partial')
     expect(page.locator('#motionStripAction')).to_contain_text('Hold a clear pose')
     page.wait_for_timeout(300)
@@ -128,13 +153,18 @@ def play_with_motion(browser, base, errors):
     set_pose(page, 'left')
     wait_game(page, 'game.lane === 0')
     set_pose(page, 'neutral')
-    page.wait_for_timeout(250)
-    page.evaluate('() => { inspectGame().game.charge = 100; }')
+    page.wait_for_timeout(450)
+    # Place a durable target so the special has a valid target independent of wave timing.
+    page.evaluate("""() => {
+      const {game} = inspectGame();
+      game.enemies.push({lane: 1, x: 480, y: 135, hp: 200, max: 200,
+        type: 'caster', timer: 10, wind: 0, targets: [], slow: 0, burn: 0, flash: 0});
+      game.charge = 100;
+    }""")
     set_pose(page, 'special')
     wait_game(page, 'game.charge < 100 && game.specialFx > 0')
     page.locator('#motionQuickStop').click()
     page.wait_for_function("cameraTrack.readyState === 'ended' && document.querySelector('#poseVideo').srcObject === null")
-    page.keyboard.press('Escape')
     wait_game(page, 'state === "paused"')
     page.keyboard.press('Escape')
     wait_game(page, 'state === "play"')
@@ -142,6 +172,129 @@ def play_with_motion(browser, base, errors):
     page.keyboard.down('Space')
     wait_game(page, 'game.charge > 0')
     page.keyboard.up('Space')
+    page.close()
+
+
+def assert_frozen(page):
+    elapsed = page.evaluate('inspectGame().game.time')
+    page.wait_for_timeout(250)
+    assert page.evaluate('inspectGame().game.time') == elapsed
+    assert not page.evaluate('inspectGame().game.block')
+
+
+def verify_camera_lifecycle(browser, base, errors):
+    page = motion_page(browser, base, errors)
+    page.locator('#cameraStart').click()
+    wait_calibrated(page)
+    page.locator('#start').click()
+    page.wait_for_timeout(250)
+    set_pose(page, 'block')
+    wait_game(page, 'game.block')
+    page.evaluate("""() => {
+      window.oldTrack = cameraTrack;
+      window.cameraGate = new Promise(resolve => window.allowCamera = resolve);
+    }""")
+    page.locator('#cameraFacing').select_option('environment')
+    expect(page.locator('#motionBadge')).to_have_text('Requesting camera')
+    wait_game(page, 'state === "paused"')
+    assert_frozen(page)
+    assert page.evaluate("oldTrack.readyState === 'ended'")
+    page.evaluate('allowCamera()')
+    expect(page.locator('#motionBadge')).to_have_text('Calibrating')
+    assert page.evaluate("requestedFacing === 'environment'")
+    set_pose(page, 'confirm')
+    page.wait_for_timeout(900)
+    assert page.evaluate("inspectGame().state === 'paused'")
+    assert page.locator('#calProgress').get_attribute('aria-valuenow') == '0'
+    page.locator('#retry').click()
+    set_pose(page, 'cast')
+    page.wait_for_timeout(500)
+    assert page.evaluate("inspectGame().game.charge === 0 && inspectGame().game.shots.every(shot => shot.kind !== 'player')")
+    page.keyboard.press('Escape')
+    wait_game(page, 'state === "paused"')
+    set_pose(page, 'neutral')
+    wait_calibrated(page)
+    page.locator('#retry').click()
+    wait_game(page, 'state === "play"')
+
+    # A real stream-ended notification takes the immediate shutdown path.
+    page.evaluate("() => { cameraTrack.stop(); cameraTrack.dispatchEvent(new Event('ended')); }")
+    expect(page.locator('#motionStatus')).to_contain_text('Camera disconnected')
+    wait_game(page, 'state === "paused"')
+    assert page.evaluate("document.querySelector('#poseVideo').srcObject === null")
+
+    # Restart mid-match, then cancel while the permission request is in flight.
+    page.locator('#retry').click()
+    page.evaluate('() => { cameraGate = new Promise(resolve => window.allowCamera = resolve); }')
+    page.locator('#cameraStart').click()
+    expect(page.locator('#motionBadge')).to_have_text('Requesting camera')
+    wait_game(page, 'state === "paused"')
+    assert_frozen(page)
+    page.evaluate('() => { window.oldTrack = cameraTrack; }')
+    page.locator('#cameraStop').click()
+    page.evaluate('allowCamera()')
+    page.wait_for_function("cameraTrack !== oldTrack && cameraTrack.readyState === 'ended'")
+    expect(page.locator('#motionBadge')).to_have_text('Camera off')
+    page.close()
+
+
+def verify_camera_failures(browser, base, errors):
+    page = motion_page(browser, base, errors)
+    page.locator('#start').click()
+    page.evaluate('window.denyCamera = true')
+    page.locator('#cameraStart').click()
+    expect(page.locator('#motionStatus')).to_contain_text('Camera permission denied')
+    wait_game(page, 'state === "paused"')
+    assert page.evaluate("document.querySelector('#poseVideo').srcObject === null")
+    page.locator('#retry').click()
+    wait_game(page, 'state === "play"')
+    page.evaluate('() => { window.denyCamera = false; window.failModel = true; }')
+    page.locator('#cameraStart').click()
+    expect(page.locator('#motionStatus')).to_contain_text('Motion setup failed')
+    wait_game(page, 'state === "paused"')
+    assert page.evaluate("cameraTrack.readyState === 'ended' && document.querySelector('#poseVideo').srcObject === null")
+    page.evaluate('window.failModel = false')
+    page.locator('#cameraStart').click()
+    wait_calibrated(page)
+    page.locator('#retry').click()
+    wait_game(page, 'state === "play"')
+    page.evaluate('window.failInference = true')
+    expect(page.locator('#motionStatus')).to_contain_text('Tracking stopped unexpectedly')
+    wait_game(page, 'state === "paused"')
+    assert page.evaluate("cameraTrack.readyState === 'ended'")
+    page.close()
+
+
+def verify_stall_recovery(browser, base, errors):
+    page = motion_page(browser, base, errors)
+    page.locator('#cameraStart').click()
+    wait_calibrated(page)
+    page.locator('#start').click()
+    page.wait_for_timeout(250)
+    set_pose(page, 'block')
+    wait_game(page, 'game.block')
+    page.evaluate('window.stallCamera = true')
+    wait_game(page, '!game.block && state === "play"')
+    wait_game(page, 'state === "paused"')
+    set_pose(page, 'confirm')
+    page.evaluate('window.stallCamera = false')
+    expect(page.locator('#motionStatus')).to_contain_text('Player found')
+    page.wait_for_timeout(900)
+    assert page.evaluate("inspectGame().state === 'paused'")
+    # Manual resume is available, but neither a held cast nor shield is armed.
+    set_pose(page, 'cast')
+    page.locator('#retry').click()
+    expect(page.locator('#motionStripAction')).to_contain_text('CAST')
+    page.wait_for_timeout(400)
+    assert page.evaluate("inspectGame().game.charge === 0")
+    set_pose(page, 'block')
+    expect(page.locator('#motionStripAction')).to_contain_text('SHIELD')
+    page.wait_for_timeout(250)
+    assert not page.evaluate("inspectGame().game.block")
+    set_pose(page, 'neutral')
+    page.wait_for_timeout(250)
+    set_pose(page, 'block')
+    wait_game(page, 'game.block')
     page.close()
 
 
@@ -213,14 +366,18 @@ def verify_elements(browser, base):
 def main():
     with serve() as base, sync_playwright() as playwright:
         executable = os.environ.get('CHROMIUM_EXECUTABLE')
-        browser = playwright.chromium.launch(executable_path=executable)
+        engine = os.environ.get('PLAYWRIGHT_ENGINE', 'chromium')
+        browser = getattr(playwright, engine).launch(executable_path=executable)
         errors = []
-        play_with_motion(browser, base, errors)
-        play_with_touch(browser, base, errors)
+        for scenario in (play_with_motion, verify_camera_lifecycle, verify_camera_failures,
+                         verify_stall_recovery, play_with_touch):
+            scenario(browser, base, errors)
+            print(f'{engine}: {scenario.__name__} passed', flush=True)
         verify_elements(browser, base)
+        print(f'{engine}: verify_elements passed', flush=True)
         assert not errors, errors
         browser.close()
-    print('Motion, keyboard, touchscreen, progression, and local score integration passed.')
+    print('Motion, camera lifecycle/failures, stalled recovery, keyboard, touchscreen, progression, and local score integration passed.')
 
 
 if __name__ == '__main__':
