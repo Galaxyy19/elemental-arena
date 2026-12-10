@@ -204,7 +204,7 @@ def motion(browser, base, errors):
     set_pose(page, 'step-left')
     wait_game(page, 'game.lane === 0')
     set_pose(page, 'neutral')
-    page.wait_for_timeout(500)
+    wait_game(page, 'game.lane === 1')
     set_pose(page, 'cast')
     wait_game(page, 'game.charge > 0')
     set_pose(page, 'block')

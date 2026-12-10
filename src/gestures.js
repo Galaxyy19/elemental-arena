@@ -75,10 +75,59 @@ export function createCalibration() {
   return { reset, observe };
 }
 
-export function classify(pose, baseline, sensitivity = 50, active = 'neutral', movement = 'lean') {
+const sensitivityFactor = sensitivity => 1 + (50 - sensitivity) * 0.006;
+const initialLaneBounds = { left: 1 / 3, right: 2 / 3 };
+
+export function cameraLaneBounds(baseline, aspect, sensitivity = 50) {
+  if (!baseline || !aspect) return initialLaneBounds;
+  const center = baseline.hipX / aspect;
+  const distance = Math.min(0.27, baseline.width / aspect * 0.40 * sensitivityFactor(sensitivity));
+  return { left: center - distance, right: center + distance };
+}
+
+export function cameraLane(pose, baseline, aspect, bounds, activeLane = null) {
+  if (!pose || !baseline || !aspect) return null;
+  const center = baseline.hipX / aspect;
+  const left = activeLane === 0 ? center + (bounds.left - center) * 0.72 : bounds.left;
+  const right = activeLane === 2 ? center + (bounds.right - center) * 0.72 : bounds.right;
+  const hips = pose.hc.x / aspect;
+  // Calibrated shoulder alignment rejects a lean across a line with fixed hips.
+  const shoulders = (pose.sc.x - baseline.x + baseline.hipX) / aspect;
+  const lane = position => position < left ? 0 : position > right ? 2 : 1;
+  const hipLane = lane(hips);
+  return hipLane === lane(shoulders) ? hipLane : null;
+}
+
+export function createCameraLaneTracker() {
+  let candidate, since, lane, target;
+  reset();
+
+  function interrupt() {
+    candidate = target = null;
+  }
+
+  function reset() {
+    interrupt();
+    lane = null;
+  }
+
+  function observe(next, time) {
+    if (next !== candidate) {
+      candidate = next;
+      since = time;
+    }
+    if (next === null || next === lane || time - since < 110) return;
+    lane = target = next;
+  }
+
+  return { reset, interrupt, observe, clearTarget() { target = null; },
+    get lane() { return lane; }, get target() { return target; } };
+}
+
+export function classify(pose, baseline, sensitivity = 50, active = 'neutral', allowLean = true) {
   if (!pose || !baseline) return 'uncertain';
   const { l, r, sc, width, torso } = pose;
-  const factor = 1 + (50 - sensitivity) * 0.006;
+  const factor = sensitivityFactor(sensitivity);
   const out = arm => arm && arm.reach > 0.53 * factor && arm.straight
     && Math.abs(arm.wr.y - sc.y) < torso * 0.48;
   const up = arm => arm && arm.wr.y < sc.y - torso * 0.35;
@@ -90,23 +139,15 @@ export function classify(pose, baseline, sensitivity = 50, active = 'neutral', m
     && Math.abs(l.wr.x - sc.x) < width * 0.65 && Math.abs(r.wr.x - sc.x) < width * 0.65) return 'block';
   if (out(l) && out(r)) return 'special';
 
-  const baseWidth = Math.max(baseline.width, 0.045);
-  const shoulderShift = (sc.x - baseline.x) / baseWidth;
-  const hipShift = (pose.hc.x - baseline.hipX) / baseWidth;
-  const lean = pose.lean - baseline.lean + clamp(shoulderShift * 0.18, -0.12, 0.12);
-  const stepping = movement === 'step';
-  const threshold = (stepping ? 0.40 : 0.23) * factor;
-  // A step moves both landmarks in the same direction. A shoulder-only lean
-  // remains useful in menus but cannot trigger a combat dodge.
-  const left = stepping ? Math.max(shoulderShift, hipShift) : lean;
-  const right = stepping ? Math.min(shoulderShift, hipShift) : lean;
-  if (left < -threshold * (active === 'left' ? 0.72 : 1)) return 'left';
-  if (right > threshold * (active === 'right' ? 0.72 : 1)) return 'right';
+  const shoulderShift = (sc.x - baseline.x) / Math.max(baseline.width, 0.045);
+  const lean = allowLean ? pose.lean - baseline.lean + clamp(shoulderShift * 0.18, -0.12, 0.12) : 0;
+  const threshold = 0.23 * factor;
+  if (lean < -threshold * (active === 'left' ? 0.72 : 1)) return 'left';
+  if (lean > threshold * (active === 'right' ? 0.72 : 1)) return 'right';
   if (!l || !r) return 'uncertain';
   if (out(l) || out(r)) return 'cast';
   // Transition frames cannot rearm a one-shot gesture.
-  const offCenter = stepping ? Math.max(Math.abs(shoulderShift), Math.abs(hipShift)) : Math.abs(lean);
-  if (offCenter > threshold * 0.65 || up(l) || up(r)
+  if (Math.abs(lean) > threshold * 0.65 || up(l) || up(r)
     || Math.min(l.wr.y, r.wr.y) <= sc.y + torso * 0.10) return 'uncertain';
   return 'neutral';
 }
@@ -141,5 +182,5 @@ export function createGestureTracker() {
     return gesture;
   }
 
-  return { reset, observe, get active() { return active; } };
+  return { reset, observe, get active() { return active; }, get ready() { return ready; } };
 }
