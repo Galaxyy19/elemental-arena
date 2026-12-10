@@ -1,0 +1,29 @@
+# v0.4 renderer architecture and roadmap
+
+`main.js` advances the existing simulation and hands the current snapshot to the renderer manager. Renderers read the same run, enemy, projectile, cooldown, guard, and damage state. The 3D view projects the original three lanes into world space. Camera shake and rig movement affect presentation only. Wave clear supplies the victory pose because Survival has no final victory state.
+
+`presentation.js` keeps a bounded, run-scoped record of the actual secondary targets hit by chain lightning. The game resolves damage in its original order. The renderer reads the event for the brief arc and never writes to the run or consumes an event needed by another renderer.
+
+- `art.js` owns reusable geometry, materials, and articulated procedural rigs.
+- `colosseum.js` groups static architecture and runes into instances and animates a bounded pool of environmental motes.
+- `effects.js` reuses fixed-size instanced batches and a dynamic line buffer. Telegraphs are allocated before optional effects. No shadows, post-processing, or render-to-texture passes run during a match.
+- `renderer.js` owns the camera, actor mapping, reusable HUD projection nodes, render sizing, and quality controls. Pool sizes and pixel budgets are capped. Enemy rigs are reclaimed on replay; per-renderer GPU resources and the resize observer are disposed on switching.
+- `renderer-manager.js` keeps the existing 2D canvas available, loads the pinned Three.js module asynchronously, and creates a fresh WebGL canvas on retry. A renderer failure leaves game state and camera input connected to the original simulation.
+
+## Next milestones
+
+1. Playtest on iPhone Safari and profile MediaPipe inference, frame time percentiles, touch latency, thermals, and battery use under Auto and Low.
+2. Validate lane and Guardian cues at television viewing distance. Tune framing, silhouette contrast, and effect density using player feedback.
+3. Measure driver-level GPU memory on repeat runs and investigate further character batching on slower phones. Evaluate self-hosting the pinned graphics and tracking runtime for offline resilience.
+4. Validate the native Nex SDK, input APIs, camera privacy requirements, and performance budgets on target hardware before planning a port.
+
+## Software WebGL measurements
+
+Headless Chromium with ANGLE SwiftShader, DPR 1, Auto graphics, a running match, and camera disabled. Samples were read after roughly 10 seconds of settling. The host cadence includes browser scheduling and GPU backpressure. Submission time measures CPU work inside the renderer call only.
+
+| Viewport | Adaptive tier and buffer | Host frame interval | Draw calls | Geometry / textures |
+| --- | --- | ---: | ---: | ---: |
+| 620 × 750 | Low, 264 × 137 | 17.4 ms | 82 | 17 / 0 |
+| 1440 × 900 | Low, 484 × 252 | 66.7 ms | 82 | 17 / 0 |
+
+The narrow sample approached a 60 Hz host cadence while the Low graphics tier limited draw submissions. The wider sample missed the 30 FPS target in software WebGL. These figures do not establish rendering FPS on a physical device. Repeated replay and renderer-switch checks covered resource counts, canvas detachment, and context recovery. They did not sample driver memory or thermals.

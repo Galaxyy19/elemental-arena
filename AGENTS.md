@@ -6,3 +6,6 @@
 - Keep pose classification and dwell logic independent of the DOM and MediaPipe. Test changes with synthetic frames, including short transients, occlusion, recovery, mirroring, and neutral rearming.
 - Keep rendering behind the renderer interface, and accept gameplay state as input. Keep motion calibration and gesture history per input source. Preserve the one-player default until a second-player game model and stable pose assignment exist.
 - Run `npm test` with Node 22+ and `npm run test:browser` with Python Playwright and Chromium before opening a PR. Record any untested device or browser behavior. For camera or gesture changes, validate on physical iPhone Safari when hardware is available.
+
+- 3D lives in `src/three/`. Preserve the Canvas 2D fallback and keep gameplay updates, gesture dispatch, and renderer pacing independent. Record any new presentation events at the actual gameplay impact.
+- Use original procedural artwork or add source and license information to `docs/credits.md`. Run `npm run test:3d` for rendering changes and inspect captures in landscape and portrait. Mark clearly whether performance data comes from software WebGL or a physical device.

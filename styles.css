@@ -747,3 +747,45 @@ canvas {
     height: calc(100dvh - 180px);
   }
 }
+
+/* The sibling canvas takes over only after WebGL renders a frame. */
+.stage > canvas[hidden], #combatLabels[hidden] { display: none; }
+.stage[data-renderer="3d"] { background: #101d29; }
+#arena3d { width: 100%; display: block; }
+#combatLabels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.combat-label {
+  position: absolute; left: 0; top: 0; white-space: nowrap; font-weight: 850;
+  text-shadow: 0 2px 3px #06090d, 0 0 6px #06090d;
+  font-size: clamp(12px, 1.65vw, 20px);
+}
+.combat-label.enemy {
+  min-width: 62px; text-align: center; color: #fbf2df;
+  font: 750 clamp(9px, 1.2vw, 13px)/1.4 system-ui, sans-serif;
+}
+.combat-label meter { display: block; width: 100%; height: 8px; accent-color: #ff6662; }
+.combat-label[data-danger="true"] { color: #ffd9ae; }
+.graphics { margin-block: 0 8px; color: #e5d4b3; font-size: .85rem; }
+.graphics summary { cursor: pointer; width: max-content; }
+.graphics-options {
+  display: flex; gap: .6rem 1rem; align-items: center; flex-wrap: wrap;
+  padding: .55rem .75rem; border: 1px solid #647186; border-radius: 8px; background: #141e2b;
+}
+.graphics-options select { color: #f5edf0; background: #202a3b; border: 1px solid #647186; border-radius: 5px; padding: .25rem; }
+#graphicsStatus { margin: 0; }
+#graphicsStatus:empty { display: none; }
+@media (min-width: 720px) {
+  .stage[data-renderer="3d"] #menu {
+    justify-content: flex-start; align-items: center; padding-inline: 4%;
+    background: linear-gradient(90deg, #07121ce6, #07121c1c 75%, transparent);
+  }
+  .stage[data-renderer="3d"] #menu > .panel { width: min(49%, 470px); text-align: left; }
+  .stage[data-renderer="3d"] #menu .choices { grid-template-columns: repeat(4, minmax(0,1fr)); }
+}
+@media (max-width: 719px) and (orientation: portrait) {
+  .stage[data-renderer="3d"]:has(#menu:not([hidden])) #arena3d { aspect-ratio: 1 / 1.48; }
+  .stage[data-renderer="3d"] #menu {
+    align-items: flex-end;
+    background: linear-gradient(0deg, #07121cf5 16%, #07121c76 61%, transparent 90%);
+  }
+  .stage[data-renderer="3d"] #menu > .panel { padding-bottom: 12px; }
+}
