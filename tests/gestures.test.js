@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calibrationSample, classify, createCalibration, createGestureTracker, features } from '../src/gestures.js';
+import { calibrationSample, classify, createCalibration, createGestureTracker, features, cameraLaneBounds, cameraLane, createCameraLaneTracker } from '../src/gestures.js';
 
 function pose(kind = 'neutral') {
   const points = [];
@@ -34,36 +34,51 @@ test('recognizes all supported gestures and mirrors lean direction', () => {
   assert.equal(classify(features(pose('left'), 4 / 3, false), unmirrored), 'right');
 });
 
-test('combat sidesteps require both shoulders and hips to travel', () => {
-  const stepGesture = (kind, active = 'neutral') =>
-    classify(features(pose(kind), 4 / 3, true), baseline, 50, active, 'step');
+test('camera lane guides use calibrated boundaries and recognize mirrored sidesteps', () => {
+  const aspect = 4 / 3;
+  const bounds = cameraLaneBounds(baseline, aspect);
+  const read = (kind, activeLane) => cameraLane(features(pose(kind), aspect, true), baseline, aspect, bounds, activeLane);
 
-  assert.equal(stepGesture('step-left'), 'left');
-  assert.equal(stepGesture('step-right'), 'right');
-  assert.equal(stepGesture('left'), 'uncertain');
-  assert.equal(stepGesture('right'), 'uncertain');
-  assert.equal(stepGesture('neutral', 'left'), 'neutral');
-  assert.equal(stepGesture('cast'), 'cast');
-  assert.equal(stepGesture('block'), 'block');
-  const unmirrored = calibrationSample(features(pose(), 4 / 3, false));
-  assert.equal(classify(features(pose('step-left'), 4 / 3, false), unmirrored, 50, 'neutral', 'step'), 'right');
+  assert.ok(Math.abs(bounds.left - .42) < 1e-12);
+  assert.ok(Math.abs(bounds.right - .58) < 1e-12);
+  assert.equal(read('step-left'), 0);
+  assert.equal(read('step-right'), 2);
+  assert.equal(read('neutral', 0), 1);
+  assert.equal(read('neutral', 2), 1);
+  assert.notEqual(read('left'), 0);
+  assert.notEqual(read('right'), 2);
+  const deepLean = pose();
+  deepLean[11].x += .12;
+  deepLean[12].x += .12;
+  assert.equal(cameraLane(features(deepLean, aspect, true), baseline, aspect, bounds), null);
+  const unmirrored = calibrationSample(features(pose(), aspect, false));
+  assert.equal(cameraLane(features(pose('step-left'), aspect, false), unmirrored, aspect,
+    cameraLaneBounds(unmirrored, aspect)), 2);
 });
 
-test('holding a step does not repeat it, and returning to center only rearms', () => {
-  const tracker = createGestureTracker();
-  const observe = (kind, time) => tracker.observe(
-    classify(features(pose(kind), 4 / 3, true), baseline, 50, tracker.active, 'step'), time
-  );
+test('zone changes require dwell and holding the same zone does not reissue a dodge', () => {
+  const lanes = createCameraLaneTracker();
 
-  observe('neutral', 0);
-  assert.equal(observe('neutral', 130), 'neutral');
-  observe('step-left', 150);
-  assert.equal(observe('step-left', 260), 'left');
-  assert.equal(observe('step-left', 600), null);
-  assert.equal(observe('neutral', 620), null);
-  assert.equal(observe('neutral', 750), 'neutral');
-  observe('step-right', 780);
-  assert.equal(observe('step-right', 890), 'right');
+  lanes.observe(1, 0);
+  lanes.observe(1, 110);
+  assert.equal(lanes.target, 1);
+  lanes.clearTarget();
+  lanes.observe(0, 120);
+  lanes.observe(0, 195);
+  assert.equal(lanes.target, null);
+  lanes.observe(0, 230);
+  assert.equal(lanes.target, 0);
+  lanes.clearTarget();
+  lanes.observe(0, 350);
+  assert.equal(lanes.target, null);
+  lanes.observe(1, 380);
+  lanes.observe(1, 490);
+  assert.equal(lanes.target, 1);
+  lanes.interrupt();
+  lanes.observe(2, 580);
+  assert.equal(lanes.target, null);
+  lanes.observe(2, 690);
+  assert.equal(lanes.target, 2);
 });
 
 test('occluded wrists cannot trigger cast or count as a neutral stance', () => {

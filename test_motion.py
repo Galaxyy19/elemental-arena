@@ -127,6 +127,17 @@ def play_with_motion(browser, base, errors):
     page = motion_page(browser, base, errors)
     page.locator('#cameraStart').click()
     wait_calibrated(page)
+    guide = page.locator('#motionLaneGuide')
+    expect(guide).to_be_visible()
+    assert guide.locator('span').all_text_contents() == ['Left', 'Center', 'Right']
+    expect(guide).to_have_attribute('data-lane', '1')
+    page.locator('#showVideo').uncheck()
+    expect(guide).to_be_visible()
+    page.locator('#showVideo').check()
+    set_pose(page, 'step-left')
+    expect(guide).to_have_attribute('data-lane', '0')
+    set_pose(page, 'neutral')
+    expect(guide).to_have_attribute('data-lane', '1')
     page.wait_for_timeout(220)  # Hold the neutral stance through its dwell window.
     page.locator('[data-element=water]').click()
     set_pose(page, 'right')
@@ -156,20 +167,18 @@ def play_with_motion(browser, base, errors):
     set_pose(page, 'neutral')
     page.wait_for_timeout(250)
     set_pose(page, 'left')
-    expect(page.locator('#motionStripAction')).to_contain_text('Hold a clear pose')
     page.wait_for_timeout(250)
     assert page.evaluate('inspectGame().game.lane') == 1
     set_pose(page, 'step-left')
     wait_game(page, 'game.lane === 0')
     set_pose(page, 'neutral')
-    page.wait_for_timeout(350)
-    assert page.evaluate('inspectGame().game.lane') == 0
-    set_pose(page, 'step-right')
     wait_game(page, 'game.lane === 1')
+    set_pose(page, 'step-right')
+    wait_game(page, 'game.lane === 2')
     page.wait_for_timeout(400)
-    assert page.evaluate('inspectGame().game.lane') == 1
+    assert page.evaluate('inspectGame().game.lane') == 2
     set_pose(page, 'neutral')
-    page.wait_for_timeout(450)
+    wait_game(page, 'game.lane === 1')
     # Place a durable target so the special has a valid target independent of wave timing.
     page.evaluate("""() => {
       const {game} = inspectGame();

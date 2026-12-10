@@ -5,14 +5,14 @@ A three-lane elemental survival game with optional camera motion controls and in
 ## Play on iPhone
 1. Open the HTTPS GitHub Pages site in Safari; refresh and verify the header reads The 3D Update 0.4. Use **Graphics → Auto** for the first match. If the view stutters, try **Low** or **Classic 2D**; the match and controls carry over.
 2. Tap Motion, then Enable camera. Allow camera access. First use downloads the tracking code, WebAssembly runtime and model.
-3. Set the phone on a stable surface, ideally in landscape, with shoulders, hips, elbows and wrists visible. The landscape layout expands the arena while keeping the HUD and touch buttons in view. Stand with relaxed arms until calibration completes (approximately 1.5 seconds of valid neutral frames).
+3. Set the phone on a stable surface, ideally in landscape, with shoulders, hips, elbows and wrists visible. The landscape layout expands the arena while keeping the HUD and touch buttons in view. Stand in the Center zone with relaxed arms until calibration completes (approximately 1.5 seconds of valid neutral frames).
 4. Hide settings or hold both hands overhead for about one second to start. Use the live action label to practice. Touch and keyboard remain available.
 
 | Gesture | Action |
 |---|---|
 | One arm straight out sideways, near shoulder height | Repeated basic spell |
 | Cross wrists over chest | Hold shield |
-| Take a small step left/right, then return to center | Dodge one lane |
+| Step into the Left, Center, or Right camera zone | Move to the matching lane |
 | Both arms straight out sideways | Special (requires full charge; return to neutral to rearm) |
 | Lean in selection menu | Previous/next element or upgrade |
 | Both wrists above shoulders, hold | Confirm selection, start, replay or resume |
@@ -35,7 +35,7 @@ Camera is opt-in, video only. The game has no frame upload or recording code. It
 - Allow camera access in Safari website settings; if denied, re-enable and retry.
 - If tracking is slow, close other tabs and apps; use good lighting and the default Lite model. Sensitivity controls gesture thresholds, not camera quality.
 - If a step moves you the wrong way, toggle Mirror controls and recalibrate.
-- Return to your calibrated position after each dodge. Stepping back to center rearms the gesture without moving you another lane. Return to neutral between special and menu gestures. Keep both wrists and elbows visible for arm gestures. Start with Casual difficulty.
+- The Motion Lab preview marks all three combat zones and highlights your current one. Step into another zone to change lanes. Stepping back into Center moves you to the middle lane. Return to neutral between special and menu gestures. Keep both wrists and elbows visible for arm gestures. Start with Casual difficulty.
 - Motion-held shield releases promptly when tracking is interrupted. A sustained loss of tracking pauses the match. Return into view, hold a neutral stance briefly, then raise hands or tap Resume.
 
 ## Development

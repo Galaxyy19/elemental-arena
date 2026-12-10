@@ -1,5 +1,8 @@
 import { $, clamp } from './shared.js';
-import { visible, features, classify, calibrationSample, createCalibration, createGestureTracker } from './gestures.js';
+import {
+  visible, features, classify, calibrationSample, createCalibration, createGestureTracker,
+  cameraLaneBounds, cameraLane, createCameraLaneTracker
+} from './gestures.js';
 
 import { createDetectorLoader } from './detector-loader.js';
 
@@ -43,13 +46,14 @@ export function createMotionControls(actions, getGameState) {
   const panel = $('motionPanel'), preview = $('motionPreview'), facing = $('cameraFacing');
   const mirror = $('mirrorMotion'), sensitivity = $('motionSensitivity');
   const calibration = createCalibration(), tracker = createGestureTracker();
+  const laneTracker = createCameraLaneTracker(), laneGuide = $('motionLaneGuide');
   // Calibration and gesture history belong to this input source, independently of the shared detector.
   const getDetector = createDetectorLoader(loadPoseDetector);
   let detector, stream, session = 0, running = false, frameHandle, videoFrameHandle;
   let videoFrameNumber = 0;
   const usesVideoFrameCallback = typeof video.requestVideoFrameCallback === 'function';
   let baseline, lastSeen, lastFrame, lastInfer, lastBlockSeen, lastState, menuIndex;
-  let lost, recoveryFrames, fps, fpsSince, fpsCount;
+  let lost, recoveryFrames, fps, fpsSince, fpsCount, laneGuideColumns;
 
   function badge(text) {
     setText($('motionBadge'), text);
@@ -80,10 +84,13 @@ export function createMotionControls(actions, getGameState) {
     $('motionToggle').setAttribute('aria-expanded', String(!panel.hidden));
     setText($('motionToggle'), running ? 'Motion on' : 'Motion');
     $('motionStrip').hidden = !running;
+    laneGuide.hidden = !running;
   }
 
   function resetGestures() {
     tracker.reset();
+    laneTracker.reset();
+    delete laneGuide.dataset.lane;
     actions.blockOff('motion');
   }
 
@@ -123,7 +130,8 @@ export function createMotionControls(actions, getGameState) {
     lastSeen = lastBlockSeen = performance.now();
     progress(0);
     badge('Calibrating');
-    status('Face the camera with your arms relaxed. Hold still for about 1.5 seconds.');
+    showLaneGuide(cameraLaneBounds(), null);
+    status('Stand in the center zone with your arms relaxed. Hold still for about 1.5 seconds.');
     feedback('Waiting for neutral stance');
     pauseCombat();
     controls();
@@ -232,7 +240,7 @@ export function createMotionControls(actions, getGameState) {
       else if (accepted === 'special') {
         if (game.charge < 100) feedback('Special needs 100% charge');
         actions.act(accepted);
-      } else if (accepted === 'cast' || accepted === 'left' || accepted === 'right') actions.act(accepted);
+      } else if (accepted === 'cast') actions.act(accepted);
       return;
     }
     if (accepted === 'confirm') {
@@ -256,9 +264,32 @@ export function createMotionControls(actions, getGameState) {
     feedback('Selected: ' + buttons[menuIndex].innerText.replace(/\n/g, ' '));
   }
 
+  function showLaneGuide(bounds, lane) {
+    if (panel.hidden) return;
+    const columns = `${bounds.left * 100}% 1fr ${(1 - bounds.right) * 100}%`;
+    if (laneGuideColumns !== columns) {
+      laneGuideColumns = columns;
+      laneGuide.style.gridTemplateColumns = columns;
+    }
+    if (lane === null) delete laneGuide.dataset.lane;
+    else if (laneGuide.dataset.lane !== String(lane)) laneGuide.dataset.lane = String(lane);
+  }
+
+  function trackLane(body, aspect, bounds, time, { state, game }) {
+    const reading = cameraLane(body, baseline, aspect, bounds, laneTracker.lane);
+    laneTracker.observe(reading, time);
+    showLaneGuide(bounds, reading === null ? null : laneTracker.lane);
+    const target = laneTracker.target;
+    if (state !== 'play' || !tracker.ready || target === null || reading !== target) return;
+    if (target !== game.lane && game.dodge <= 0) actions.act(target < game.lane ? 'left' : 'right');
+    if (target === game.lane) laneTracker.clearTarget();
+  }
+
   function missingPose(time) {
     recoveryFrames = 0;
     tracker.reset();
+    laneTracker.interrupt();
+    delete laneGuide.dataset.lane;
     if (!baseline) {
       calibration.reset();
       progress(0);
@@ -276,7 +307,8 @@ export function createMotionControls(actions, getGameState) {
   }
 
   function accept(pose, time) {
-    const body = features(pose, video.videoWidth / video.videoHeight, mirror.checked);
+    const aspect = video.videoWidth / video.videoHeight;
+    const body = features(pose, aspect, mirror.checked);
     if (!body) {
       missingPose(time);
       return;
@@ -290,6 +322,14 @@ export function createMotionControls(actions, getGameState) {
       status('Player found. Stand neutral, then raise both hands or tap Resume.');
     }
     if (!baseline) {
+      const { left, right } = cameraLaneBounds();
+      const position = body.hc.x / aspect;
+      if (position < left || position > right) {
+        calibration.reset();
+        progress(0);
+        feedback('Step into the center zone to calibrate');
+        return;
+      }
       const sample = calibrationSample(body);
       if (!sample) {
         calibration.reset();
@@ -303,18 +343,20 @@ export function createMotionControls(actions, getGameState) {
         baseline = result.baseline;
         lastBlockSeen = time;
         badge('Tracking ready');
-        status('Calibrated. Stand neutral before trying a gesture.');
+        showLaneGuide(cameraLaneBounds(baseline, aspect, Number(sensitivity.value)), 1);
+        status('Calibrated. Step into a zone to move to that lane during combat.');
       }
       return;
     }
 
     const snapshot = getGameState();
-    const movement = snapshot.state === 'play' ? 'step' : 'lean';
-    const gesture = classify(body, baseline, Number(sensitivity.value), tracker.active, movement);
+    const level = Number(sensitivity.value);
+    const gesture = classify(body, baseline, level, tracker.active, snapshot.state !== 'play');
     if (gesture === 'block') lastBlockSeen = time;
     badge('Tracking · ' + fps + ' fps');
     feedback(NAMES[gesture]);
     dispatch(gesture, time, snapshot);
+    trackLane(body, aspect, cameraLaneBounds(baseline, aspect, level), time, snapshot);
   }
 
   function loop(time) {
