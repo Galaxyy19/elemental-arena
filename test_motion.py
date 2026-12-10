@@ -298,6 +298,25 @@ def verify_stall_recovery(browser, base, errors):
     page.close()
 
 
+def check_landscape_layout(page):
+    layout = page.evaluate("""() => {
+      const rect = selector => document.querySelector(selector).getBoundingClientRect();
+      const stage = rect('.stage');
+      const controls = rect('.controls');
+      return {
+        arenaWidth: stage.width / innerWidth,
+        arenaHeight: stage.height / innerHeight,
+        shortViewport: innerHeight < 350,
+        controlsVisible: controls.top >= 0 && controls.bottom <= innerHeight + 1,
+        horizontalOverflow: document.documentElement.scrollWidth > innerWidth
+      };
+    }""")
+    minimum_height = .50 if layout['shortViewport'] else .55
+    assert layout['arenaWidth'] > .95 and layout['arenaHeight'] > minimum_height, layout
+    assert layout['controlsVisible'] and not layout['horizontalOverflow'], layout
+    return layout
+
+
 def play_with_touch(browser, base, errors):
     page = browser.new_page(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True)
     page.on('pageerror', lambda error: errors.append(str(error)))
@@ -321,6 +340,12 @@ def play_with_touch(browser, base, errors):
     assert page.evaluate("localStorage.getItem('elementalArenaBest2:casual')") == '1500'
     page.locator('#retry').tap()
     wait_game(page, 'state === "play" && game.wave === 1')
+    for width, height in [(568, 320), (844, 390), (932, 430)]:
+        page.set_viewport_size({'width': width, 'height': height})
+        check_landscape_layout(page)
+    page.locator('[data-action=left]').tap()
+    wait_game(page, 'game.lane === 0')
+    page.set_viewport_size({'width': 390, 'height': 844})
     page.locator('#motionToggle').tap()
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     page.close()
