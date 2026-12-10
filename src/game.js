@@ -1,0 +1,602 @@
+import { $, clamp, lanes, playerY as py } from './shared.js';
+import { E, D, U } from './rules.js';
+let chosen = 'fire', state = 'menu', game = null, held = new Set(), blocks = new Set();
+let best = 0, difficulty = 'normal', soundOn = false, audio = null;
+
+function readBest() {
+  try {
+    best = Number(localStorage.getItem('elementalArenaBest2:'+difficulty)) || 0
+  } catch {
+    best = 0
+  }
+  $('best').textContent = best
+}
+readBest();
+$('difficulty').onchange = () => {
+  difficulty = $('difficulty').value;
+  readBest()
+};
+$('sound').onclick = () => {
+  soundOn = !soundOn;
+  $('sound').textContent = soundOn ? 'Sound on': 'Sound off';
+  $('sound').setAttribute('aria-pressed', String(soundOn));
+  if (soundOn) tone(440, .12)
+};
+
+function tone(hz = 440, d = .08, shape = 'sine') {
+  if (!soundOn) return;
+  try {
+    audio ??= new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state === 'suspended') audio.resume().catch(() => {
+    });
+    let o = audio.createOscillator(), v = audio.createGain();
+    o.type = shape;
+    o.frequency.setValueAtTime(hz, audio.currentTime);
+    v.gain.setValueAtTime(.045, audio.currentTime);
+    v.gain.exponentialRampToValueAtTime(.001, audio.currentTime+d);
+    o.connect(v);
+    v.connect(audio.destination);
+    o.start();
+    o.stop(audio.currentTime+d)
+  } catch {
+  }
+}
+
+function gainCharge(n) {
+  game.charge = clamp(game.charge+n*game.focus, 0, 100)
+}
+
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const rnd = (a, b) => a+Math.random()*(b-a);
+
+const say = s => {
+  $('hint').textContent = s;
+  $('live').textContent = s
+};
+for (const [k, e] of Object.entries(E)) {
+  let b = document.createElement('button');
+  b.className = 'element';
+  b.style.setProperty('--color', e.color);
+  b.dataset.element = k;
+  b.innerHTML = `<span class="glyph" aria-hidden="true">${e.glyph}</span><strong>${e.name}</strong><small>${e.role}</small>`;
+  b.setAttribute('aria-pressed', String(k === chosen));
+  b.onclick = () => select(k);
+  $('choices').append(b)
+}
+
+function select(k) {
+  chosen = k;
+  const e = E[k];
+  document.documentElement.style.setProperty('--accent', e.color);
+  $('selectedName').textContent = e.name+' / '+e.title;
+  $('selectedDesc').textContent = e.desc;
+  $('loadout').textContent = 'Special: '+e.special+' · '+e.role;
+  document.querySelectorAll('.element').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.element === k)))
+}
+
+function start() {
+  difficulty = $('difficulty').value;
+  readBest();
+  game = {
+    hp: 100, maxHp: 100, wave: 1, score: 0, charge: 0, shield: 100,
+    lane: 1, x: lanes[1], cd: 0, dodge: 0, hit: 0, time: 0,
+    combo: 0, kills: 0, perfect: 0, upgrades: 0,
+    power: 1, haste: 1, guard: 1, focus: 1, mastery: 0,
+    blockAge: 99, shieldLock: 0, block: false,
+    enemies: [], shots: [], fx: [], texts: [],
+    spawnLeft: 0, spawnTimer: 0, breakTimer: -1, waveText: 0
+  };
+  state = 'play';
+  $('menu').hidden = true;
+  $('end').hidden = true;
+  $('upgrade').hidden = true;
+  $('pause').disabled = false;
+  $('pause').textContent = 'Pause';
+  $('pause').setAttribute('aria-label', 'Pause game');
+  held.clear();
+  blocks.clear();
+  newWave();
+  hud();
+  $('pause').focus();
+  tone(330, .15)
+}
+
+function newWave() {
+  let g = game;
+  g.bossWave = g.wave%5 === 0;
+  g.spawnLeft = g.bossWave ? 1: Math.min(12, 2+g.wave);
+  g.spawnTimer = .18;
+  g.breakTimer = -1;
+  g.waveText = 2;
+  g.shield = 100;
+  g.shieldLock = 0;
+  say(g.bossWave ? `Wave ${g.wave} — Colosseum Guardian! Watch for two-lane attacks.`: `Wave ${g.wave} — watch the marked lanes. Shield just before impact for a perfect block.`)
+}
+
+function spawn() {
+  let g = game, r = Math.random(), type = g.bossWave ? 'guardian': g.wave >= 4 && r < .25 ? 'heavy': g.wave >= 2 && r < .55 ? 'charger': 'caster';
+  let occupied = new Set(g.enemies.map(e => e.lane)), free = [0, 1, 2].filter(i => !occupied.has(i));
+  if (!free.length) return false;
+  let lane = type === 'guardian' ? 1: free[Math.floor(Math.random()*free.length)];
+  let hp = Math.round(((type === 'guardian' ? 220: type === 'heavy' ? 86: type === 'charger' ? 48: 38)+Math.min(g.wave-1, 25)*(type === 'guardian' ? 20: 6))*D[difficulty].hp);
+  g.enemies.push({ lane, x: lanes[lane], y: type === 'guardian' ? 155: type === 'heavy' ? 153: type === 'charger' ? 173: 135, hp, max: hp, type, wind: 0, timer: rnd(1.2, 2.1), target: 1, targets: [], burn: 0, slow: 0, flash: 0 });
+  return true
+}
+
+function fx(x, y, color, n = 14) {
+  for (let i = 0; i < (reduced ? Math.min(n, 5): n); i++) {
+    let a = rnd(0, Math.PI*2), v = rnd(30, 150);
+    game.fx.push({ x, y, vx: Math.cos(a)*v, vy: Math.sin(a)*v, life: rnd(.15, .48), max: .48, color })
+  }
+}
+
+function float(x, y, t, c = '#fff') {
+  game.texts.push({ x, y, t, c, life: .8 })
+}
+
+function target() {
+  let bestEnemy;
+  for (const enemy of game.enemies) {
+    if (!bestEnemy || compareThreat(enemy, bestEnemy, game.lane) < 0) bestEnemy = enemy;
+  }
+  return bestEnemy;
+}
+
+function compareThreat(a, b, lane) {
+  return Number(b.wind > 0) - Number(a.wind > 0)
+    || Math.abs(a.lane - lane) - Math.abs(b.lane - lane)
+    || a.hp - b.hp;
+}
+
+function hurt(e, d, kind = chosen, quiet = false) {
+  let g = game;
+  if (!g.enemies.includes(e)) return;
+  e.hp -= d;
+  if (!quiet) {
+    e.flash = .13;
+    fx(e.x, e.y, E[kind].color, 9);
+    float(e.x, e.y-30, Math.round(d), E[kind].color)
+  }
+  if (e.hp <= 0) {
+    g.enemies = g.enemies.filter(x => x !== e);
+    g.combo++;
+    g.kills++;
+    g.score += 100+Math.min(g.combo-1, 10)*10+(e.type === 'guardian' ? 650: e.type === 'heavy' ? 50: 0);
+    gainCharge(12);
+    fx(e.x, e.y, E[kind].color, 25);
+    tone(e.type === 'guardian' ? 180: 520, .13)
+  }
+}
+
+function act(a) {
+  if (state !== 'play') return;
+  let g = game, e = E[chosen];
+  if (a === 'left' || a === 'right') {
+    let next = clamp(g.lane+(a === 'left' ? -1: 1), 0, 2);
+    if (next !== g.lane && g.dodge <= 0) {
+      g.lane = next;
+      g.dodge = .27;
+      fx(g.x, py, '#a7c8ff', 7)
+    }
+    return
+  }
+  if (a === 'cast' && g.cd <= 0 && !g.block) {
+    let t = target();
+    if (!t) return;
+    g.cd = e.cd*g.haste;
+    g.shots.push({ kind: 'player', element: chosen, x: g.x, y: py-32, tx: t.x, ty: t.y, target: t, life: 0, duration: chosen === 'lightning'?.12: .20 });
+    fx(g.x, py-32, e.color, 6);
+    tone({ fire: 240, water: 440, earth: 130, lightning: 620 }[chosen], .07);
+    return
+  }
+  if (a === 'special' && g.charge >= 100 && g.enemies.length && !g.block) {
+    g.charge = 0;
+    let victims = [...g.enemies];
+    for (const t of victims) {
+      hurt(t, (chosen === 'earth' ? 78: chosen === 'lightning' ? 48: 60)*(1+g.mastery*.15));
+      if (chosen === 'water') {
+        t.slow = 5;
+        t.wind = 0;
+        t.timer = 3
+      }
+      if (chosen === 'fire') t.burn = 5;
+      if (chosen === 'lightning') {
+        t.wind = 0;
+        t.timer = 2.2
+      }
+    }
+    if (chosen === 'earth') {
+      g.shield = 100;
+      g.shieldLock = 0;
+      g.hp = Math.min(g.maxHp, g.hp+8+g.mastery*3)
+    }
+    g.shots = g.shots.filter(s => s.kind !== 'enemy');
+    g.specialFx = .55;
+    fx(g.x, py, e.color, 45);
+    tone(100, .35, 'triangle');
+    say(e.special+' unleashed! Incoming attacks cleared.')
+  }
+}
+
+function blockOn(id) {
+  if (state !== 'play' || !game) return;
+  let first = !blocks.size;
+  blocks.add(id);
+  if (first && game.shield > 0 && game.shieldLock <= 0) {
+    game.block = true;
+    game.blockAge = 0
+  }
+}
+
+function blockOff(id) {
+  blocks.delete(id);
+  if (game && !blocks.size) game.block = false
+}
+
+function impact(s) {
+  let g = game, e = E[chosen];
+  if (s.kind === 'player') {
+    if (!g.enemies.includes(s.target)) return;
+    let t = s.target;
+    hurt(t, e.damage*g.power, s.element);
+    gainCharge(8);
+    if (chosen === 'fire') t.burn = 2.2+g.mastery*.5;
+    if (chosen === 'water') t.slow = 2.4+g.mastery*.7;
+    if (chosen === 'lightning') {
+      for (const other of g.enemies.filter(x => x !== t).slice(0, g.mastery >= 2 ? 2: 1)) hurt(other, (7+g.mastery*3)*g.power, 'lightning')
+    }
+    return
+  }
+  if (s.lane !== g.lane || g.dodge > 0) {
+    g.score += 20;
+    gainCharge(4);
+    float(g.x, py-55, 'DODGE +20', '#a5e8ff');
+    return
+  }
+  let d = Math.ceil(s.damage*D[difficulty].damage);
+  if (g.block && g.shield > 0) {
+    if (g.blockAge <= .26) {
+      g.perfect++;
+      g.score += 75;
+      gainCharge(16);
+      g.blockAge = 99;
+      float(g.x, py-55, 'PERFECT +75', '#ffe4a4');
+      tone(780, .15);
+      fx(g.x, py-30, e.color, 18);
+      return
+    }
+    g.hp = Math.max(0, g.hp-Math.ceil(d*e.shield*(chosen === 'earth' ? Math.max(.55, 1-g.mastery*.10): 1)));
+    g.shield = Math.max(0, g.shield-15*g.guard);
+    if (g.shield === 0) g.shieldLock = 1.6;
+    gainCharge(6);
+    float(g.x, py-55, 'BLOCK', '#9fe5ff');
+    fx(g.x, py-30, e.color, 15)
+  } else {
+    g.hp = Math.max(0, g.hp-d);
+    g.combo = 0;
+    g.hit = .25;
+    float(g.x, py-55, '−'+d, '#ff8797');
+    fx(g.x, py-30, '#ff8797', 16);
+    tone(95, .15, 'triangle')
+  }
+}
+
+function update(dt) {
+  let g = game;
+  g.time += dt;
+  g.cd = Math.max(0, g.cd-dt);
+  g.dodge = Math.max(0, g.dodge-dt);
+  g.hit = Math.max(0, g.hit-dt);
+  g.waveText = Math.max(0, g.waveText-dt);
+  g.specialFx = Math.max(0, (g.specialFx || 0)-dt);
+  g.x += (lanes[g.lane]-g.x)*Math.min(1, dt*15);
+  g.blockAge += dt;
+  g.shieldLock = Math.max(0, g.shieldLock-dt);
+  g.block = blocks.size > 0 && g.shield > 0 && g.shieldLock <= 0;
+  g.shield = clamp(g.shield+(g.block ? -27*g.guard: blocks.size ? 0: 22)*dt, 0, 100);
+  if (g.block && g.shield === 0) {
+    g.shieldLock = 1.6;
+    g.block = false
+  }
+  if (held.size > 0) act('cast');
+  if (g.spawnLeft > 0) {
+    g.spawnTimer -= dt;
+    if (g.spawnTimer <= 0 && spawn()) {
+      g.spawnLeft--;
+      g.spawnTimer = .75
+    }
+  }
+  for (const t of [...g.enemies]) {
+    t.flash = Math.max(0, t.flash-dt);
+    t.slow = Math.max(0, t.slow-dt);
+    if (t.burn > 0) {
+      t.burn -= dt;
+      hurt(t, (5+g.mastery*2)*dt, 'fire', true);
+      if (!g.enemies.includes(t)) continue
+    }
+    if (t.wind > 0) {
+      t.wind -= dt;
+      if (t.wind <= 0) {
+        let d = t.type === 'guardian' ? 31: t.type === 'heavy' ? 25: t.type === 'charger' ? 21: 15;
+        for (const lane of t.targets) g.shots.push({ kind: 'enemy', x: t.x, y: t.y+18, tx: lanes[lane], ty: py-25, lane, damage: d, life: 0, duration: t.type === 'charger'?.36: .72, attack: t.type });
+        t.timer = rnd(1.7, 2.9)/(Math.min(1.7, 1+(g.wave-1)*.06)*D[difficulty].pace)
+      }
+    } else {
+      t.timer -= dt*(t.slow > 0?.48: 1);
+      if (t.timer <= 0) {
+        t.wind = t.type === 'charger'?.65: t.type === 'guardian' ? 1.15: .8;
+        t.target = g.lane;
+        t.targets = [g.lane];
+        if (t.type === 'guardian') t.targets.push([0, 1, 2].filter(x => x !== g.lane)[Math.floor(Math.random()*2)])
+      }
+    }
+  }
+  for (const s of g.shots) s.life += dt;
+  let finished = g.shots.filter(s => s.life >= s.duration);
+  g.shots = g.shots.filter(s => s.life < s.duration);
+  for (const s of finished) impact(s);
+  for (const p of g.fx) {
+    p.x += p.vx*dt;
+    p.y += p.vy*dt;
+    p.vy += 50*dt;
+    p.life -= dt
+  }
+  g.fx = g.fx.filter(p => p.life > 0);
+  for (const t of g.texts) {
+    t.y -= 32*dt;
+    t.life -= dt
+  }
+  g.texts = g.texts.filter(t => t.life > 0);
+  if (g.hp <= 0) {
+    finish();
+    return
+  }
+  if (!g.spawnLeft && !g.enemies.length && !g.shots.some(s => s.kind === 'enemy')) {
+    if (g.breakTimer < 0) {
+      g.score += g.wave*75;
+      g.hp = Math.min(g.maxHp, g.hp+12);
+      g.breakTimer = 1.4;
+      say('Wave cleared! +12 health.');
+      tone(660, .18)
+    }
+    g.breakTimer -= dt;
+    if (g.breakTimer <= 0) {
+      if (g.wave%2 === 0 || g.bossWave) {
+        offerUpgrade();
+        return
+      }
+      g.wave++;
+      newWave()
+    }
+  }
+  hud()
+}
+
+function offerUpgrade() {
+  let g = game;
+  state = 'upgrade';
+  held.clear();
+  blocks.clear();
+  g.block = false;
+  $('pause').disabled = true;
+  $('upgrade').hidden = false;
+  $('upgradeIntro').textContent = `Wave ${g.wave} cleared. Select one blessing to keep for the rest of this run.`;
+  let pool = U.filter(u => !u.ok || u.ok(g));
+  for (let i = pool.length-1; i > 0; i--) {
+    let j = Math.floor(Math.random()*(i+1));
+    [pool[i], pool[j]] = [pool[j], pool[i]]
+  }
+  let area = $('upgrades');
+  area.replaceChildren();
+  for (const u of pool.slice(0, 3)) {
+    let b = document.createElement('button');
+    b.innerHTML = `<strong>${u.name}</strong><small>${u.desc}</small>`;
+    b.onclick = () => {
+      if (state !== 'upgrade') return;
+      u.apply(g);
+      g.upgrades++;
+      g.wave++;
+      state = 'play';
+      $('upgrade').hidden = true;
+      $('pause').disabled = false;
+      newWave();
+      hud();
+      $('pause').focus();
+      tone(550, .18)
+    };
+    area.append(b)
+  }
+  area.firstElementChild.focus();
+  hud()
+}
+// Avoid rewriting text and querying the controls on every animation frame.
+
+const combatButtons = [...document.querySelectorAll('[data-action]')];
+
+const shieldLabel = $('block').querySelector('small');
+
+const specialLabel = $('special').querySelector('small');
+
+function setText(node, value) {
+  const text = String(value);
+  if (node.textContent !== text) node.textContent = text;
+}
+
+function setWidth(node, value) {
+  if (node.style.width !== value) node.style.width = value;
+}
+
+function hud() {
+  if (!game) return;
+  let g = game;
+  setText($('hp'), Math.ceil(g.hp)+'/'+g.maxHp);
+  setWidth($('healthBar'), 100*g.hp/g.maxHp+'%');
+  setText($('wave'), g.wave);
+  setText($('score'), g.score);
+  setText($('charge'), Math.floor(g.charge)+'%');
+  setWidth($('chargeBar'), g.charge+'%');
+  setText($('kills'), g.kills);
+  setText($('upgradeCount'), g.upgrades);
+  setText($('status'), g.bossWave ? 'Guardian encounter': g.breakTimer > 0 ? 'Wave complete': `${g.spawnLeft+g.enemies.length} enemies remaining`);
+  for (const b of combatButtons) b.disabled = state !== 'play';
+  $('special').disabled = state !== 'play' || g.charge < 100;
+  $('block').classList.toggle('active', g.block);
+  setText(shieldLabel, g.shieldLock > 0 ? 'Recovering': `${Math.floor(g.shield)}% · Hold S`);
+  setText(specialLabel, g.charge >= 100 ? 'Q · Ready': 'Q · '+Math.floor(g.charge)+'%')
+}
+
+function finish() {
+  state = 'end';
+  held.clear();
+  blocks.clear();
+  if (game.score > best) {
+    best = game.score;
+    try {
+      localStorage.setItem('elementalArenaBest2:'+difficulty, String(best))
+    } catch {
+    }
+    $('best').textContent = best
+  }
+  $('pause').disabled = true;
+  $('endLabel').textContent = 'Arena report';
+  $('endTitle').textContent = 'Battle complete';
+  $('result').textContent = `${game.score.toLocaleString()} points · Wave ${game.wave} · ${Math.floor(game.time)}s · ${game.kills} defeated · ${game.perfect} perfect blocks`;
+  $('retry').textContent = 'Play again';
+  $('choose').hidden = false;
+  $('end').hidden = false;
+  $('retry').focus();
+  hud();
+  say('Battle complete. Play again or try another element.')
+}
+
+function pause() {
+  if (state === 'play') {
+    state = 'paused';
+    held.clear();
+    blocks.clear();
+    game.block = false;
+    $('pause').textContent = 'Resume';
+    $('pause').setAttribute('aria-label', 'Resume game');
+    $('endLabel').textContent = 'Combat paused';
+    $('endTitle').textContent = 'Take a break';
+    $('result').textContent = 'Your match is paused.';
+    $('retry').textContent = 'Resume match';
+    $('choose').hidden = true;
+    $('end').hidden = false;
+    $('retry').focus();
+    hud()
+  } else if (state === 'paused') {
+    state = 'play';
+    $('end').hidden = true;
+    $('pause').textContent = 'Pause';
+    $('pause').setAttribute('aria-label', 'Pause game');
+    $('pause').focus();
+    hud()
+  }
+}
+
+function menu() {
+  state = 'menu';
+  game = null;
+  $('menu').hidden = false;
+  $('end').hidden = true;
+  $('pause').disabled = true;
+  $('hp').textContent = '100';
+  $('kills').textContent = '0';
+  $('upgradeCount').textContent = '0';
+  $('status').textContent = 'Ready to battle';
+  $('wave').textContent = '1';
+  $('score').textContent = '0';
+  $('charge').textContent = '0%';
+  $('healthBar').style.width = '100%';
+  $('chargeBar').style.width = '0%';
+  $('special').disabled = true;
+  $('block').querySelector('small').textContent = 'Hold S';
+  say('Choose an element to begin.');
+  document.querySelector('[data-element="'+chosen+'"]').focus()
+}
+$('start').onclick = start;
+$('pause').onclick = pause;
+$('retry').onclick = () => state === 'paused' ? pause(): start();
+$('choose').onclick = menu;
+
+const keymap = { a: 'left', arrowleft: 'left', d: 'right', arrowright: 'right', ' ': 'cast', s: 'block', arrowdown: 'block', q: 'special' };
+
+addEventListener('keydown', ev => {
+  let k = ev.key.toLowerCase();
+  if (k === 'escape' && (state === 'play' || state === 'paused')) {
+    ev.preventDefault();
+    if (!ev.repeat) pause();
+    return
+  }
+  let a = keymap[k];
+  if (!a || state !== 'play' || (ev.target.tagName === 'BUTTON' && k === ' ' && ev.target !== $('pause'))) return;
+  ev.preventDefault();
+  if (a === 'block') blockOn('key:'+k);
+  else if (a === 'cast') {
+    held.add('key:'+k);
+    if (!ev.repeat) act(a)
+  } else if (!ev.repeat)act(a)
+});
+
+addEventListener('keyup', ev => {
+  let k = ev.key.toLowerCase(), a = keymap[k];
+  if (a === 'block') blockOff('key:'+k);
+  if (a === 'cast') held.delete('key:'+k)
+});
+
+addEventListener('blur', () => {
+  held.clear();
+  blocks.clear();
+  if (state === 'play') pause()
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && state === 'play') pause()
+});
+for (const b of document.querySelectorAll('[data-action]')) {
+  let a = b.dataset.action;
+  let release = e => {
+    if (a === 'block') blockOff('pointer:'+e.pointerId);
+    if (a === 'cast') held.delete('pointer:'+e.pointerId);
+    b.classList.remove('active')
+  };
+  b.addEventListener('pointerdown', e => {
+    if (state !== 'play') return;
+    e.preventDefault();
+    b.setPointerCapture(e.pointerId);
+    b.classList.add('active');
+    if (a === 'block') blockOn('pointer:'+e.pointerId);
+    else {
+      if (a === 'cast') held.add('pointer:'+e.pointerId);
+      act(a)
+    }
+  });
+  for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(event, release);
+  b.addEventListener('click', e => {
+    if (e.detail === 0 && a !== 'block') act(a)
+  });
+  b.addEventListener('keydown', e => {
+    if ((e.key === ' ' || e.key === 'Enter') && a === 'block') {
+      e.preventDefault();
+      blockOn('button')
+    }
+  });
+  b.addEventListener('keyup', e => {
+    if ((e.key === ' ' || e.key === 'Enter') && a === 'block') {
+      e.preventDefault();
+      blockOff('button')
+    }
+  })
+}
+select('fire');
+for (const button of combatButtons) button.disabled = true;
+// The renderer sees the current run, while adapters use named game actions.
+
+export function getGameState() {
+  return { state, chosen, game };
+}
+
+export const playerActions = { act, blockOn, blockOff, pause, start, select };
+
+export { update };

@@ -1,0 +1,8 @@
+# Elemental Arena development
+
+- Keep the game deployable from the repository root on GitHub Pages without a build step. Use relative asset and module URLs and serve the project over HTTP on localhost during development.
+- Preserve single-player arena rules, elemental effects, progression and the `elementalArenaBest2:<difficulty>` local score keys unless a task explicitly changes them. Maintain keyboard and touch equivalents for combat and menu actions.
+- Keep camera access opt-in and video-only. Never record footage, upload frames or landmarks, or make camera access a prerequisite for play. Stop tracks on explicit stop, page hide, and tab backgrounding.
+- Keep pose classification and dwell logic independent of the DOM and MediaPipe. Test changes with synthetic frames, including short transients, occlusion, recovery, mirroring, and neutral rearming.
+- Keep rendering behind the renderer interface, and accept gameplay state as input. Keep motion calibration and gesture history per input source. Preserve the one-player default until a second-player game model and stable pose assignment exist.
+- Run `npm test` with Node 22+ and `npm run test:browser` with Python Playwright and Chromium before opening a PR. Record any untested device or browser behavior. For camera or gesture changes, validate on physical iPhone Safari when hardware is available.
