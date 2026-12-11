@@ -1,9 +1,43 @@
 export const E = {
-  fire: { name: 'Fire', title: 'Inferno', glyph: '🔥', color: '#ffaf59', desc: 'Powerful bursts and burning damage.', role: 'Burn damage', damage: 22, cd: .50, shield: .46, special: 'Flame wave' },
-  water: { name: 'Water', title: 'Frost', glyph: '❄', color: '#72ddff', desc: 'Fast ice shards slow the enemy attack cycle.', role: 'Slow enemies', damage: 17, cd: .39, shield: .38, special: 'Tidal burst' },
-  earth: { name: 'Earth', title: 'Titan', glyph: '◆', color: '#a5e78d', desc: 'Heavy rocks and the strongest shield.', role: 'Strong shield', damage: 31, cd: .74, shield: .22, special: 'Ground slam' },
-  lightning: { name: 'Lightning', title: 'Storm', glyph: 'ϟ', color: '#d0a3ff', desc: 'Rapid bolts chain to a second nearby enemy.', role: 'Chain damage', damage: 15, cd: .32, shield: .52, special: 'Chain shock' }
+  fire: { name: 'Fire', title: 'Inferno', glyph: '🔥', color: '#ffaf59', desc: 'Powerful bursts and burning damage.', role: 'Burn damage', damage: 22, cd: .50, shield: .46 },
+  water: { name: 'Water', title: 'Frost', glyph: '❄', color: '#72ddff', desc: 'Fast ice shards slow the enemy attack cycle.', role: 'Slow enemies', damage: 17, cd: .39, shield: .38 },
+  earth: { name: 'Earth', title: 'Titan', glyph: '◆', color: '#a5e78d', desc: 'Heavy rocks and the strongest shield.', role: 'Strong shield', damage: 31, cd: .74, shield: .22 },
+  lightning: { name: 'Lightning', title: 'Storm', glyph: 'ϟ', color: '#d0a3ff', desc: 'Rapid bolts chain to a second nearby enemy.', role: 'Chain damage', damage: 15, cd: .32, shield: .52 }
 };
+export const SPECIALS = {
+  fire: [
+    { name: 'Flame Wave', damage: 60, burn: 5 },
+    { name: 'Magma Eruption', damage: 72, burn: 7, description: 'Eruptions burst under enemies and burn them for 7 seconds.' },
+    { name: 'Phoenix Inferno', damage: 84, burn: 9, description: 'A flaming phoenix sweeps the arena and burns enemies for 9 seconds.' }
+  ],
+  water: [
+    { name: 'Tidal Burst', damage: 60, slow: 5, delay: 3 },
+    { name: 'Glacial Surge', damage: 72, slow: 7, delay: 3.7, description: 'Ice spikes interrupt attacks and slow enemies for 7 seconds.' },
+    { name: 'Crystal Storm', damage: 84, slow: 9, delay: 4.5, description: 'Jagged crystal crowns interrupt attacks and slow enemies for 9 seconds.' }
+  ],
+  earth: [
+    { name: 'Ground Slam', damage: 78, heal: 8 },
+    { name: 'Faultline', damage: 94, heal: 14, description: 'Rising stone fractures the arena, restores your shield, and heals 14 health.' },
+    { name: 'Monolith Rise', damage: 110, heal: 22, description: 'Emerald monoliths erupt, restore your shield, and heal 22 health.' }
+  ],
+  lightning: [
+    { name: 'Chain Shock', damage: 48, delay: 2.2 },
+    { name: 'Thunderfall', damage: 58, delay: 3, description: 'Thunderbolts strike every enemy and delay their next windup.' },
+    { name: 'Tempest Conduit', damage: 68, delay: 4, description: 'A web of lightning links enemies and delays their next windup further.' }
+  ]
+};
+
+export function specialUpgrade(element, level) {
+  const next = SPECIALS[element][level];
+  if (!next) return null;
+  return {
+    id: 'special',
+    name: `Special Lv. ${level + 1} · ${next.name}`,
+    desc: `${next.damage} base damage. ${next.description}`,
+    apply: game => { game.specialLevel = level + 1; }
+  };
+}
+
 export const D = { casual: { damage: .65, hp: .82, pace: .8 }, normal: { damage: 1, hp: 1, pace: 1 }, master: { damage: 1.3, hp: 1.18, pace: 1.2 } };
 export const U = [
   { id: 'power', name: 'Arcane Force', desc: '+20% basic spell damage', apply: g => g.power += .2 },

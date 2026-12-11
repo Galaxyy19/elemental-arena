@@ -17,6 +17,17 @@ A three-lane elemental survival game with optional camera motion controls and in
 | Lean in selection menu | Previous/next element or upgrade |
 | Both wrists above shoulders, hold | Confirm selection, start, replay or resume |
 
+## Special upgrades
+
+Wave rewards offer a Special upgrade until you reach Level 3. It lasts for the current run. Each level increases the damage and develops the element's effect. Specials still need full charge.
+
+| Element | Level 2 | Level 3 |
+|---|---|---|
+| Fire | Magma Eruption | Phoenix Inferno |
+| Water | Glacial Surge | Crystal Storm |
+| Earth | Faultline | Monolith Rise |
+| Lightning | Thunderfall | Tempest Conduit |
+
 ## Graphics
 
 3D loads by default on WebGL 2-capable browsers. Use **Graphics** to choose Classic 2D, quality, reduced motion, and camera shake. A failed download, unavailable WebGL 2, or context loss falls back to 2D during the current match. Select 3D again to retry. Reduced motion keeps combat cues and disables camera shake even if the shake checkbox remains checked.

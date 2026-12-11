@@ -1,3 +1,4 @@
+import { specialEvent } from '../presentation.js';
 import { createArt } from './art.js';
 import { buildColosseum, PLAYER_Z, worldX, worldZ } from './colosseum.js';
 import { createEffects } from './effects.js';
@@ -201,7 +202,8 @@ export function createThreeRenderer(T, canvas, labels) {
       const cast = game.shots.find(shot => shot.kind === 'player');
       hero.root.position.set(worldX(game.x), .045, PLAYER_Z);
       hero.root.rotation.y = Math.PI + (!reduced ? dodgeSide * game.dodge * .35 : 0);
-      const special = game.specialFx ? Math.sin(Math.min(1, game.specialFx / .55) * Math.PI * .78) : 0;
+      const event = specialEvent(game);
+      const special = event ? Math.sin(Math.min(1, game.specialFx / event.duration) * Math.PI * .78) : 0;
       pose(hero, {
         time: game.time, idle: reduced ? 0 : 1, cast: cast ? 1 - cast.life / cast.duration : 0,
         guard: game.block, dodge: reduced ? 0 : dodgeSide * game.dodge / .27,

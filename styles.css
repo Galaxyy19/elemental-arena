@@ -951,3 +951,8 @@ canvas {
   }
   .stage[data-renderer="3d"] #menu > .panel { padding-bottom: 12px; }
 }
+
+.upgrade-grid button[data-upgrade="special"] {
+  border-color: var(--accent);
+  background: linear-gradient(140deg, #342b42, #212a3f);
+}

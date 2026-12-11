@@ -1,6 +1,6 @@
 import { PALETTES } from './art.js';
 import { LANE_X, PLAYER_Z, worldX, worldZ } from './colosseum.js';
-import { chainEvents } from '../presentation.js';
+import { chainEvents, specialEvent } from '../presentation.js';
 
 export function createEffects(T, scene, art) {
   const { geo, flat, own } = art;
@@ -24,11 +24,28 @@ export function createEffects(T, scene, art) {
     return { batch, limit };
   }
   const sparks = pool(geo.facet, vivid, 220);
-  const stones = pool(geo.stone, vivid, 26);
+  const stones = pool(geo.stone, vivid, 44);
   const shards = pool(geo.gem, vivid, 96);
   const rings = pool(geo.ring, vivid, 16);
   const marks = pool(geo.panel, translucent, 18);
-  const pools = [sparks, stones, shards, rings, marks];
+  const flames = pool(geo.wedge, vivid, 64);
+  const pools = [sparks, stones, shards, rings, marks, flames];
+  const phoenixOutline = new T.Shape();
+  const wing = [
+    [.24, .72], [.80, .45], [1.68, .76], [3.05, 1.54],
+    [2.72, .72], [3.22, .89], [2.76, .06], [2.24, -.25], [2.66, -.33],
+    [1.71, -.70], [.73, -.49], [.37, -.32], [.17, -.92]
+  ];
+  phoenixOutline.moveTo(0, 1.08);
+  for (const [x, y] of wing) phoenixOutline.lineTo(x, y);
+  phoenixOutline.lineTo(0, -1.34);
+  for (const [x, y] of wing.slice().reverse()) phoenixOutline.lineTo(-x, y);
+  phoenixOutline.closePath();
+  const phoenixForm = new T.Mesh(
+    own(new T.ShapeGeometry(phoenixOutline)),
+    flat(0xff8c3e, { transparent: true, depthWrite: false, side: T.DoubleSide })
+  );
+  scene.add(phoenixForm);
   function add(pool, x, y, z, sx, sy, sz, tint, rx = 0, ry = 0, rz = 0) {
     const { batch, limit } = pool;
     if (batch.count >= limit) return;
@@ -100,8 +117,8 @@ export function createEffects(T, scene, art) {
     if (element === 'lightning') bolt(x - dx * .16, y, z - dz * .16, x, y, z, time);
   }
 
-  function aura(game, chosen, quality, reduced) {
-    const t = game.time, tint = PALETTES[chosen].light;
+  function aura(game, chosen, reduced) {
+    const t = game.time;
     for (const enemy of game.enemies) {
       const x = worldX(enemy.x), z = worldZ(enemy.y);
       if (enemy.flash > 0) add(rings, x, .19, z, .68, .68, .4, 0xffd495, -Math.PI / 2);
@@ -118,25 +135,109 @@ export function createEffects(T, scene, art) {
     if (game.block && chosen === 'lightning' && !reduced) {
       bolt(px - .73, .45, PLAYER_Z - .72, px + .73, 1.87, PLAYER_Z - .72, t);
     }
-    if (!game.specialFx) return;
-    const progress = 1 - game.specialFx / .55;
+  }
+
+  function specialImpact(event, progress, reduced) {
+    const { element, level, targets } = event;
+    const tint = PALETTES[element].light;
+    const glow = Math.max(.015, 1 - progress);
+    const lift = reduced ? .5 : Math.sin(Math.PI * Math.min(progress * 1.16, .99));
+    let previous;
+    for (const target of targets) {
+      const x = worldX(target.x), z = worldZ(target.y);
+      const spread = .46 + progress * (1.25 + level * .23);
+      add(rings, x, .13, z, spread, spread, glow * .7, tint, -Math.PI / 2);
+      if (element === 'lightning') {
+        const top = (2.6 + 1.65 * level) * glow + 1.2;
+        bolt(x - .28, top, z - .38, x, .2, z, progress * .6, .34 + level * .14);
+        add(shards, x, .31 + lift * .8, z, .12 + level * .06, top * .27, .16, 0xf8efff, 0, 0, .08);
+        if (previous && level > 1 && !reduced) {
+          bolt(previous.x, 1.2, previous.z, x, 1.1, z, progress * .5 + level, .6);
+        }
+        if (level === 3 && !reduced) {
+          bolt(x + 1.06, top * .71, z + 1.2, x, .6, z, progress * .4 + .13, .60);
+        }
+        previous = { x, z };
+        continue;
+      }
+
+      // Every tier remains readable on Low; upgrade ranks add taller,
+      // more elaborate silhouettes rather than a bright full-screen flash.
+      const count = reduced ? 2 : 2 + level * 2;
+      for (let i = 0; i < count; i++) {
+        const a = i * Math.PI * 2 / count;
+        const distance = spread * (.46 + (i % 2) * .20);
+        const dx = x + Math.cos(a) * distance, dz = z + Math.sin(a) * distance;
+        const height = (.60 + level * .40 + (i % 3) * .23) * lift + .12;
+        if (element === 'fire') {
+          add(flames, dx, height, dz, .29 * glow, height * 1.75, .29 * glow, tint, .15, a, .28);
+          add(sparks, dx, height * .75, dz, .14, height * .52, .12, 0xffdc87, 0, a);
+        } else if (element === 'water') {
+          add(shards, dx, height * .73, dz, .17 + level * .05, height * .91, .24, tint, .26, a, .39);
+          if (level === 3 && !reduced) {
+            add(shards, dx, height * 1.22, dz, .11, height * .31, .11, 0xf1ffff, .32, a, -.25);
+          }
+        } else {
+          add(stones, dx, height * .50, dz, .23 + level * .108, height * .66, .31, 0x68786d, .15, a, .20);
+          add(shards, dx, height * 1.02, dz, .14, height * .45, .17, tint, 0, a, .28);
+        }
+      }
+    }
+  }
+
+  function phoenix(x, progress) {
+    const z = PLAYER_Z - (1 + progress * 10.2);
+    const altitude = 1.45 + Math.sin(progress * Math.PI) * .92;
+    const spread = .78 + Math.sin(progress * Math.PI) * .38;
+    const fade = Math.max(.16, 1 - progress);
+    phoenixForm.visible = true;
+    phoenixForm.position.set(x, altitude, z);
+    phoenixForm.rotation.x = -.32;
+    phoenixForm.rotation.z = Math.sin(progress * Math.PI * 2) * .10;
+    phoenixForm.scale.setScalar(spread * (.86 + .28 * fade));
+    phoenixForm.material.opacity = Math.min(.86, fade * 1.55);
+    add(shards, x, altitude + .27, z + .14, .19, .67, .19, 0xffe5a8, Math.PI / 3);
+    for (const side of [-1, 1]) {
+      for (let i = 1; i <= 9; i++) {
+        const part = i / 9;
+        const wingX = x + side * part * 3.65 * spread;
+        const wingY = altitude + part * part * 1.05;
+        const wingZ = z + .25 + part * part * 1.25;
+        add(flames, wingX, wingY, wingZ, .28 * fade + .11, .92 - part * .35,
+          .24, i % 2 ? 0xffca69 : 0xff713c, 1.19, side * .48, side * -.59);
+      }
+    }
+  }
+
+  function specialVisual(game, quality, reduced) {
+    const event = specialEvent(game);
+    if (!event) return;
+    const { x, element, level, duration } = event;
+    const px = worldX(x);
+    const tint = PALETTES[element].light;
+    const progress = 1 - Math.min(1, game.specialFx / duration);
     const radius = .8 + progress * 12.9;
-    add(rings, px, .17, PLAYER_Z, radius, radius, .21, tint, -Math.PI / 2);
-    add(rings, px, .12, PLAYER_Z, radius * .86, radius * .86, .112, 0xf9e4c1, -Math.PI / 2);
-    const count = reduced ? 0 : [10, 19, 27][quality];
+    const thickness = Math.max(.055, (1 - progress) * .38);
+    add(rings, px, .17, PLAYER_Z, radius, radius, thickness, tint, -Math.PI / 2);
+    if (level > 1) {
+      add(rings, px, .12, PLAYER_Z, radius * .76, radius * .76, thickness, 0xf9e4c1, -Math.PI / 2);
+    }
+    specialImpact(event, progress, reduced);
+    if (reduced) return;
+    if (element === 'fire' && level === 3) phoenix(px, progress);
+    const count = [8, 12, 17][quality];
     for (let i = 0; i < count; i++) {
       const a = i * Math.PI * 2 / count;
-      const x = px + Math.sin(a) * radius, z = PLAYER_Z + Math.cos(a) * radius;
-      const size = .21 * (1 - progress) + .06;
-      add(chosen === 'earth' ? stones : chosen === 'water' ? shards : sparks,
-        x, .26 + Math.sin(progress * Math.PI) * (i % 3) * .52, z,
-        size, size * (chosen === 'fire' ? 3 : 1.8), size, tint, progress * 5 + i, a);
-      if (chosen === 'lightning' && i % 5 === 0) bolt(px, .26, PLAYER_Z, x, .56, z, t, .53);
+      const size = .15 * (1 - progress) + .04;
+      const pool = element === 'water' ? shards : sparks;
+      add(pool, px + Math.sin(a) * radius, .26 + Math.sin(progress * Math.PI) * (i % 3) * .52,
+        PLAYER_Z + Math.cos(a) * radius, size, size * 1.85, size, tint, progress * 5 + i, a);
     }
   }
 
   function sync(game, chosen, quality, reduced) {
     for (const { batch } of pools) batch.count = 0;
+    phoenixForm.visible = false;
     segments = 0;
     if (game) {
       const time = game.time;
@@ -146,7 +247,8 @@ export function createEffects(T, scene, art) {
       }
       for (let lane = 0; lane < 3; lane++) if (Number.isFinite(warnings[lane])) marker(lane, warnings[lane]);
       for (const shot of game.shots) projectile(shot, time, reduced ? 0 : quality);
-      aura(game, chosen, quality, reduced);
+      aura(game, chosen, reduced);
+      specialVisual(game, quality, reduced);
       for (const arc of chainEvents(game)) {
         if (time - arc.time > .21) continue;
         bolt(worldX(arc.from.x), 1.25, worldZ(arc.from.y), worldX(arc.to.x), 1.35, worldZ(arc.to.y), time, .36);

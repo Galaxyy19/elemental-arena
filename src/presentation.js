@@ -9,3 +9,17 @@ export function recordChain(game, from, to) {
 }
 
 export const chainEvents = game => arcs.get(game) ?? [];
+
+
+// One snapshot per cast keeps the effect anchored even if the player dodges
+// or the impact removes every enemy before the next render.
+const specials = new WeakMap();
+const specialDurations = [.55, .80, 1];
+
+export function recordSpecial(game, element, level, victims) {
+  const duration = specialDurations[level - 1];
+  specials.set(game, { element, level, duration, x: game.x, targets: victims.map(({ x, y }) => ({ x, y })) });
+  game.specialFx = duration;
+}
+
+export const specialEvent = game => game.specialFx > 0 ? specials.get(game) : undefined;

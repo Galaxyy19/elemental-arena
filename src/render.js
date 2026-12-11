@@ -1,9 +1,11 @@
 import { clamp, lanes, playerY as py } from './shared.js';
 import { E } from './rules.js';
+import { specialEvent } from './presentation.js';
 
 export function createCanvasRenderer(canvas) {
   const ctx = canvas.getContext('2d');
   const { width: W, height: H } = canvas;
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   function ellipse(x, y, rx, ry, fill, stroke) {
     ctx.beginPath();
     ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI*2);
@@ -113,7 +115,85 @@ export function createCanvasRenderer(canvas) {
     orb(enemy ? -29: 29, -9, 4, c);
     ctx.restore()
   }
-  function render(t, { game: g, chosen }) {
+  function lightningPath(x, y, endX, endY, tint, width, seed) {
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    for (let i = 1; i < 7; i++) {
+      const fraction = i / 7;
+      const offset = Math.sin(seed + i * 12) * 19 * Math.sin(fraction * Math.PI);
+      ctx.lineTo(x + (endX - x) * fraction + offset, y + (endY - y) * fraction - offset * .25);
+    }
+    ctx.lineTo(endX, endY);
+    ctx.strokeStyle = tint;
+    ctx.lineWidth = width;
+    ctx.stroke();
+  }
+
+  function drawSpecial(game, reduced) {
+    const event = specialEvent(game);
+    if (!event) return;
+    const { element, duration, level, targets, x } = event;
+    const tint = E[element].color;
+    const progress = 1 - Math.min(1, game.specialFx / duration);
+    const swell = reduced ? .55 : Math.sin(Math.PI * Math.min(progress * 1.16, .98));
+    const fade = Math.max(.12, 1 - progress);
+    ctx.save();
+    ctx.globalAlpha = Math.min(.92, fade * 1.45);
+    ctx.lineWidth = 2 + level;
+    const radius = 34 + progress * 425;
+    ellipse(x, py, radius, 12 + progress * 139, null, tint);
+    if (level > 1) {
+      ctx.lineWidth = 2;
+      ellipse(x, py, radius * .78, 9 + progress * 106, null, '#fff2cb');
+    }
+
+    let previous;
+    targets.forEach(({ x: tx, y: ty }, index) => {
+      ctx.lineWidth = 2;
+      ellipse(tx, ty + 13, 25 + progress * 39, 8 + progress * 11, tint + '24', tint);
+      if (element === 'lightning') {
+        const high = Math.max(12, ty - 40 - level * 28);
+        lightningPath(tx - 16, high, tx, ty, tint, 6 - progress * 3, index * 7);
+        lightningPath(tx - 16, high, tx, ty, '#f8ecff', 2, index * 7);
+        if (previous && level > 1 && !reduced) lightningPath(previous.x, previous.y - 15, tx, ty - 15, tint, 3, 11);
+        if (level === 3 && !reduced) lightningPath(tx + 39, high + 16, tx, ty - 5, '#ddadff', 3, 15 + index);
+        previous = { x: tx, y: ty };
+        return;
+      }
+      const count = reduced ? 2 : 2 + level * 2;
+      for (let i = 0; i < count; i++) {
+        const angle = i * Math.PI * 2 / count;
+        const dx = tx + Math.sin(angle) * 38, dy = ty + 10 + Math.cos(angle) * 12;
+        const height = (28 + level * 13 + i % 3 * 12) * swell + 5;
+        if (element === 'earth') {
+          poly([[dx - 11, dy], [dx - 8, dy - height * .70], [dx + 2, dy - height],
+            [dx + 11, dy - height * .60], [dx + 11, dy]], i % 2 ? '#62766d' : '#8e9e89');
+          poly([[dx - 4, dy - height * .65], [dx + 2, dy - height], [dx + 6, dy - height * .60]], tint);
+        } else if (element === 'water') {
+          poly([[dx - 8, dy], [dx - 6, dy - height * .66], [dx + Math.sin(angle) * 14, dy - height],
+            [dx + 9, dy - height * .40], [dx + 7, dy]], i % 2 ? '#e1faff' : tint);
+        } else {
+          poly([[dx - 9, dy], [dx - 5, dy - height * .60], [dx + Math.sin(angle) * 9, dy - height],
+            [dx + 8, dy - height * .48], [dx + 11, dy]], i % 2 ? '#ffe49a' : '#ff793f');
+        }
+      }
+    });
+
+    if (element === 'fire' && level === 3 && !reduced) {
+      const y = py - 40 - progress * 210;
+      poly([[x, y - 25], [x + 9, y], [x + 3, y + 29], [x - 6, y + 25], [x - 8, y]], '#fff0b0');
+      for (const side of [-1, 1]) {
+        for (let i = 0; i < 8; i++) {
+          const dx = x + side * i * 15, dy = y - i * i * .45;
+          poly([[dx, dy], [dx + side * 30, dy - 16], [dx + side * 22, dy + 8],
+            [dx + side * 12, dy + 22]], i % 2 ? '#ffb04e' : '#ff7350');
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  function render(t, { game: g, chosen }, settings) {
     arena(t);
     const e = E[chosen];
     if (!g) {
@@ -164,11 +244,7 @@ export function createCanvasRenderer(canvas) {
         orb(x, y, 6, col)
       } else orb(x, y, s.kind === 'enemy' ? 8: 10, col)
     }
-    if (g.specialFx > 0) {
-      ctx.lineWidth = 5;
-      ellipse(g.x, py, 40+(1-g.specialFx/.55)*440, 15+(1-g.specialFx/.55)*140, null, e.color+'b0');
-      ctx.lineWidth = 1
-    }
+    drawSpecial(g, settings?.reduced ?? reducedMotion.matches);
     ellipse(g.x, py+16, 42, 13, e.color+'22', e.color);
     character(g.x, py, e.color, false, false, g.hit > 0);
     if (g.block) {

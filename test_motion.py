@@ -419,6 +419,62 @@ def verify_elements(browser, base):
     page.close()
 
 
+def verify_special_upgrades(browser, base):
+    page = browser.new_page()
+    page.goto(base)
+    results = page.evaluate("""async () => {
+      const {playerActions, getGameState, update} = await import('/src/game.js');
+      const {specialEvent} = await import('/src/presentation.js');
+      const enemy = () => ({lane: 1, x: 480, y: 135, hp: 250, max: 250, type: 'caster',
+        wind: .8, timer: 0, targets: [1], slow: 0, burn: 0, flash: 0});
+      const offer = game => {
+        Object.assign(game, {wave: 2, breakTimer: .001, spawnLeft: 0, enemies: [], shots: []});
+        update(.01);
+        if (getGameState().state !== 'upgrade' || document.querySelectorAll('#upgrades button').length !== 3) {
+          throw new Error('Expected three wave rewards');
+        }
+        return document.querySelector('[data-upgrade=special]');
+      };
+      return Object.fromEntries(['fire', 'water', 'earth', 'lightning'].map(element => {
+        playerActions.select(element);
+        playerActions.start();
+        const {game} = getGameState();
+        const levels = [];
+        for (const level of [2, 3]) {
+          const upgrade = offer(game);
+          if (!upgrade || !upgrade.textContent.includes('Lv. ' + level)) throw new Error('Missing special upgrade');
+          upgrade.click();
+          if (!document.querySelector('#specialName').textContent.includes('Lv. ' + level)) {
+            throw new Error('Missing HUD level');
+          }
+          const target = enemy(), defeated = {...enemy(), x: 300, lane: 0, hp: 1};
+          Object.assign(game, {hp: 40, shield: 20, charge: 100, enemies: [target, defeated],
+            shots: [{kind: 'enemy'}]});
+          playerActions.act('special');
+          const event = specialEvent(game);
+          if (event.level !== level || event.element !== element || event.targets.length !== 2 ||
+              game.enemies.includes(defeated) || game.shots.length !== 0 || game.charge >= 100) {
+            throw new Error('Wrong cast snapshot or combat state');
+          }
+          levels.push([250 - target.hp, target.burn, target.slow, target.timer, game.hp, game.shield]);
+        }
+        if (offer(game)) throw new Error('Max-level special still offered');
+        playerActions.start();
+        if (getGameState().game.specialLevel !== 1 || specialEvent(getGameState().game)) {
+          throw new Error('Evolution carried over to a new run');
+        }
+        return [element, levels];
+      }));
+    }""")
+    assert results == {
+        'fire': [[72, 7, 0, 0, 40, 20], [84, 9, 0, 0, 40, 20]],
+        'water': [[72, 0, 7, 3.7, 40, 20], [84, 0, 9, 4.5, 40, 20]],
+        'earth': [[94, 0, 0, 0, 54, 100], [110, 0, 0, 0, 62, 100]],
+        'lightning': [[58, 0, 0, 3, 40, 20], [68, 0, 0, 4, 40, 20]],
+    }, results
+    page.close()
+
+
 def main():
     with serve() as base, sync_playwright() as playwright:
         executable = os.environ.get('CHROMIUM_EXECUTABLE')
@@ -440,6 +496,8 @@ def main():
             print(f'{engine}: {scenario.__name__} passed', flush=True)
         verify_elements(classic, base)
         print(f'{engine}: verify_elements passed', flush=True)
+        verify_special_upgrades(classic, base)
+        print(f'{engine}: verify_special_upgrades passed', flush=True)
         assert not errors, errors
         browser.close()
     print('Motion, camera lifecycle/failures, stalled recovery, keyboard, touchscreen, progression, and local score integration passed.')
