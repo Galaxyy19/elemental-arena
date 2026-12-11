@@ -7,7 +7,14 @@ A three-lane elemental survival game with optional camera motion controls and in
 - **Waves** is the survival run. Choose an element and earn Spirits as you clear waves.
 - **Boss Battle** is a duel with the **Rift Colossus**. Choose an element and difficulty, then spend up to **150 Spirits** on the normal blessings, special ranks, and companion ranks. You can also pick one free blend and one free spirit buddy. **View stats** shows the build, **Reset build** restores the budget, and **Fight boss** starts the duel. **Rematch** reuses the build after the fight, and **Edit build** lets you adjust it.
 
-The Colossus grows faster as its health falls. Dodge Rift Cleave into the unmarked lane, move between the staggered Meteor Crown impacts, and shield when Singularity marks all three lanes. Boss Battle uses a separate run and leaves Waves high scores available for survival runs.
+The Rift Colossus powers up at **66%** and **33%** health. A short cutscene reveals each new form and gives you time to prepare. Combat stops during the reveal, incoming attacks clear, and large hits land at the next health threshold. Enable **Reduced motion** in Graphics to keep the camera steady during both reveals.
+
+| Health | Form | New attack |
+|---|---|---|
+| 66% | **Obsidian Ascendant** grows a molten crown and heavy obsidian armor. | **Obsidian Eruption** raises two staggered pillars in nearby lanes. |
+| 33% | **Void Incarnate** gains a silver mask, a violet halo, and serrated wings. | **Void Crossfire** strikes both outer lanes, then the center. |
+
+Each power-up shortens recovery and makes attacks stronger. Dodge Rift Cleave into the unmarked lane, move between the staggered Meteor Crown impacts, and shield when Singularity marks all three lanes. Choose **Easy**, **Normal**, or **Hard** in the boss build screen. Difficulty scales boss health, damage, and attack timing. Waves has a separate difficulty setting and high scores.
 
 ## Play on iPhone
 1. Open the HTTPS GitHub Pages site in Safari; refresh and verify the header reads The 3D Update 0.4. Use **Graphics → Auto** for the first match. If the view stutters, try **Low** or **Classic 2D**; the match and controls carry over.

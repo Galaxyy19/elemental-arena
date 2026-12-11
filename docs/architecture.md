@@ -8,6 +8,8 @@
 
 `boss.js` owns the Rift Colossus phase schedule, locked lanes, staggered meteor timing, and warning calculation. The duel resolves attacks through the existing projectile, dodge, shield, damage, and perfect-block logic. The arena-wide Singularity is one impact. Both renderers consume bounded impact snapshots, so a dodged strike still lands visually. Boss builds reuse the Spirit Shop purchase rules and keep their 150-Spirit budget separate from Waves progression and scores.
 
+The boss simulation clamps damage at the 66% and 33% thresholds and begins an awakening before any subsequent hit can bypass that form. The cinematic advances on its own elapsed timer while gameplay clocks and combat input are suspended. It clears incoming attacks, honors manual and tracking-loss pause, and triggers neutral rearming for motion input. Each renderer reads the same reveal point. The 3D renderer outfits the existing boss rig with phase-specific armor and eases the camera toward it, while Classic 2D zooms the scene and draws the new silhouette. Reduced motion keeps the normal framing.
+
 - `art.js` owns reusable geometry, materials, and articulated procedural rigs.
 - `warrior-detail.js` adds element-specific armor geometry. `buddy-art.js` creates companion models as needed and submits the chosen one through the same instance batches.
 - `colosseum.js` groups the carved masonry, terraces, flags, and floor inlays into instances and animates a bounded pool of environmental motes. The textured sky is a single backdrop that picks up each special's color.

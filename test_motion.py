@@ -371,6 +371,7 @@ def verify_motion_boss_menu(browser, base, errors):
     page = motion_page(browser, base, errors, waves=False)
     page.locator('#cameraStart').click()
     wait_calibrated(page)
+    page.wait_for_timeout(500)
     set_pose(page, 'right')
     expect(page.locator('#bossMode')).to_have_class('motion-selected')
     set_pose(page, 'neutral')
@@ -380,6 +381,19 @@ def verify_motion_boss_menu(browser, base, errors):
     expect(page.locator('#shopTitle')).to_have_text('Build for Boss Battle')
     page.wait_for_timeout(450)
     assert page.evaluate("inspectGame().state === 'upgrade'")
+    page.locator('#leaveShop').click()
+    wait_game(page, "state === 'play' && game.enemies.length === 1")
+    page.evaluate('inspectGame().game.enemies[0].hp *= .66')
+    expect(page.locator('#bossCinematic')).to_be_visible()
+    set_pose(page, 'cast')
+    expect(page.locator('#motionStripAction')).to_contain_text('Boss transforming')
+    wait_game(page, '!game.bossAwakening')
+    page.wait_for_timeout(400)
+    assert page.evaluate("inspectGame().game.charge === 0 && !inspectGame().game.shots.some(s => s.kind === 'player')")
+    set_pose(page, 'neutral')
+    page.wait_for_timeout(400)
+    set_pose(page, 'cast')
+    wait_game(page, 'game.charge > 0')
     page.close()
 
 
@@ -936,6 +950,8 @@ def verify_boss_battle(browser, base):
       const {game} = inspectGame();
       const [boss] = game.enemies;
       const seen = new Set();
+      const forms = new Set();
+      const showcased = [['cleave', 'meteor'], ['eruption', 'singularity'], ['void']];
       let radiantBlocks = 0;
       for (let i = 0; i < 1800 && inspectGame().state === 'play'; i++) {
         const next = game.shots.find(s => s.attack === 'colossus' && s.lane === null && s.duration - s.life <= .15);
@@ -947,17 +963,22 @@ def verify_boss_battle(browser, base):
             const options = [0, 1, 2].filter(lane => !threats.some(s => s.lane === lane));
             if (options.length) playerActions.act(options[0] < game.lane ? 'left' : 'right');
           }
-          if (game.charge === 100 && game.time > 10 && !game.shots.some(s => s.lane === null)) playerActions.act('special');
-          playerActions.act('cast');
+          // See each form's attacks land once before attacking. A strong build can
+          // otherwise cancel windups or cross the next health threshold early.
+          if (showcased[boss.phase - 1].every(move => seen.has(move))) {
+            if (game.charge === 100 && !game.shots.some(s => s.lane === null)) playerActions.act('special');
+            playerActions.act('cast');
+          }
         }
         const before = game.perfect;
         update(.033);
+        if (game.bossAwakening) forms.add(game.bossAwakening.phase);
         if (game.perfect > before && next) radiantBlocks++;
         for (const impact of bossImpacts(game)) seen.add(impact.move);
       }
-      return [game.won, game.kills, [...seen].sort(), radiantBlocks > 0, game.enemies.length];
+      return [game.won, game.kills, [...seen].sort(), radiantBlocks > 0, game.enemies.length, [...forms]];
     }""")
-    assert results == [True, 1, ['cleave', 'meteor', 'singularity'], True, 0], results
+    assert results == [True, 1, ['cleave', 'eruption', 'meteor', 'singularity', 'void'], True, 0, [2, 3]], results
     expect(page.locator('#endTitle')).to_have_text('Rift Colossus defeated')
     assert page.evaluate("localStorage.getItem('elementalArenaBest2:normal')") is None
     page.locator('#retry').tap()
@@ -979,6 +1000,57 @@ def verify_boss_battle(browser, base):
     page.locator('#start').tap()
     wait_game(page, "state === 'play' && game.mode === 'waves' && game.wave === 1 && game.spirits === 0")
     expect(page.locator('#bossHud')).to_be_hidden()
+    page.close()
+
+
+def verify_boss_awakenings(browser, base):
+    page = browser.new_page(viewport={'width': 844, 'height': 390}, is_mobile=True, has_touch=True)
+    page.goto(base)
+    page.evaluate("async () => { window.inspectGame = (await import('/src/game.js')).getGameState; }")
+    page.locator('#wavesMode').tap()
+    page.locator('#difficulty').select_option('casual')
+    page.locator('#wavesBack').tap()
+    page.locator('#bossMode').tap()
+    expect(page.locator('#difficulty')).to_be_hidden()
+    assert page.locator('#bossDifficulty option').all_text_contents() == ['Easy', 'Normal', 'Hard']
+    page.locator('#bossDifficulty').select_option('easy')
+    expect(page.locator('#bossDifficultyDetail')).to_contain_text('820 HP')
+    page.locator('#bossDifficulty').select_option('hard')
+    expect(page.locator('#bossDifficultyDetail')).to_contain_text('1,320 HP')
+    page.locator('#leaveShop').tap()
+    wait_game(page, "game.bossDifficulty === 'hard' && game.enemies[0].max === 1320")
+    opening = page.evaluate("""async () => {
+      const {playerActions} = await import('/src/game.js');
+      const {game} = inspectGame(), boss = game.enemies[0];
+      boss.hp = boss.max * .66 + 1;
+      game.charge = 100;
+      game.shots.push({kind: 'enemy', attack: 'colossus', lane: 1, move: 'meteor', life: .1, duration: 1, damage: 99});
+      playerActions.act('special');
+      return [game.time, game.hp];
+    }""")
+    expect(page.locator('#bossTransformName')).to_have_text('Obsidian Ascendant')
+    expect(page.locator('#bossTransformStage')).to_contain_text('66%')
+    expect(page.locator('[data-action=cast]')).to_be_disabled()
+    assert page.evaluate("""() => {
+      const {game} = inspectGame(), boss = game.enemies[0];
+      return boss.hp === boss.max * .66 && game.shots.length === 0;
+    }""")
+    page.keyboard.press('q')
+    page.locator('#pause').tap()
+    wait_game(page, "state === 'paused' && game.bossAwakening?.phase === 2")
+    paused = page.evaluate('inspectGame().game.bossAwakening.elapsed')
+    page.wait_for_timeout(300)
+    assert page.evaluate('inspectGame().game.bossAwakening.elapsed') == paused
+    assert page.evaluate('(() => { const {game} = inspectGame(); return [game.time, game.hp]; })()') == opening
+    page.locator('#retry').tap()
+    wait_game(page, "state === 'play' && !game.bossAwakening && game.enemies[0].move === 'eruption'")
+    page.evaluate("() => { const {game} = inspectGame(); game.enemies[0].hp = 1; }")
+    expect(page.locator('#bossTransformName')).to_have_text('Void Incarnate')
+    expect(page.locator('#bossTransformStage')).to_contain_text('33%')
+    wait_game(page, "!game.bossAwakening && game.enemies[0].move === 'void'")
+    page.evaluate('() => { inspectGame().game.hp = 0; }')
+    page.locator('#retry').tap()
+    wait_game(page, "game.enemies[0].phase === 1 && game.enemies[0].max === 1320 && !game.bossAwakening")
     page.close()
 
 
@@ -1048,6 +1120,8 @@ def main():
         print(f'{engine}: verify_motion_boss_menu passed', flush=True)
         verify_boss_battle(classic, base)
         print(f'{engine}: verify_boss_battle passed', flush=True)
+        verify_boss_awakenings(classic, base)
+        print(f'{engine}: verify_boss_awakenings passed', flush=True)
         verify_elemental_audio(classic, base)
         print(f'{engine}: verify_elemental_audio passed', flush=True)
         assert not errors, errors

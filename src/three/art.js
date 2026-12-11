@@ -1,4 +1,5 @@
 import { detailWarrior } from './warrior-detail.js';
+import { buildColossusForms } from './colossus-forms.js';
 
 export const PALETTES = {
   fire: { metal: 0x33303a, trim: 0x9b4930, light: 0xff732c, cloth: 0x7e2e22 },
@@ -184,8 +185,9 @@ export function createArt(T) {
     mesh(shield, geo.gem, p.glow, 0, 0, .19, .16, .26, .045);
     shield.visible = false;
     detailWarrior({ mesh, geo }, key, { upper, helm, cape, arms }, p);
-    let crown;
+    let crown, forms;
     if (key === 'colossus') {
+      forms = buildColossusForms(T, { mesh, geo, material, flat }, { upper, helm, arms });
       crown = new T.Group();
       crown.position.set(0, .61, -.18);
       helm.add(crown);
@@ -205,7 +207,7 @@ export function createArt(T) {
         mesh(upper, geo.gem, p.trim, side * .51, .07, .17, .20, .40, .14).rotation.z = side * .42;
       }
     }
-    return { root, upper, body, arms, legs, helm, cape, shield, crown };
+    return { root, upper, body, arms, legs, helm, cape, shield, crown, forms };
   }
 
   // Rigs remain articulated Object3D trees. Draw their visible parts through

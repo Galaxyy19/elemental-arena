@@ -1,25 +1,27 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { BOSS_BUDGET, bossWarnings, makeColossus, tickColossus } from '../src/boss.js';
+import { BOSS_BUDGET, BOSS_DIFFICULTIES, BOSS_FORMS, awakeningZoom, beginAwakening, bossAppearance,
+  bossWarnings, makeColossus, tickColossus } from '../src/boss.js';
+
+const normal = BOSS_DIFFICULTIES.normal;
 
 test('Rift Cleave locks two lanes and does not retarget during its windup', () => {
-  const boss = makeColossus(1);
+  const boss = makeColossus();
   assert.equal(BOSS_BUDGET, 150);
-  assert.equal(tickColossus(boss, 1, 1.7, 1).move, 'cleave');
+  assert.equal(tickColossus(boss, 1, 1.7, normal).move, 'cleave');
   assert.deepEqual(boss.targets, [1, 0]);
-  const { shots } = tickColossus(boss, 2, 1.2, 1);
+  const { shots } = tickColossus(boss, 2, 1.2, normal);
   assert.deepEqual(shots.map(shot => shot.lane), [1, 0]);
   assert.ok(boss.timer > 0);
 });
 
 test('Meteor Crown schedules three staggered strikes and warns about the first threat', () => {
-  const boss = makeColossus(1);
-  boss.hp = boss.max * .3;
-  assert.equal(tickColossus(boss, 2, 1.7, 1).move, 'meteor');
-  assert.equal(boss.phase, 3);
+  const boss = makeColossus();
+  boss.sequence = 1;
+  assert.equal(tickColossus(boss, 2, 1.7, normal).move, 'meteor');
   const game = { mode: 'boss', enemies: [boss], shots: [] };
   assert.deepEqual(bossWarnings(game), [Infinity, Infinity, boss.wind]);
-  game.shots = tickColossus(boss, 1, 1.3, 1).shots;
+  game.shots = tickColossus(boss, 1, 1.3, normal).shots;
   assert.deepEqual(game.shots.map(shot => shot.lane), [2, 0, 1]);
   assert.ok(game.shots[0].duration < game.shots[1].duration);
   assert.ok(game.shots[1].duration < game.shots[2].duration);
@@ -27,13 +29,63 @@ test('Meteor Crown schedules three staggered strikes and warns about the first t
 });
 
 test('Singularity sends one shieldable impact for the arena and clears the cue when removed', () => {
-  const boss = makeColossus(.82);
+  const boss = makeColossus('easy');
   boss.hp = boss.max * .55;
-  assert.equal(tickColossus(boss, 0, 1.7, .8).move, 'singularity');
+  beginAwakening(boss);
+  boss.sequence = 1;
+  assert.equal(tickColossus(boss, 0, 1.7, normal).move, 'singularity');
   assert.equal(boss.phase, 2);
-  const { shots } = tickColossus(boss, 2, 1.5, .8);
+  const { shots } = tickColossus(boss, 2, 1.5, normal);
   assert.equal(shots.length, 1);
   assert.equal(shots[0].lane, null);
   assert.deepEqual(bossWarnings({ mode: 'boss', enemies: [boss], shots }), Array(3).fill(shots[0].duration));
   assert.deepEqual(bossWarnings({ mode: 'boss', enemies: [], shots: [] }), Array(3).fill(Infinity));
+});
+
+test('66% and 33% each clamp burst damage and reveal the next look during their own cinematic', () => {
+  const boss = makeColossus();
+  const game = { mode: 'boss', enemies: [boss], shots: [] };
+  assert.equal(beginAwakening(boss), null);
+  for (const index of [1, 2]) {
+    const form = BOSS_FORMS[index];
+    boss.hp = boss.max * form.threshold + .01;
+    assert.equal(beginAwakening(boss), null);
+    boss.hp -= boss.max;
+    const shift = beginAwakening(boss);
+    game.bossAwakening = shift;
+    assert.equal(shift.phase, index + 1);
+    assert.equal(boss.hp, boss.max * form.threshold);
+    assert.equal(boss.wind, 0);
+    assert.equal(bossAppearance(game), index);
+    assert.equal(awakeningZoom(shift), 0);
+    shift.elapsed = shift.duration * .60;
+    assert.equal(bossAppearance(game), index + 1);
+    assert.equal(awakeningZoom(shift), 1);
+    assert.equal(beginAwakening(boss), null);
+    assert.equal(tickColossus(boss, 1, 1, normal).move, form.attack);
+  }
+});
+
+test('the new moves lock distinct patterns and difficulty settings scale health, telegraphs and pace', () => {
+  for (const [key, hp] of [['easy', 820], ['normal', 1050], ['hard', 1320]]) {
+    const boss = makeColossus(key);
+    assert.equal(boss.max, hp);
+    assert.equal(tickColossus(boss, 1, 2, BOSS_DIFFICULTIES[key]).move, 'cleave');
+    assert.equal(boss.wind, 1.09 * BOSS_DIFFICULTIES[key].telegraph);
+  }
+  const boss = makeColossus();
+  boss.hp = 650;
+  beginAwakening(boss);
+  assert.equal(tickColossus(boss, 1, 1, normal).move, 'eruption');
+  const eruption = tickColossus(boss, 0, 2, normal).shots;
+  assert.deepEqual(eruption.map(shot => shot.lane), [1, 0]);
+  assert.ok(eruption[0].duration < eruption[1].duration);
+  boss.hp = 200;
+  beginAwakening(boss);
+  assert.equal(tickColossus(boss, 1, 1, normal).move, 'void');
+  const crossfire = tickColossus(boss, 2, 2, normal).shots;
+  assert.deepEqual(crossfire.map(shot => shot.lane), [0, 2, 1]);
+  assert.equal(crossfire[0].duration, crossfire[1].duration);
+  assert.ok(crossfire[2].duration > crossfire[1].duration);
+  assert.ok(crossfire[0].damage > eruption[0].damage);
 });
