@@ -34,3 +34,20 @@ test('timeout frees the retry slot and closes a detector that finishes late', as
   assert.equal(closed, true);
   assert.equal(await getDetector(), replacement);
 });
+
+test('switching variants disposes a loaded graph and cancels an in-flight one', async () => {
+  const callbacks = {}, closed = [];
+  const getDetector = createDetectorLoader(model => new Promise(resolve => { callbacks[model] = resolve; }));
+  const first = getDetector('lite');
+  await Promise.resolve();
+  getDetector.reset();
+  const second = getDetector('full');
+  await Promise.resolve();
+  callbacks.lite({ close() { closed.push('lite'); } });
+  callbacks.full({ close() { closed.push('full'); } });
+  await assert.rejects(first, /Model selection changed/);
+  assert.equal(await getDetector('full'), await second);
+  assert.deepEqual(closed, ['lite']);
+  getDetector.reset();
+  assert.deepEqual(closed, ['lite', 'full']);
+});

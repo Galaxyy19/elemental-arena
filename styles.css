@@ -734,6 +734,11 @@ canvas {
   padding: 8px;
   font: inherit;
 }
+.legacy-sensitivity:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
 .motion-options button {
   font-size: 12px;
   padding: 9px 11px;
@@ -757,6 +762,9 @@ canvas {
   border-radius: 10px;
   overflow: hidden;
   margin: 6px 0;
+}
+.motion-progress[hidden] {
+  display: none;
 }
 .motion-progress div {
   height: 100%;
@@ -790,6 +798,75 @@ canvas {
 }
 .motion-strip strong {
   color: #9bf2c8;
+}
+.training-room {
+  display: grid;
+  gap: 7px;
+  margin: 10px 0;
+  padding: 10px;
+  border: 1px solid #50617d;
+  border-radius: 10px;
+  background: #1a2638;
+}
+.training-room[hidden], #legacyMotionHelp[hidden] {
+  display: none;
+}
+.training-room h3, .motion-diagnostics h3 {
+  margin: 0;
+  font-size: 16px;
+}
+.training-room p {
+  margin: 0;
+}
+.training-controls, .training-meters, .motion-diagnostics dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.training-controls label, .training-meters label, .motion-diagnostics dt {
+  font-size: 12px;
+  color: #d0dfed;
+}
+.training-controls select, .training-controls input, .training-meters progress, .training-meters meter {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin: 4px 0 0;
+  accent-color: #95ebcc;
+}
+.training-controls select {
+  padding: 6px;
+  border: 1px solid #7386a0;
+  border-radius: 6px;
+  color: #f2f5ff;
+  background: #26354c;
+  font: inherit;
+  font-size: 16px;
+}
+.training-controls output {
+  color: #fff;
+}
+#trainingRange {
+  justify-self: start;
+  min-height: 44px;
+  padding: 5px 10px;
+  font-size: 13px;
+}
+.training-phase, #trainingResult {
+  font-size: 13px;
+  color: #b9f4dc;
+}
+.motion-diagnostics {
+  margin: 8px 0;
+  font-size: 13px;
+}
+.motion-diagnostics dd {
+  margin: 3px 0 0;
+  font-variant-numeric: tabular-nums;
+}
+.motion-diagnostics ol {
+  margin: 5px 0;
+  padding-inline-start: 24px;
 }
 .motion-selected {
   outline: 3px solid #f8e0a3!important;

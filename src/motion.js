@@ -6,9 +6,9 @@ import {
 
 import { createDetectorLoader } from './detector-loader.js';
 import { createInferencePacer } from './motion-timing.js';
+import { createMotionLab } from './motion-lab.js';
+import { DEFAULT_MODEL, loadPoseDetector } from './motion-models.js';
 
-const CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21';
-const MODEL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
 const NAMES = {
   neutral: 'Ready · neutral stance', cast: 'CAST · one arm extended',
   block: 'SHIELD · wrists crossed', left: 'DODGE LEFT', right: 'DODGE RIGHT',
@@ -17,17 +17,7 @@ const NAMES = {
 };
 const BODY_LINKS = [[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28]];
 const BODY_POINTS = [11,12,13,14,15,16,23,24,25,26,27,28];
-
-async function loadPoseDetector() {
-  const { FilesetResolver, PoseLandmarker } = await import(CDN + '/vision_bundle.mjs');
-  const files = await FilesetResolver.forVisionTasks(CDN + '/wasm');
-  return PoseLandmarker.createFromOptions(files, {
-    baseOptions: { modelAssetPath: MODEL, delegate: 'CPU' },
-    runningMode: 'VIDEO', numPoses: 1, minPoseDetectionConfidence: 0.55,
-    minPosePresenceConfidence: 0.55, minTrackingConfidence: 0.55,
-    outputSegmentationMasks: false
-  });
-}
+const DIAGNOSTIC_POINTS = [11,12,13,14,15,16,23,24];
 
 function cameraError(error) {
   switch (error?.name) {
@@ -48,9 +38,11 @@ export function createMotionControls(actions, getGameState) {
   const mirror = $('mirrorMotion'), sensitivity = $('motionSensitivity');
   const calibration = createCalibration(), tracker = createGestureTracker();
   const laneTracker = createCameraLaneTracker(), laneGuide = $('motionLaneGuide');
+  const lab = createMotionLab(), modelChoice = $('trainingModel');
   // Calibration and gesture history belong to this input source, independently of the shared detector.
   const getDetector = createDetectorLoader(loadPoseDetector);
   let detector, stream, session = 0, running = false, frameHandle, videoFrameHandle;
+  let model = DEFAULT_MODEL, trainingMissingAt = -Infinity;
   let inferencePacer;
   const usesVideoFrameCallback = typeof video.requestVideoFrameCallback === 'function';
   let baseline, lastSeen, lastFrame, lastInfer, lastBlockSeen, lastState, menuIndex;
@@ -85,7 +77,7 @@ export function createMotionControls(actions, getGameState) {
     $('motionToggle').setAttribute('aria-expanded', String(!panel.hidden));
     setText($('motionToggle'), running ? 'Motion on' : 'Motion');
     $('motionStrip').hidden = !running;
-    laneGuide.hidden = !running;
+    laneGuide.hidden = !running || lab.active;
   }
 
   function resetGestures() {
@@ -106,6 +98,7 @@ export function createMotionControls(actions, getGameState) {
     baseline = null;
     lastState = null;
     resetGestures();
+    lab.reset();
     cancelAnimationFrame(frameHandle);
     if (videoFrameHandle !== undefined) video.cancelVideoFrameCallback(videoFrameHandle);
     videoFrameHandle = undefined;
@@ -113,6 +106,8 @@ export function createMotionControls(actions, getGameState) {
     stream = null;
     video.pause();
     video.srcObject = null;
+    detector = null;
+    if (model !== DEFAULT_MODEL) getDetector.reset();
     context.clearRect(0, 0, canvas.width, canvas.height);
     progress(0);
     status(reason);
@@ -131,6 +126,15 @@ export function createMotionControls(actions, getGameState) {
     lastSeen = lastBlockSeen = performance.now();
     progress(0);
     badge('Calibrating');
+    lab.reset();
+    trainingMissingAt = -Infinity;
+    if (lab.active) {
+      status('Training is separate from combat controls. Face the camera and relax your arms.');
+      feedback('Motion Training Room');
+      pauseCombat();
+      controls();
+      return;
+    }
     showLaneGuide(cameraLaneBounds(), null);
     status('Stand in the center zone with your arms relaxed. Hold still for about 1.5 seconds.');
     feedback('Waiting for neutral stance');
@@ -179,8 +183,11 @@ export function createMotionControls(actions, getGameState) {
       await video.play();
       if (id !== session) return;
       badge('Loading AI model');
-      status('Downloading the lightweight body-tracking model. First use requires internet.');
-      const loaded = await getDetector();
+      const requested = lab.active ? modelChoice.value : DEFAULT_MODEL;
+      if (model !== requested) getDetector.reset();
+      model = requested;
+      status(`Loading the ${model} body-tracking model. First use requires internet.`);
+      const loaded = await getDetector(model);
       if (id !== session) return;
       detector = loaded;
       startCalibration();
@@ -241,6 +248,7 @@ export function createMotionControls(actions, getGameState) {
     if (gesture !== 'block' && time - lastBlockSeen >= 70) actions.blockOff('motion');
     if (!accepted) return;
     if (accepted !== 'block') actions.blockOff('motion');
+    if (accepted !== 'neutral') lab.record(accepted, time);
 
     if (state === 'play') {
       if (accepted === 'block') actions.blockOn('motion');
@@ -306,6 +314,16 @@ export function createMotionControls(actions, getGameState) {
   }
 
   function missingPose(time) {
+    if (lab.active) {
+      if (time - trainingMissingAt >= 180) {
+        trainingMissingAt = time;
+        lab.observe({ time });
+        lab.metrics(undefined, 0, 0, time);
+        if (!panel.hidden) context.clearRect(0, 0, canvas.width, canvas.height);
+        badge('Player not found');
+      }
+      return;
+    }
     recoveryFrames = 0;
     tracker.reset();
     laneTracker.interrupt();
@@ -326,9 +344,16 @@ export function createMotionControls(actions, getGameState) {
     }
   }
 
-  function accept(pose, time) {
+  function accept(pose, world, time) {
     const aspect = video.videoWidth / video.videoHeight;
     const body = features(pose, aspect, mirror.checked);
+    if (lab.active) {
+      if (body) lastSeen = time;
+      const confidence = lab.observe({ pose: body ? pose : undefined, world, time, aspect, mirror: mirror.checked,
+        relaxed: Boolean(calibrationSample(body)) });
+      badge(body ? `Training · ${fps} fps` : 'Player not found');
+      return confidence;
+    }
     if (!body) {
       missingPose(time);
       return;
@@ -399,7 +424,8 @@ export function createMotionControls(actions, getGameState) {
     lastInfer = time;
     try {
       const result = detector.detectForVideo(video, time);
-      inferencePacer.finish(performance.now() - time);
+      const cost = performance.now() - time;
+      inferencePacer.finish(cost);
       const pose = result.landmarks?.[0];
       fpsCount++;
       if (time - fpsSince >= 1000) {
@@ -407,7 +433,12 @@ export function createMotionControls(actions, getGameState) {
         fpsCount = 0;
         fpsSince = time;
       }
-      accept(pose, time);
+      const trainingConfidence = accept(pose, result.worldLandmarks?.[0], time);
+      const confidence = trainingConfidence ?? (lab.diagnostics ? Math.min(...DIAGNOSTIC_POINTS.map(index => {
+        const point = pose?.[index];
+        return visible(pose, index, 0) ? Math.min(point.visibility ?? 1, point.presence ?? 1) : 0;
+      })) : 0);
+      lab.metrics(cost, fps, confidence, time);
       if (!panel.hidden) draw(pose);
     } catch {
       stop('Tracking stopped unexpectedly. Re-enable camera or use touch controls.');
@@ -420,13 +451,28 @@ export function createMotionControls(actions, getGameState) {
     canvas.classList.toggle('mirrored', mirror.checked);
   }
 
+  function showTraining(active) {
+    if (active === lab.active) return;
+    lab.show(active);
+    pauseCombat();
+    resetGestures();
+    lastState = null;
+    if (!active && model !== DEFAULT_MODEL) {
+      modelChoice.value = DEFAULT_MODEL;
+      stop('Training camera stopped. Enable the camera again for combat.');
+    } else startCalibration();
+    controls();
+  }
+
   $('motionToggle').onclick = () => {
     panel.hidden = !panel.hidden;
+    if (panel.hidden) showTraining(false);
     controls();
     if (!panel.hidden) panel.scrollIntoView({ block: 'nearest' });
   };
   $('motionCollapse').onclick = () => {
     panel.hidden = true;
+    showTraining(false);
     controls();
     $('motionToggle').focus();
   };
@@ -439,6 +485,12 @@ export function createMotionControls(actions, getGameState) {
   $('cameraStop').onclick = () => stop();
   $('motionQuickStop').onclick = () => stop();
   $('motionCalibrate').onclick = startCalibration;
+  $('motionTraining').onclick = () => showTraining(!lab.active);
+  modelChoice.onchange = () => {
+    if (!lab.active || !running) return;
+    stop('Training model changed.');
+    startCamera();
+  };
   facing.onchange = () => {
     const wasRunning = running;
     stop('Camera changed.');

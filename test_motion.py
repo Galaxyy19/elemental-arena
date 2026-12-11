@@ -64,14 +64,16 @@ window.makePose = (kind = 'neutral') => {
 window.pose = makePose();
 """
 
-FAKE_DETECTOR = """
+FAKE_DETECTOR = r"""
 export const FilesetResolver = {forVisionTasks: async () => ({})};
-export const PoseLandmarker = {createFromOptions: async () => {
+export const PoseLandmarker = {createFromOptions: async (_files, {baseOptions}) => {
   if (window.failModel) throw new Error('Model asset unavailable');
+  const model = baseOptions.modelAssetPath.match(/pose_landmarker_(lite|full|heavy)\.task$/)?.[1];
+  (window.loadedModels ??= []).push(model);
   return {detectForVideo: () => {
     if (window.failInference) throw new Error('Detector interrupted');
-    return {landmarks: window.pose ? [window.pose] : []};
-  }};
+    return {landmarks: window.pose ? [window.pose] : [], worldLandmarks: window.worldPose ? [window.worldPose] : []};
+  }, close: () => (window.closedModels ??= []).push(model)};
 }};
 """
 
@@ -232,6 +234,75 @@ def assert_frozen(page):
     page.wait_for_timeout(250)
     assert page.evaluate('inspectGame().game.time') == elapsed
     assert not page.evaluate('inspectGame().game.block')
+
+
+def verify_training_room(browser, base, errors):
+    page = motion_page(browser, base, errors)
+    page.locator('#cameraStart').click()
+    wait_calibrated(page)
+    page.locator('#start').click()
+    wait_game(page, "state === 'play'")
+    page.locator('#motionTraining').click()
+    wait_game(page, "state === 'paused'")
+    expect(page.locator('#trainingRoom')).to_be_visible()
+    expect(page.locator('#motionLaneGuide')).to_be_hidden()
+    page.locator('#motionDiagnostics summary').click()
+    page.locator('#trainingSmoothing').press('Home')
+    expect(page.locator('#trainingSmoothingValue')).to_have_text('0 ms')
+    expect(page.locator('#trainingRange')).to_be_enabled(timeout=12000)
+    expect(page.locator('#trainingPhase')).to_have_text('Ready to practice')
+    expect(page.locator('#trainingDepth')).to_have_text('Depth unavailable')
+    expect(page.locator('#motionDiagLatency')).to_contain_text('p95')
+    # The smooth practice sequence keeps the wrist at chest height during the stroke.
+    page.evaluate("""() => {
+      let tick = 0;
+      const stroke = setInterval(() => {
+        const points = makePose();
+        points[15].y -= .16 * Math.min(1, tick / 14);
+        points[15].x += .23 * Math.min(1, Math.max(0, (tick - 18) / 8));
+        window.pose = points;
+        if (++tick >= 30) clearInterval(stroke);
+      }, 38);
+    }""")
+    expect(page.locator('#trainingResult')).to_contain_text('Horizontal sweep recognized', timeout=12000)
+    expect(page.locator('#motionGestureHistory')).to_contain_text('Horizontal sweep')
+    assert_frozen(page)
+    set_pose(page, 'confirm')
+    page.wait_for_timeout(900)
+    wait_game(page, "state === 'paused' && game.charge === 0")
+    set_pose(page, None)
+    expect(page.locator('#trainingPhase')).to_contain_text('Tracking unclear')
+    assert page.locator('#trainingConfidence').get_attribute('value') == '0'
+
+    # Replacing the model closes the old graph, ends its stream, and requires fresh calibration.
+    page.evaluate("""() => {
+      window.oldTrack = cameraTrack;
+      window.pose = makePose();
+      window.worldPose = window.pose.map(p => ({...p, x: (p.x - .5) * 1.5, y: (p.y - .65) * 1.2, z: 0}));
+    }""")
+    page.locator('#trainingModel').select_option('full')
+    page.wait_for_function("loadedModels.includes('full') && closedModels.includes('lite') && oldTrack.readyState === 'ended'")
+    expect(page.locator('#trainingDepth')).to_have_text('World depth available', timeout=12000)
+    expect(page.locator('#trainingResult')).to_have_text('No gesture recognized yet')
+    expect(page.locator('#motionGestureHistory')).to_be_empty()
+    for width, height in ((390, 844), (844, 390)):
+        page.set_viewport_size({'width': width, 'height': height})
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    captures = os.environ.get('MOTION_CAPTURES')
+    if captures:
+        folder = Path(captures)
+        folder.mkdir(parents=True, exist_ok=True)
+        page.locator('#motionPanel').screenshot(path=folder / 'training-room.png')
+    page.locator('#motionTraining').click()
+    expect(page.locator('#trainingRoom')).to_be_hidden()
+    expect(page.locator('#motionBadge')).to_have_text('Camera off')
+    assert page.evaluate("closedModels.includes('full') && cameraTrack.readyState === 'ended'")
+    wait_game(page, "state === 'paused'")
+    page.locator('#cameraStart').click()
+    wait_calibrated(page)
+    expect(page.locator('#motionLaneGuide')).to_be_visible()
+    assert page.evaluate("loadedModels[loadedModels.length - 1] === 'lite'")
+    page.close()
 
 
 def verify_camera_lifecycle(browser, base, errors):
@@ -853,7 +924,7 @@ def main():
         classic = ClassicBrowser()
         errors = []
         for scenario in (play_with_motion, verify_camera_lifecycle, verify_camera_failures,
-                         verify_stall_recovery, play_with_touch):
+                         verify_stall_recovery, verify_training_room, play_with_touch):
             scenario(classic, base, errors)
             print(f'{engine}: {scenario.__name__} passed', flush=True)
         verify_elements(classic, base)
