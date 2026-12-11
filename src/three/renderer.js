@@ -2,6 +2,7 @@ import { specialEvent } from '../presentation.js';
 import { createArt } from './art.js';
 import { buildColosseum, PLAYER_Z, worldX, worldZ } from './colosseum.js';
 import { createEffects } from './effects.js';
+import { createSpecialWorld } from './special-world.js';
 
 const QUALITY = { low: 0, medium: 1, high: 2 };
 const TARGET_PIXELS = [380000, 790000, 1450000];
@@ -114,6 +115,7 @@ export function createThreeRenderer(T, canvas, labels) {
 
     const camera = new T.PerspectiveCamera(51, 1, .16, 95);
     const arena = buildColosseum(T, art, scene);
+    const specialWorld = createSpecialWorld(T, scene, art, key, edge);
     const effects = createEffects(T, scene, art);
     overlay = labelLayer(T, labels);
     const rigs = art.rigBatch(scene);
@@ -292,6 +294,7 @@ export function createThreeRenderer(T, canvas, labels) {
       previousState = snapshot.state;
       const activeTime = snapshot.game ? snapshot.game.time : seconds;
       arena.animate(settings.reduced ? 0 : activeTime, tier, settings.reduced);
+      specialWorld.update(snapshot.game, tier, settings.reduced);
       syncPlayer(seconds, snapshot, settings);
       syncEnemies(snapshot.game, !settings.reduced);
       rigs.begin();

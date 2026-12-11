@@ -57,6 +57,9 @@
 </div>
 </div>
 </div>
+<button type="button" class="stat spirit-shop-button" id="spiritShop" aria-label="Open Spirit Shop" title="Open Spirit Shop" disabled>
+<span class="stat-label">Spirits</span><strong class="value" id="spiritCount">0</strong>
+</button>
 </section>
 <div class="runbar">
 <span id="status">Ready to battle</span>
@@ -99,11 +102,12 @@
 </div>
 <div class="overlay" id="upgrade" hidden>
 <div class="panel">
-<div class="eyebrow">Power earned</div>
-<h2>Choose a blessing</h2>
-<p id="upgradeIntro">One upgrade for this run. Choose wisely.</p>
+<h2>Spirit Shop</h2>
+<p id="upgradeIntro"></p>
+<output id="shopBalance" class="spirit-balance" aria-live="polite">0 Spirits</output>
 <div class="upgrade-grid" id="upgrades">
 </div>
+<button type="button" class="primary" id="leaveShop">Next wave</button>
 </div>
 </div>
 <div class="overlay" id="end" hidden>

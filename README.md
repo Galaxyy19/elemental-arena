@@ -17,9 +17,11 @@ A three-lane elemental survival game with optional camera motion controls and in
 | Lean in selection menu | Previous/next element or upgrade |
 | Both wrists above shoulders, hold | Confirm selection, start, replay or resume |
 
-## Special upgrades
+## Spirit Shop
 
-Wave rewards offer a Special upgrade until you reach Level 3. It lasts for the current run. Each level increases the damage and develops the element's effect. Specials still need full charge.
+Earn Spirits by defeating enemies and clearing waves. Tap the **Spirits** counter to pause combat and open the shop. The shop also appears after even waves and guardians. Buy multiple upgrades or leave and save your balance. Spirits and purchases reset each run.
+
+Standard blessings start at 8–12 Spirits, and repeat purchases cost 3 more each time. Special Level 2 costs 20 Spirits and the Level 3 ultimate costs 50. Specials still need full charge. Higher levels also transform the arena for longer after a cast, with changes to the sky, floor, lighting, and elemental scenery.
 
 | Element | Level 2 | Level 3 |
 |---|---|---|

@@ -225,6 +225,10 @@ export function createMotionControls(actions, getGameState) {
     }
   }
 
+  function shopChoices() {
+    return [...$('upgrades').querySelectorAll('button:not(:disabled)'), $('leaveShop')];
+  }
+
   function dispatch(gesture, time, { state, chosen, game }) {
     if (lastState !== state) {
       lastState = state;
@@ -247,7 +251,7 @@ export function createMotionControls(actions, getGameState) {
     }
     if (accepted === 'confirm') {
       if (state === 'paused') actions.pause();
-      if (state === 'upgrade') $('upgrades').children[menuIndex]?.click();
+      if (state === 'upgrade') (shopChoices().find(button => button.classList.contains('motion-selected')) ?? $('leaveShop')).click();
       if (state === 'menu' || state === 'end') {
         panel.hidden = true;
         controls();
@@ -257,9 +261,13 @@ export function createMotionControls(actions, getGameState) {
       return;
     }
     if ((accepted !== 'left' && accepted !== 'right') || (state !== 'menu' && state !== 'upgrade')) return;
-    const buttons = [...$(state === 'menu' ? 'choices' : 'upgrades').children];
+    const buttons = state === 'menu' ? [...$('choices').children] : shopChoices();
     if (!buttons.length) return;
     if (state === 'menu') menuIndex = buttons.findIndex(button => button.dataset.element === chosen);
+    else {
+      const selected = buttons.findIndex(button => button.classList.contains('motion-selected'));
+      menuIndex = selected < 0 ? buttons.length - 1 : selected;
+    }
     menuIndex = (menuIndex + (accepted === 'left' ? -1 : 1) + buttons.length) % buttons.length;
     if (state === 'menu') actions.select(buttons[menuIndex].dataset.element);
     buttons.forEach((button, index) => button.classList.toggle('motion-selected', index === menuIndex));

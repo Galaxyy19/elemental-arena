@@ -15,11 +15,32 @@ export const chainEvents = game => arcs.get(game) ?? [];
 // or the impact removes every enemy before the next render.
 const specials = new WeakMap();
 const specialDurations = [.55, .80, 1];
+const worldDurations = [1.1, 2.6, 4.2];
+const worldStrength = [.24, .63, 1];
+
+export const SPECIAL_WORLDS = {
+  fire: { sky: '#7d2e1f', floor: '#80361f', accent: '#ff8042', light: '#ffb16e' },
+  water: { sky: '#6996af', floor: '#3a87ab', accent: '#b2efff', light: '#adf2ff' },
+  earth: { sky: '#425b3f', floor: '#3f6844', accent: '#a8e77e', light: '#b4db8b' },
+  lightning: { sky: '#25163e', floor: '#3e347d', accent: '#d8a4ff', light: '#b897ff' }
+};
 
 export function recordSpecial(game, element, level, victims) {
   const duration = specialDurations[level - 1];
-  specials.set(game, { element, level, duration, x: game.x, targets: victims.map(({ x, y }) => ({ x, y })) });
+  specials.set(game, { element, level, duration, time: game.time, x: game.x, targets: victims.map(({ x, y }) => ({ x, y })) });
   game.specialFx = duration;
 }
 
 export const specialEvent = game => game.specialFx > 0 ? specials.get(game) : undefined;
+
+export function specialWorld(game) {
+  const event = game && specials.get(game);
+  if (!event) return null;
+  const tier = event.level - 1;
+  const elapsed = game.time - event.time;
+  const duration = worldDurations[tier];
+  if (elapsed >= duration) return null;
+  // Sustain the change, then restore the arena without flashes or a hard cut.
+  const intensity = worldStrength[tier] * Math.max(0, Math.min(1, elapsed / .22, (duration - elapsed) / .65));
+  return { element: event.element, level: event.level, intensity, time: elapsed, colors: SPECIAL_WORLDS[event.element] };
+}

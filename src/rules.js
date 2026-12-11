@@ -32,6 +32,7 @@ export function specialUpgrade(element, level) {
   if (!next) return null;
   return {
     id: 'special',
+    cost: level === 1 ? 20 : 50,
     name: `Special Lv. ${level + 1} · ${next.name}`,
     desc: `${next.damage} base damage. ${next.description}`,
     apply: game => { game.specialLevel = level + 1; }
@@ -40,12 +41,38 @@ export function specialUpgrade(element, level) {
 
 export const D = { casual: { damage: .65, hp: .82, pace: .8 }, normal: { damage: 1, hp: 1, pace: 1 }, master: { damage: 1.3, hp: 1.18, pace: 1.2 } };
 export const U = [
-  { id: 'power', name: 'Arcane Force', desc: '+20% basic spell damage', apply: g => g.power += .2 },
-  { id: 'haste', name: 'Quick Casting', desc: '15% faster basic spells', apply: g => g.haste *= .85, ok: g => g.haste > .45 },
-  { id: 'vital', name: 'Vital Heart', desc: '+20 max health and heal 25', apply: g => {
+  { id: 'power', cost: 8, name: 'Arcane Force', desc: '+20% basic spell damage', apply: g => g.power += .2 },
+  { id: 'haste', cost: 9, name: 'Quick Casting', desc: '15% faster basic spells', apply: g => g.haste *= .85, ok: g => g.haste > .45 },
+  { id: 'vital', cost: 9, name: 'Vital Heart', desc: '+20 max health and heal 25', apply: g => {
     g.maxHp += 20;
     g.hp = Math.min(g.maxHp, g.hp + 25);
-  }}, { id: 'guard', name: 'Iron Ward', desc: '25% less shield energy loss', apply: g => g.guard *= .75, ok: g => g.guard > .3 },
-  { id: 'focus', name: 'Elemental Focus', desc: '+25% special charge gained', apply: g => g.focus += .25 },
-  { id: 'mastery', name: 'Element Mastery', desc: 'Strengthens your unique elemental effect', apply: g => g.mastery++, ok: g => g.mastery < 4 }
+  }}, { id: 'guard', cost: 8, name: 'Iron Ward', desc: '25% less shield energy loss', apply: g => g.guard *= .75, ok: g => g.guard > .3 },
+  { id: 'focus', cost: 10, name: 'Elemental Focus', desc: '+25% special charge gained', apply: g => g.focus += .25 },
+  { id: 'mastery', cost: 12, name: 'Element Mastery', desc: 'Strengthens your unique elemental effect', apply: g => g.mastery++, ok: g => g.mastery < 4 }
 ];
+
+export const waveSpirits = 5;
+
+export function enemySpirits(type) {
+  if (type === 'guardian') return 10;
+  return type === 'heavy' ? 3 : 2;
+}
+
+export function spiritOffers(game, element) {
+  const evolution = specialUpgrade(element, game.specialLevel);
+  const blessings = U.filter(upgrade => !upgrade.ok || upgrade.ok(game)).map(upgrade => ({
+    ...upgrade,
+    cost: upgrade.cost + (game.spiritPurchases[upgrade.id] ?? 0) * 3
+  }));
+  return evolution ? [evolution, ...blessings] : blessings;
+}
+
+export function buyWithSpirits(game, element, id) {
+  const offer = spiritOffers(game, element).find(upgrade => upgrade.id === id);
+  if (!offer || game.spirits < offer.cost) return false;
+  game.spirits -= offer.cost;
+  offer.apply(game);
+  game.spiritPurchases[id] = (game.spiritPurchases[id] ?? 0) + 1;
+  game.upgrades++;
+  return true;
+}

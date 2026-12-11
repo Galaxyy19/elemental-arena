@@ -86,11 +86,15 @@ def combat(browser, base, errors):
             }""")
             save(page, f'combat-{element}')
         for level in (2, 3):
-            page.evaluate('(level) => Object.assign(inspectGame().game, {specialLevel: level, charge: 100})', level)
+            page.evaluate('''(level) => {
+              const {game} = inspectGame();
+              window.specialStart = game.time;
+              Object.assign(game, {specialLevel: level, charge: 100});
+            }''', level)
             page.keyboard.press('q')
             wait_game(page, f'game.charge < 100 && game.specialLevel === {level} && game.specialFx > .6')
             if CAPTURES:
-                page.evaluate('() => { inspectGame().game.specialFx = .59; }')
+                wait_game(page, 'game.time >= window.specialStart + .27')
                 save(page, f'special-{element}-{level}')
             wait_renderer(page, '3d')
         page.evaluate("() => { inspectGame().game.hp = 0; }")

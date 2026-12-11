@@ -956,3 +956,45 @@ canvas {
   border-color: var(--accent);
   background: linear-gradient(140deg, #342b42, #212a3f);
 }
+
+.hud {
+  grid-template-columns: 1.25fr .75fr .85fr 1.25fr .85fr;
+}
+.spirit-shop-button {
+  text-align: left;
+  color: #ffe5a8;
+  border-color: #8c7040;
+}
+.spirit-shop-button .stat-label {
+  display: block;
+  font-size: 9px;
+  font-weight: 800;
+}
+.spirit-balance, .spirit-price {
+  color: #ffe5a8;
+  font-weight: 750;
+}
+.spirit-price {
+  display: block;
+  margin-top: 5px;
+  font-size: 11px;
+}
+#upgrade .upgrade-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+#upgrade .upgrade-grid button {
+  min-height: 0;
+  padding: 8px;
+}
+@media (max-width: 600px) and (orientation: portrait) {
+  .hud {
+    grid-template-columns: 1.2fr .70fr .78fr 1.15fr .85fr;
+    gap: 4px;
+  }
+  .hud .stat { padding-inline: 4px; }
+  #upgrade .upgrade-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .spirit-shop-button .stat-label { font-size: 8px; }
+}
+#upgrade { align-items: flex-start; align-items: safe center; }
