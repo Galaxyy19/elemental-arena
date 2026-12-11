@@ -8,7 +8,8 @@ export const PALETTES = {
   caster: { metal: 0x44344b, trim: 0xc578a4, light: 0xff77bc, cloth: 0x432538 },
   charger: { metal: 0x314b4c, trim: 0x84baad, light: 0x76ffc2, cloth: 0x21413f },
   heavy: { metal: 0x54332e, trim: 0xc9805f, light: 0xffa86c, cloth: 0x4c2b21 },
-  guardian: { metal: 0x3b3443, trim: 0xc1955b, light: 0xffca70, cloth: 0x5d372c }
+  guardian: { metal: 0x3b3443, trim: 0xc1955b, light: 0xffca70, cloth: 0x5d372c },
+  colossus: { metal: 0x2c2436, trim: 0xcd815c, light: 0xff7fb5, cloth: 0x59274c }
 };
 
 export function createArt(T) {
@@ -66,8 +67,8 @@ export function createArt(T) {
   function warrior(key) {
     const p = paint[key];
     const root = new T.Group(), body = new T.Group(), upper = new T.Group();
-    const typeScale = { guardian: 1.37, heavy: 1.13, caster: .87, charger: .90 }[key] ?? 1;
-    const broad = { earth: 1.21, heavy: 1.18, guardian: 1.29, lightning: .89, charger: .88 }[key] ?? 1;
+    const typeScale = { colossus: 2.36, guardian: 1.37, heavy: 1.13, caster: .87, charger: .90 }[key] ?? 1;
+    const broad = { earth: 1.21, heavy: 1.18, guardian: 1.29, colossus: 1.39, lightning: .89, charger: .88 }[key] ?? 1;
     root.scale.setScalar(typeScale);
     root.add(body);
     body.add(upper);
@@ -183,7 +184,28 @@ export function createArt(T) {
     mesh(shield, geo.gem, p.glow, 0, 0, .19, .16, .26, .045);
     shield.visible = false;
     detailWarrior({ mesh, geo }, key, { upper, helm, cape, arms }, p);
-    return { root, upper, body, arms, legs, helm, cape, shield };
+    let crown;
+    if (key === 'colossus') {
+      crown = new T.Group();
+      crown.position.set(0, .61, -.18);
+      helm.add(crown);
+      mesh(crown, geo.ring, p.glow, 0, 0, 0, .51, .32, .55).rotation.x = Math.PI / 2;
+      mesh(crown, geo.gem, p.glow, 0, .22, 0, .11, .29, .11);
+      mesh(upper, geo.ring, p.trim, 0, .51, .29, .30, .32, .75);
+      mesh(upper, geo.gem, p.glow, 0, .51, .37, .14, .24, .07);
+      for (const side of [-1, 1]) {
+        const arm = arms[(side + 1) / 2];
+        mesh(helm, geo.wedge, p.trim, side * .33, .34, -.01, .16, .66, .20).rotation.z = -side * .55;
+        mesh(helm, geo.wedge, p.glow, side * .21, .39, .04, .08, .39, .095).rotation.z = -side * .23;
+        mesh(arm, geo.stone, p.armor, side * .20, .10, -.07, .38, .27, .39).rotation.z = side * .58;
+        mesh(arm, geo.gem, p.trim, side * .25, .23, .02, .20, .42, .24).rotation.z = -side * .67;
+        mesh(arm, geo.gem, p.glow, side * .30, .46, .04, .13, .26, .13).rotation.z = -side * .58;
+        mesh(arm, geo.cap, p.trim, 0, -.46, .01, .61, .22, .57);
+        mesh(arm, geo.gem, p.glow, 0, -.78, .11, .146, .23, .13);
+        mesh(upper, geo.gem, p.trim, side * .51, .07, .17, .20, .40, .14).rotation.z = side * .42;
+      }
+    }
+    return { root, upper, body, arms, legs, helm, cape, shield, crown };
   }
 
   // Rigs remain articulated Object3D trees. Draw their visible parts through

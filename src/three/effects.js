@@ -1,7 +1,8 @@
 import { PALETTES } from './art.js';
 import { BUDDIES, BUDDY_OFFSET } from '../buddies.js';
+import { BOSS_MOVES, bossWarnings } from '../boss.js';
 import { LANE_X, PLAYER_Z, worldX, worldZ } from './colosseum.js';
-import { buddyAttack, chainEvents, specialEvent } from '../presentation.js';
+import { bossImpacts, buddyAttack, chainEvents, specialEvent } from '../presentation.js';
 
 export function createEffects(T, scene, art) {
   const { geo, flat, own } = art;
@@ -31,7 +32,14 @@ export function createEffects(T, scene, art) {
   const marks = pool(geo.panel, translucent, 18);
   const flames = pool(geo.wedge, vivid, 64);
   const vapor = pool(geo.facet, flat(0xffffff, { transparent: true, opacity: .28, depthWrite: false }), 24);
-  const pools = [sparks, stones, shards, rings, marks, flames, vapor];
+  const riftHalos = pool(geo.halo, translucent, 12);
+  const slash = new T.Shape();
+  slash.moveTo(-1.42, -.22);
+  slash.quadraticCurveTo(-.78, .55, .65, .33);
+  slash.lineTo(1.45, -.05);
+  slash.quadraticCurveTo(.03, .43, -1.42, -.22);
+  const riftBlades = pool(own(new T.ShapeGeometry(slash, 9)), translucent, 8);
+  const pools = [sparks, stones, shards, rings, marks, flames, vapor, riftHalos, riftBlades];
   const tideRibbon = own(new T.BufferGeometry());
   const tidePositions = new T.BufferAttribute(new Float32Array(42 * 3), 3).setUsage(T.DynamicDrawUsage);
   const tideIndices = [];
@@ -100,6 +108,10 @@ export function createEffects(T, scene, art) {
 
   function projectile(shot, time, quality, reduced) {
     const p = Math.min(1, shot.life / shot.duration);
+    if (shot.attack === 'colossus') {
+      colossusProjectile(shot, p, time, quality, reduced);
+      return;
+    }
     const x = worldX(shot.x + (shot.tx - shot.x) * p);
     const z = worldZ(shot.y + (shot.ty - shot.y) * p);
     const y = 1.11 + Math.sin(p * Math.PI) * .43;
@@ -141,6 +153,87 @@ export function createEffects(T, scene, art) {
     if (element === 'lightning') {
       bolt(x - dx * .16, y, z - dz * .16, x, y, z, reduced ? 0 : time);
       if (quality > 0 && !reduced) bolt(x - dx * .08 + .37, y + .36, z - dz * .08, x, y, z, time + .13);
+    }
+  }
+
+  function colossusProjectile(shot, p, time, quality, reduced) {
+    const x = worldX(shot.tx), z = worldZ(shot.ty);
+    const color = BOSS_MOVES[shot.move].color;
+    if (shot.move === 'cleave') {
+      const front = worldZ(shot.y) * (1 - p) + z * p;
+      add(riftBlades, x, 1.15, front, .93, 2.5, 1, color, -.55, 0, shot.lane % 2 ? .22 : -.24);
+      add(riftBlades, x, .67, front + .31, 1.05, 1.7, 1, 0xf989d6, -.85, 0, -.08);
+      for (let i = -3; i <= 3; i++) {
+        const height = .78 + (3 - Math.abs(i)) * .24;
+        add(shards, x + i * .37, height, front + Math.abs(i) * .063,
+          .120, .62, .23, i % 2 ? color : 0xffeddb, .52, 0, 1.36 - i * .14);
+      }
+      add(rings, x, .30, front, 1.42, .37, .95, color, -.34, 0, .15);
+    } else if (shot.move === 'meteor') {
+      const fall = p * p;
+      const mx = x + (shot.lane - 1) * (1 - fall) * 1.42;
+      const my = 6.9 - fall * 6.2, mz = z - (1 - fall) * 3.1;
+      add(stones, mx, my, mz, .52, .57, .48, 0x852d36, p * 7, p * 8, 0);
+      add(sparks, mx, my, mz, .41, .49, .43, 0xff9c5a);
+      add(riftHalos, mx, my, mz, .88, .75, .70, 0xff8d75, .15, 0, p * 2);
+      for (let i = 1; i <= (reduced ? 4 : [7, 9, 12][quality]); i++) {
+        const a = i * 2.4 + (reduced ? 0 : time * 3);
+        const spread = .18 + i * .058;
+        add(flames, mx + Math.sin(a) * spread, my + i * .29, mz - i * .23,
+          .18, .64 - i * .032, .20, i % 2 ? 0xff6d54 : 0xffc97b, -.54, a, .18);
+      }
+    } else {
+      const origin = worldZ(shot.y), radius = 1.15 + p * 10.5;
+      add(riftHalos, 0, .16, origin, radius, radius * .76, 1, 0xa770fc, -Math.PI / 2);
+      add(riftHalos, 0, .21, origin, radius * .75, radius * .57, 1, 0xc67ffc, -Math.PI / 2);
+      add(rings, 0, .27, origin, radius, radius * .76, 1.15, 0xe3d1ff, -Math.PI / 2);
+      add(rings, 0, .12, origin, radius * .82, radius * .63, .65, 0xc482ff, -Math.PI / 2);
+      const count = reduced ? 8 : [12, 16, 23][quality];
+      for (let i = 0; i < count; i++) {
+        const a = i * Math.PI * 2 / count;
+        add(shards, Math.sin(a) * radius, .38 + (i % 3) * .34, origin + Math.cos(a) * radius * .76,
+          .17, .72, .13, i % 2 ? color : 0xf7e5ff, .31, a, .42);
+      }
+    }
+  }
+
+  function colossusVisual(game, quality, reduced) {
+    const boss = game.enemies[0];
+    if (boss?.wind > 0) {
+      const p = 1 - boss.wind / boss.windMax;
+      const z = worldZ(boss.y), y = 3.9 + p * .52;
+      const tint = BOSS_MOVES[boss.move].color;
+      const radius = boss.move === 'singularity' ? 1.1 + p * 1.08 : 1.0 + p * .70;
+      for (let i = 0; i < (reduced ? 6 : 11); i++) {
+        const a = i * Math.PI * 2 / 11 + (reduced ? 0 : game.time * 1.7);
+        add(shards, Math.cos(a) * radius, y + Math.sin(a) * radius * .65, z + .92,
+          .11, .26, .10, tint, .44, a, a);
+      }
+      add(rings, 0, y, z + .92, radius, radius * .65, .92, tint);
+      if (boss.move === 'singularity') {
+        add(sparks, 0, y, z + 1.15, .24 + p * .53, .24 + p * .53, .24 + p * .53, 0x4f267e, p * 4);
+        add(rings, 0, y, z + 1.4, radius * .55, radius * .55, .98, 0xffd2f5, .45, 0, .34);
+        if (!reduced && quality > 0) bolt(-2.2, y - .8, z + 1, 0, y, z + 1.1, game.time, .52);
+      }
+    }
+    for (const impact of bossImpacts(game)) {
+      const p = (game.time - impact.time) / .68;
+      if (p >= 1) continue;
+      const x = worldX(impact.x), z = worldZ(impact.y);
+      const wide = impact.move === 'singularity';
+      const r = (wide ? 3.75 : .62) + p * (wide ? 4.8 : 2.15);
+      const color = BOSS_MOVES[impact.move].color;
+      add(rings, x, .17, z, r, r * .82, (1 - p) * .96 + .12, color, -Math.PI / 2);
+      add(riftHalos, x, .16, z, r, r * .82, 1, color, -Math.PI / 2);
+      if (impact.move === 'meteor') {
+        add(flames, x, .55 + (1 - p) * .62, z, .42 * (1 - p), 2.7 * (1 - p), .42 * (1 - p), 0xffa967, .15, p * 2, .10);
+      }
+      for (let i = 0; i < (reduced ? 4 : 9); i++) {
+        const a = i * 2.3999;
+        const height = (1 - p) * (.35 + (i % 3) * .45);
+        add(impact.move === 'meteor' ? stones : shards, x + Math.cos(a) * r, .25 + height,
+          z + Math.sin(a) * r * .62, .13, height + .07, .13, color, p * 3, a, -.31);
+      }
     }
   }
 
@@ -353,12 +446,15 @@ export function createEffects(T, scene, art) {
     segments = 0;
     if (game) {
       const time = game.time;
-      const warnings = [Infinity, Infinity, Infinity];
+      const warnings = bossWarnings(game);
       for (const enemy of game.enemies) {
-        if (enemy.wind > 0) for (const lane of enemy.targets) warnings[lane] = Math.min(warnings[lane], enemy.wind);
+        if (enemy.type !== 'colossus' && enemy.wind > 0) {
+          for (const lane of enemy.targets) warnings[lane] = Math.min(warnings[lane], enemy.wind);
+        }
       }
       for (let lane = 0; lane < 3; lane++) if (Number.isFinite(warnings[lane])) marker(lane, warnings[lane]);
       for (const shot of game.shots) projectile(shot, time, reduced ? 0 : quality, reduced);
+      if (game.mode === 'boss') colossusVisual(game, quality, reduced);
       aura(game, chosen, reduced);
       specialVisual(game, quality, reduced);
       spiritVisual(game, quality, reduced);

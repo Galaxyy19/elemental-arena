@@ -6,6 +6,8 @@
 
 `buddies.js` defines the wave-15 companion choices and targeting. The simulation advances companion cooldowns only during active combat with enemies. An impact stores one run-scoped snapshot of the actual targets in `presentation.js`, which both renderers read independently from special and blend effects.
 
+`boss.js` owns the Rift Colossus phase schedule, locked lanes, staggered meteor timing, and warning calculation. The duel resolves attacks through the existing projectile, dodge, shield, damage, and perfect-block logic. The arena-wide Singularity is one impact. Both renderers consume bounded impact snapshots, so a dodged strike still lands visually. Boss builds reuse the Spirit Shop purchase rules and keep their 150-Spirit budget separate from Waves progression and scores.
+
 - `art.js` owns reusable geometry, materials, and articulated procedural rigs.
 - `warrior-detail.js` adds element-specific armor geometry. `buddy-art.js` creates companion models as needed and submits the chosen one through the same instance batches.
 - `colosseum.js` groups the carved masonry, terraces, flags, and floor inlays into instances and animates a bounded pool of environmental motes. The textured sky is a single backdrop that picks up each special's color.

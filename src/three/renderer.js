@@ -60,7 +60,7 @@ function labelLayer(T, container) {
       const game = snapshot.state === 'play' ? snapshot.game : null;
       enemies.forEach(({ label, title, health }, i) => {
         const enemy = game?.enemies[i];
-        if (!enemy) { label.hidden = true; return; }
+        if (!enemy || enemy.type === 'colossus') { label.hidden = true; return; }
         const name = ENEMY_NAMES[enemy.type];
         const text = enemy.wind > 0 ? `! ${name}` : name;
         if (title.textContent !== text) title.textContent = text;
@@ -116,6 +116,7 @@ export function createThreeRenderer(T, canvas, labels) {
 
     const camera = new T.PerspectiveCamera(51, 1, .16, 95);
     const arena = buildColosseum(T, art, scene);
+    const riftMist = new T.Color(0x744061);
     const specialWorld = createSpecialWorld(T, scene, art, key, edge);
     const effects = createEffects(T, scene, art);
     overlay = labelLayer(T, labels);
@@ -143,7 +144,7 @@ export function createThreeRenderer(T, canvas, labels) {
       spares.set(enemy.type, pool);
     }
 
-    function syncEnemies(game, motion) {
+    function syncEnemies(game, motion, endElapsed = 0) {
       for (const [enemy, actor] of enemies) {
         actor.present = false;
         if (!game) reclaim(enemy, actor);
@@ -158,17 +159,21 @@ export function createThreeRenderer(T, canvas, labels) {
         }
         actor.present = true;
         actor.removed = undefined;
-        const t = game.time, wind = enemy.wind > 0 ? 1 - Math.min(1, enemy.wind / 1.2) : 0;
+        const t = game.time, wind = enemy.wind > 0 ? 1 - Math.min(1, enemy.wind / (enemy.windMax ?? 1.2)) : 0;
         const entrance = Math.max(0, 1 - (t - actor.born) * 3.3);
         const charge = enemy.type === 'charger' ? wind * wind * (motion ? .77 : .38) : 0;
         actor.root.position.set(worldX(enemy.x), .045, worldZ(enemy.y) - entrance * 1.62 + charge);
         pose(actor, { time: t + enemy.lane, idle: motion ? 1 : 0, wind, cast: wind,
           hit: enemy.flash / .13, dodge: entrance * .24 });
+        if (actor.crown) {
+          actor.crown.rotation.y = motion ? t * (.55 + enemy.phase * .34) : .2;
+          actor.crown.position.y = .61 + (motion ? Math.sin(t * 3.4) * .055 : 0) + wind * .18;
+        }
       }
       for (const [enemy, actor] of enemies) {
         if (actor.present) continue;
         actor.removed ??= game.time;
-        const fall = (game.time - actor.removed) / .43;
+        const fall = (game.time + endElapsed - actor.removed) / .43;
         if (fall >= 1 || !motion) reclaim(enemy, actor);
         else pose(actor, { time: game.time, idle: 0, fall, hit: 1 - fall });
       }
@@ -211,14 +216,15 @@ export function createThreeRenderer(T, canvas, labels) {
       pose(hero, {
         time: game.time, idle: reduced ? 0 : 1, cast: cast ? 1 - cast.life / cast.duration : 0,
         guard: game.block, dodge: reduced ? 0 : dodgeSide * game.dodge / .27,
-        special, hit: game.hit / .25, win: game.breakTimer > 0 ? Math.min(1, game.breakTimer * 3) : 0,
-        fall: state === 'end' ? Math.min(1, (time - endTime) * (reduced ? 20 : 2.15)) : 0
+        special, hit: game.hit / .25, win: game.won ? Math.min(1, (time - endTime) * 3) : game.breakTimer > 0 ? Math.min(1, game.breakTimer * 3) : 0,
+        fall: state === 'end' && !game.won ? Math.min(1, (time - endTime) * (reduced ? 20 : 2.15)) : 0
       });
     }
 
     function aim(time, snapshot, settings) {
       const presentation = !snapshot.game;
-      const viewBack = aspect < 1.05 ? 17.4 : aspect < 1.55 ? 15.2 : 13.5;
+      const boss = snapshot.game?.mode === 'boss';
+      const viewBack = (aspect < 1.05 ? 17.4 : aspect < 1.55 ? 15.2 : 13.5) + (boss ? .85 : 0);
       const shake = !settings.reduced && settings.shake && snapshot.state === 'play'
         ? (snapshot.game?.hit ?? 0) * .22 + (snapshot.game?.specialFx ?? 0) * .078 : 0;
       if (presentation) {
@@ -226,7 +232,7 @@ export function createThreeRenderer(T, canvas, labels) {
         camera.lookAt(aspect >= 1.15 ? -.95 : 0, aspect >= 1.15 ? 1.65 : .2, .3);
       } else {
         camera.position.set(Math.sin(time * 83) * shake, 5.85 + Math.cos(time * 63) * shake, viewBack);
-        camera.lookAt(0, 1.17, -2.1);
+        camera.lookAt(0, boss ? 2.24 : 1.17, -2.1);
       }
       camera.updateMatrixWorld();
     }
@@ -279,7 +285,7 @@ export function createThreeRenderer(T, canvas, labels) {
       const cap30 = snapshot.state !== 'play' || settings.quality === 'low'
         || (settings.quality === 'auto' && tier === 0);
       const staticView = snapshot.state === 'paused' || snapshot.state === 'upgrade'
-        || (snapshot.state === 'menu' && settings.reduced)
+        || ((snapshot.state === 'menu' || snapshot.state === 'mode') && settings.reduced)
         || (snapshot.state === 'end' && time / 1000 - endTime > .53);
       if (!changed && !resize && (staticView || (cap30 && time - lastRender < 30) || time < nextRender)) return;
       lastRender = time;
@@ -296,9 +302,15 @@ export function createThreeRenderer(T, canvas, labels) {
       previousState = snapshot.state;
       const activeTime = snapshot.game ? snapshot.game.time : seconds;
       specialWorld.update(snapshot.game, tier, settings.reduced);
+      if (snapshot.game?.mode === 'boss') {
+        const colossus = snapshot.game.enemies[0];
+        const pressure = colossus ? 1 - colossus.hp / colossus.max : 0;
+        scene.fog.color.lerp(riftMist, .14 + pressure * .30);
+        scene.background.lerp(riftMist, .12 + pressure * .30);
+      }
       arena.animate(settings.reduced ? 0 : activeTime, tier, settings.reduced);
       syncPlayer(seconds, snapshot, settings);
-      syncEnemies(snapshot.game, !settings.reduced);
+      syncEnemies(snapshot.game, !settings.reduced, snapshot.game?.won ? seconds - endTime : 0);
       rigs.begin();
       rigs.add(players[snapshot.chosen].root);
       for (const actor of enemies.values()) rigs.add(actor.root);

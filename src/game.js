@@ -1,11 +1,13 @@
-import { recordBlend, recordBuddyAttack, recordChain, recordSpecial } from './presentation.js';
+import { recordBlend, recordBossImpact, recordBuddyAttack, recordChain, recordSpecial } from './presentation.js';
 import { createGameAudio } from './audio.js';
 import { BLENDS, BLEND_WAVE, BLEND_COOLDOWN, blendDamage, blendOptions, blendVictims, selectBlend } from './blends.js';
 import { BUDDIES, BUDDY_WAVE, buddyAttackSummary, buddyProfile, buddyTargets, chooseBuddy } from './buddies.js';
+import { BOSS_BUDGET, BOSS_MOVES, BOSS_NAME, BOSS_PHASES, makeColossus, tickColossus } from './boss.js';
 import { $, clamp, lanes, playerY as py } from './shared.js';
 import { E, D, SPECIALS, buyWithSpirits, enemySpirits, spiritOffers, waveSpirits } from './rules.js';
-let chosen = 'fire', state = 'menu', game = null, held = new Set(), blocks = new Set();
+let chosen = 'fire', state = 'mode', game = null, held = new Set(), blocks = new Set();
 let shopBetweenWaves = false;
+let bossLoadout;
 let best = 0, difficulty = 'normal', soundOn = false;
 const audio = createGameAudio();
 const { tone } = audio;
@@ -61,23 +63,39 @@ function select(k) {
   $('selectedName').textContent = e.name+' / '+e.title;
   $('selectedDesc').textContent = e.desc;
   $('loadout').textContent = 'Special: '+SPECIALS[k][0].name+' · '+e.role;
-  document.querySelectorAll('.element').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.element === k)))
+  document.querySelectorAll('.element').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.element === k)));
+  if (state === 'upgrade' && game.mode === 'boss') {
+    if (game.blend && !BLENDS[game.blend].elements.includes(k)) game.blend = null;
+    renderSpiritShop();
+    document.querySelector(`[data-element="${k}"]`).focus({ preventScroll: true });
+    hud();
+  }
 }
 
-function start() {
-  difficulty = $('difficulty').value;
-  readBest();
-  game = {
-    hp: 100, maxHp: 100, wave: 1, score: 0, charge: 0, shield: 100,
+function createRun(mode = 'waves') {
+  const boss = mode === 'boss';
+  return {
+    mode, hp: 100, maxHp: 100, wave: 1, score: 0, charge: 0, shield: 100,
     lane: 1, x: lanes[1], cd: 0, dodge: 0, hit: 0, time: 0,
-    combo: 0, kills: 0, perfect: 0, upgrades: 0, spirits: 0, spiritPurchases: {},
+    combo: 0, kills: 0, perfect: 0, upgrades: 0, spirits: boss ? BOSS_BUDGET : 0, spiritPurchases: {},
     power: 1, haste: 1, guard: 1, focus: 1, mastery: 0, specialLevel: 1, specialFx: 0,
-    blockAge: 99, shieldLock: 0, block: false, blend: null, blendUnlocked: false, blendCooldown: 0,
-    buddy: null, buddyLevel: 0, buddyUnlocked: false, buddyTimer: 0,
+    blockAge: 99, shieldLock: 0, block: false, blend: null, blendUnlocked: boss, blendCooldown: 0,
+    buddy: null, buddyLevel: 0, buddyUnlocked: boss, buddyTimer: 0,
     enemies: [], shots: [], fx: [], texts: [],
     spawnLeft: 0, spawnTimer: 0, breakTimer: -1, waveText: 0
   };
+}
+
+function start() {
+  game = createRun();
+  launch();
+}
+
+function launch() {
+  difficulty = $('difficulty').value;
+  readBest();
   state = 'play';
+  $('modeMenu').hidden = true;
   $('menu').hidden = true;
   $('end').hidden = true;
   $('upgrade').hidden = true;
@@ -86,10 +104,38 @@ function start() {
   $('pause').setAttribute('aria-label', 'Pause game');
   held.clear();
   blocks.clear();
-  newWave();
+  if (game.mode === 'boss') {
+    game.enemies.push(makeColossus(D[difficulty].hp));
+    say(`Face the ${BOSS_NAME}. Watch for marked lanes and shield the arena-wide blast.`);
+  } else newWave();
   hud();
   $('pause').focus();
   tone(330, .15)
+}
+
+function startBoss(save = true) {
+  if (save) {
+    const { maxHp, upgrades, spirits, spiritPurchases, power, haste, guard, focus, mastery,
+      specialLevel, blend, buddy, buddyLevel, buddyTimer } = game;
+    bossLoadout = { maxHp, upgrades, spirits, spiritPurchases: { ...spiritPurchases }, power, haste, guard,
+      focus, mastery, specialLevel, blend, buddy, buddyLevel, buddyTimer };
+  }
+  game = freshBossBuild(bossLoadout);
+  launch();
+}
+
+function freshBossBuild(loadout) {
+  const build = createRun('boss');
+  if (loadout) Object.assign(build, loadout, { hp: loadout.maxHp, spiritPurchases: { ...loadout.spiritPurchases } });
+  return build;
+}
+
+function prepareBoss(loadout) {
+  game = freshBossBuild(loadout);
+  $('modeMenu').hidden = true;
+  $('menu').hidden = true;
+  $('end').hidden = true;
+  showSpiritShop('Build for Boss Battle', 'Spend up to 150 Spirits', 'Fight boss', true);
 }
 
 function newWave() {
@@ -152,7 +198,8 @@ function hurt(e, d, kind = chosen, quiet = false) {
     g.enemies = g.enemies.filter(x => x !== e);
     g.combo++;
     g.kills++;
-    g.spirits += enemySpirits(e.type);
+    if (g.mode === 'boss') g.shots = g.shots.filter(shot => shot.kind !== 'enemy');
+    else g.spirits += enemySpirits(e.type);
     g.score += 100+Math.min(g.combo-1, 10)*10+(e.type === 'guardian' ? 650: e.type === 'heavy' ? 50: 0);
     gainCharge(12);
     fx(e.x, e.y, E[kind].color, 25);
@@ -235,7 +282,7 @@ function castBlend(g) {
     g.shieldLock = 0;
   }
   if (blend.clear) {
-    g.shots = g.shots.filter(shot => shot.kind !== 'enemy' || (blend.clear === 'lane' && shot.lane !== g.lane));
+    g.shots = g.shots.filter(shot => shot.kind !== 'enemy' || (blend.clear === 'lane' && shot.lane !== g.lane && shot.lane !== null));
   }
   fx(g.x, py, E[blend.elements[0]].color, 20);
   fx(g.x, py, E[blend.elements[1]].color, 20);
@@ -300,7 +347,8 @@ function impact(s) {
     }
     return
   }
-  if (s.lane !== g.lane || g.dodge > 0) {
+  if (s.attack === 'colossus') recordBossImpact(g, s);
+  if (s.lane !== null && (s.lane !== g.lane || g.dodge > 0)) {
     g.score += 20;
     gainCharge(4);
     float(g.x, py-55, 'DODGE +20', '#a5e8ff');
@@ -370,6 +418,15 @@ function update(dt) {
       hurt(t, (5+g.mastery*2)*dt, 'fire', true);
       if (!g.enemies.includes(t)) continue
     }
+    if (t.type === 'colossus') {
+      const event = tickColossus(t, g.lane, dt, D[difficulty].pace);
+      if (event?.move) say(`${BOSS_MOVES[event.move].name} · ${BOSS_MOVES[event.move].cue}`);
+      if (event?.shots) {
+        g.shots.push(...event.shots);
+        audio.spell([t.move === 'meteor' ? 'fire' : 'lightning'], 'special');
+      }
+      continue;
+    }
     if (t.wind > 0) {
       t.wind -= dt;
       if (t.wind <= 0) {
@@ -390,7 +447,7 @@ function update(dt) {
   for (const s of g.shots) s.life += dt;
   let finished = g.shots.filter(s => s.life >= s.duration);
   g.shots = g.shots.filter(s => s.life < s.duration);
-  for (const s of finished) impact(s);
+  for (const s of finished) if (s.attack !== 'colossus' || g.enemies.length) impact(s);
   if (g.hp > 0) advanceBuddy(g, dt);
   for (const p of g.fx) {
     p.x += p.vx*dt;
@@ -407,6 +464,11 @@ function update(dt) {
   if (g.hp <= 0) {
     finish();
     return
+  }
+  if (g.mode === 'boss') {
+    if (!g.enemies.length) finish(true);
+    else hud();
+    return;
   }
   if (!g.spawnLeft && !g.enemies.length && !g.shots.some(s => s.kind === 'enemy')) {
     if (g.breakTimer < 0) {
@@ -431,22 +493,32 @@ function update(dt) {
 }
 
 function openSpiritShop(betweenWaves = false) {
-  if (state !== 'play') return;
+  if (state !== 'play' || game.mode === 'boss') return;
   shopBetweenWaves = betweenWaves;
   if (betweenWaves && game.wave >= BLEND_WAVE) game.blendUnlocked = true;
   if (betweenWaves && game.wave >= BUDDY_WAVE) game.buddyUnlocked = true;
+  showSpiritShop('Spirit Shop', betweenWaves ? `Wave ${game.wave} cleared` : 'Combat paused',
+    betweenWaves ? 'Next wave' : 'Resume combat');
+}
+
+function showSpiritShop(title, intro, action, build = false) {
   state = 'upgrade';
   held.clear();
   blocks.clear();
   game.block = false;
   $('pause').disabled = true;
   const panel = $('upgrade');
+  panel.toggleAttribute('data-build', build);
   panel.hidden = false;
+  $('buildSetup').hidden = !build;
+  $('buildActions').hidden = !build;
+  $(build ? 'buildSetup' : 'waveSetup').append($('elementSetup'));
   panel.scrollTop = 0;
   $('shopBrowse').scrollTop = 0;
   showShopStats(false);
-  setText($('upgradeIntro'), betweenWaves ? `Wave ${game.wave} cleared` : 'Combat paused');
-  $('leaveShop').textContent = betweenWaves ? 'Next wave' : 'Resume combat';
+  setText($('shopTitle'), title);
+  setText($('upgradeIntro'), intro);
+  setText($('leaveShop'), action);
   renderSpiritShop();
   hud();
   panel.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -535,7 +607,8 @@ function renderRunStats() {
   const element = E[chosen];
   const special = SPECIALS[chosen][game.specialLevel - 1];
   const buddy = buddyProfile(game);
-  setText($('statsWave'), shopBetweenWaves ? `${game.wave} cleared` : game.wave);
+  setText($('statsWaveLabel'), game.mode === 'boss' ? 'Mode' : 'Wave');
+  setText($('statsWave'), game.mode === 'boss' ? 'Boss Battle' : shopBetweenWaves ? `${game.wave} cleared` : game.wave);
   setText($('statsScore'), game.score.toLocaleString());
   setText($('statsKills'), game.kills);
   setText($('statsPerfect'), game.perfect);
@@ -581,6 +654,10 @@ function toggleShopStats() {
 
 function leaveSpiritShop() {
   if (state !== 'upgrade') return;
+  if (game.mode === 'boss') {
+    startBoss();
+    return;
+  }
   state = 'play';
   $('upgrade').hidden = true;
   $('pause').disabled = false;
@@ -614,18 +691,31 @@ function setWidth(node, value) {
 function hud() {
   if (!game) return;
   let g = game;
+  const boss = g.mode === 'boss' ? g.enemies[0] : null;
+  const bossMode = g.mode === 'boss';
+  const bossHud = $('bossHud');
+  bossHud.hidden = !boss || state !== 'play';
+  if (!bossHud.hidden) {
+    const phase = BOSS_PHASES[boss.phase - 1];
+    const move = boss.wind > 0 ? boss.move : g.shots.find(shot => shot.attack === 'colossus')?.move;
+    const callout = BOSS_MOVES[move];
+    setText($('bossPhase'), `Phase ${boss.phase} · ${phase}`);
+    setText($('bossWarning'), callout ? `${callout.name} · ${callout.cue}` : '');
+    if ($('bossHealth').value !== 100 * boss.hp / boss.max) $('bossHealth').value = 100 * boss.hp / boss.max;
+  }
   setText($('hp'), Math.ceil(g.hp)+'/'+g.maxHp);
   setWidth($('healthBar'), 100*g.hp/g.maxHp+'%');
-  setText($('wave'), g.wave);
+  setText($('roundLabel'), bossMode ? 'Phase' : 'Wave');
+  setText($('wave'), bossMode ? boss?.phase ?? '—' : g.wave);
   setText($('score'), g.score);
   setText($('charge'), Math.floor(g.charge)+'%');
   setWidth($('chargeBar'), g.charge+'%');
   setText($('kills'), g.kills);
   setText($('upgradeCount'), g.upgrades);
   setText($('spiritCount'), g.spirits);
-  $('spiritShop').disabled = state !== 'play';
+  $('spiritShop').disabled = state !== 'play' || bossMode;
   const buddy = buddyProfile(g);
-  const status = g.bossWave ? 'Guardian encounter' : g.breakTimer > 0 ? 'Wave complete' : `${g.spawnLeft+g.enemies.length} enemies remaining`;
+  const status = bossMode ? 'Boss Battle' : g.bossWave ? 'Guardian encounter' : g.breakTimer > 0 ? 'Wave complete' : `${g.spawnLeft+g.enemies.length} enemies remaining`;
   setText($('status'), buddy ? `${status} · ${buddy.name} Lv. ${g.buddyLevel || 1}` : status);
   for (const b of combatButtons) b.disabled = state !== 'play';
   const specialButton = $('special');
@@ -646,11 +736,14 @@ function hud() {
   setText(specialLabel, g.charge >= 100 ? 'Q · Ready': 'Q · '+Math.floor(g.charge)+'%')
 }
 
-function finish() {
+function finish(won = false) {
   state = 'end';
   held.clear();
   blocks.clear();
-  if (game.score > best) {
+  game.block = false;
+  game.won = won;
+  const boss = game.mode === 'boss';
+  if (!boss && game.score > best) {
     best = game.score;
     try {
       localStorage.setItem('elementalArenaBest2:'+difficulty, String(best))
@@ -659,15 +752,18 @@ function finish() {
     $('best').textContent = best
   }
   $('pause').disabled = true;
-  $('endLabel').textContent = 'Arena report';
-  $('endTitle').textContent = 'Battle complete';
-  $('result').textContent = `${game.score.toLocaleString()} points · Wave ${game.wave} · ${Math.floor(game.time)}s · ${game.kills} defeated · ${game.perfect} perfect blocks`;
-  $('retry').textContent = 'Play again';
+  $('endLabel').textContent = boss ? 'Boss Battle' : 'Arena report';
+  $('endTitle').textContent = boss ? (won ? 'Rift Colossus defeated' : 'The Colossus wins') : 'Battle complete';
+  const run = boss ? `${BOSS_NAME}` : `${game.score.toLocaleString()} points · Wave ${game.wave} · ${game.kills} defeated`;
+  $('result').textContent = `${run} · ${Math.floor(game.time)}s · ${game.perfect} perfect blocks`;
+  $('retry').textContent = boss ? 'Rematch' : 'Play again';
+  $('choose').textContent = boss ? 'Main menu' : 'Choose element';
   $('choose').hidden = false;
+  $('editBuild').hidden = !boss;
   $('end').hidden = false;
   $('retry').focus();
   hud();
-  say('Battle complete. Play again or try another element.')
+  say(boss ? 'Duel complete. Rematch or edit your build.' : 'Battle complete. Play again or try another element.')
 }
 
 function pause() {
@@ -683,6 +779,7 @@ function pause() {
     $('result').textContent = 'Your match is paused.';
     $('retry').textContent = 'Resume match';
     $('choose').hidden = true;
+    $('editBuild').hidden = true;
     $('end').hidden = false;
     $('retry').focus();
     hud()
@@ -696,11 +793,15 @@ function pause() {
   }
 }
 
-function menu() {
-  state = 'menu';
+function menu(main = false) {
+  state = main ? 'mode' : 'menu';
   game = null;
-  $('menu').hidden = false;
+  $('modeMenu').hidden = !main;
+  $('menu').hidden = main;
   $('end').hidden = true;
+  $('upgrade').hidden = true;
+  $('bossHud').hidden = true;
+  $('waveSetup').append($('elementSetup'));
   $('pause').disabled = true;
   $('hp').textContent = '100';
   $('kills').textContent = '0';
@@ -708,6 +809,7 @@ function menu() {
   $('spiritCount').textContent = '0';
   $('spiritShop').disabled = true;
   $('status').textContent = 'Ready to battle';
+  $('roundLabel').textContent = 'Wave';
   $('wave').textContent = '1';
   $('score').textContent = '0';
   $('charge').textContent = '0%';
@@ -717,16 +819,26 @@ function menu() {
   blendButton.hidden = true;
   blendButton.parentElement.classList.remove('has-blend');
   $('block').querySelector('small').textContent = 'Hold S';
-  say('Choose an element to begin.');
-  document.querySelector('[data-element="'+chosen+'"]').focus()
+  say(main ? 'Choose Waves or Boss Battle.' : 'Choose an element to begin.');
+  (main ? $('wavesMode') : document.querySelector('[data-element="'+chosen+'"]')).focus();
 }
+$('wavesMode').onclick = () => menu();
+$('bossMode').onclick = () => prepareBoss();
+$('wavesBack').onclick = $('buildBack').onclick = () => menu(true);
+$('buildReset').onclick = () => prepareBoss();
+$('editBuild').onclick = () => prepareBoss(bossLoadout);
 $('start').onclick = start;
 $('spiritShop').onclick = () => openSpiritShop();
 $('leaveShop').onclick = leaveSpiritShop;
 $('viewStats').onclick = toggleShopStats;
 $('pause').onclick = pause;
-$('retry').onclick = () => state === 'paused' ? pause(): start();
-$('choose').onclick = menu;
+function retry() {
+  if (state === 'paused') pause();
+  else if (game?.mode === 'boss') startBoss(false);
+  else start();
+}
+$('retry').onclick = retry;
+$('choose').onclick = () => menu(game?.mode === 'boss');
 
 const keymap = { a: 'left', arrowleft: 'left', d: 'right', arrowright: 'right', ' ': 'cast', s: 'block', arrowdown: 'block', q: 'special', e: 'blend' };
 
@@ -736,8 +848,14 @@ addEventListener('keydown', ev => {
     ev.preventDefault();
     if (!ev.repeat) {
       if (!$('shopStats').hidden) toggleShopStats();
+      else if (game.mode === 'boss') menu(true);
       else leaveSpiritShop();
     }
+    return;
+  }
+  if (k === 'escape' && state === 'menu') {
+    ev.preventDefault();
+    if (!ev.repeat) menu(true);
     return;
   }
   if (k === 'escape' && (state === 'play' || state === 'paused')) {
@@ -812,6 +930,6 @@ export function getGameState() {
   return { state, chosen, game };
 }
 
-export const playerActions = { act, blockOn, blockOff, pause, start, select };
+export const playerActions = { act, blockOn, blockOff, pause, start, retry, select };
 
 export { update };

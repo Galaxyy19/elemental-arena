@@ -227,6 +227,10 @@ export function createMotionControls(actions, getGameState) {
 
   function shopChoices() {
     const offers = $('shopBrowse').hidden ? [] : $('upgrades').querySelectorAll('button:not(:disabled)');
+    if (!$('buildActions').hidden) {
+      const elements = $('shopBrowse').hidden ? [] : $('choices').children;
+      return [...elements, ...offers, $('buildReset'), $('buildBack'), $('viewStats'), $('leaveShop')];
+    }
     return [...offers, $('viewStats'), $('leaveShop')];
   }
 
@@ -254,6 +258,7 @@ export function createMotionControls(actions, getGameState) {
     }
     if (accepted === 'confirm') {
       if (state === 'paused') actions.pause();
+      if (state === 'mode') ($('modeChoices').querySelector('.motion-selected') || $('wavesMode')).click();
       if (state === 'upgrade') {
         const selected = shopChoices().find(button => button.classList.contains('motion-selected'));
         (selected ?? ($('shopStats').hidden ? $('leaveShop') : $('viewStats'))).click();
@@ -261,24 +266,25 @@ export function createMotionControls(actions, getGameState) {
       if (state === 'menu' || state === 'end') {
         panel.hidden = true;
         controls();
-        actions.start();
+        if (state === 'end') actions.retry();
+        else actions.start();
         window.scrollTo(0, 0);
       }
       return;
     }
-    if ((accepted !== 'left' && accepted !== 'right') || (state !== 'menu' && state !== 'upgrade')) return;
-    const buttons = state === 'menu' ? [...$('choices').children] : shopChoices();
+    if ((accepted !== 'left' && accepted !== 'right') || !['mode', 'menu', 'upgrade'].includes(state)) return;
+    const buttons = state === 'mode' ? [...$('modeChoices').children] : state === 'menu' ? [...$('choices').children] : shopChoices();
     if (!buttons.length) return;
     if (state === 'menu') menuIndex = buttons.findIndex(button => button.dataset.element === chosen);
     else {
       const selected = buttons.findIndex(button => button.classList.contains('motion-selected'));
-      menuIndex = selected < 0 ? buttons.length - 1 : selected;
+      menuIndex = selected < 0 ? (state === 'mode' ? 0 : buttons.length - 1) : selected;
     }
     menuIndex = (menuIndex + (accepted === 'left' ? -1 : 1) + buttons.length) % buttons.length;
     if (state === 'menu') actions.select(buttons[menuIndex].dataset.element);
     buttons.forEach((button, index) => button.classList.toggle('motion-selected', index === menuIndex));
     const selected = buttons[menuIndex];
-    if (state === 'upgrade' && $('upgrades').contains(selected)) {
+    if (state === 'upgrade' && $('shopBrowse').contains(selected)) {
       selected.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
     feedback('Selected: ' + selected.innerText.replace(/\n/g, ' '));
