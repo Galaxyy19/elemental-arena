@@ -1,7 +1,7 @@
 import { BOSS_SKIES } from '../boss-cinematic.js';
 import { paintBossSky } from '../boss-sky.js';
 
-export function createBossWorld(T, scene, art, key, edge) {
+export function createBossWorld(T, scene, art, key, edge, landscape) {
   const { own, flat, mesh, geo } = art;
   const tones = BOSS_SKIES.map(sky => Object.fromEntries(
     Object.entries(sky).map(([name, color]) => [name, new T.Color(color)])));
@@ -17,7 +17,7 @@ export function createBossWorld(T, scene, art, key, edge) {
   function sky(phase, opacity) {
     if (phase < 2 || opacity <= 0) return;
     if (!skies.has(phase)) {
-      const map = own(new T.CanvasTexture(paintBossSky(phase)));
+      const map = own(new T.CanvasTexture(paintBossSky(phase, landscape)));
       map.colorSpace = T.SRGBColorSpace;
       const backdrop = mesh(scene, skyGeometry, flat(0xffffff, {
         map, transparent: true, depthWrite: false, fog: false, toneMapped: false

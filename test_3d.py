@@ -11,6 +11,8 @@ from test_motion import check_landscape_layout, enter_waves, motion_page, serve,
 THREE = 'https://unpkg.com/three@0.170.0/build/three.module.min.js'
 LOCAL_THREE = os.environ.get('THREE_MODULE_PATH')
 CAPTURES = os.environ.get('ARENA_CAPTURES')
+BASE_TEXTURES = 4  # Stone, banners, the shared armor finish, and the backdrop.
+BACKDROP = '**/assets/colosseum-dusk.webp'
 
 
 def configure(context):
@@ -42,9 +44,11 @@ def combat(browser, base, errors):
     configure(context)
     page = context.new_page()
     page.on('pageerror', lambda error: errors.append(str(error)))
-    page.goto(base)
+    with page.expect_response(BACKDROP) as matte:
+        page.goto(base)
+    assert matte.value.ok and matte.value.headers.get('content-type') == 'image/webp'
     wait_renderer(page, '3d')
-    expect(page.locator('#arena3d')).to_have_attribute('data-textures', '3')
+    expect(page.locator('#arena3d')).to_have_attribute('data-textures', str(BASE_TEXTURES))
     enter_waves(page)
     inspect(page)
     health_before = []
@@ -103,11 +107,11 @@ def combat(browser, base, errors):
         wait_game(page, "state === 'end'")
         page.wait_for_timeout(575)
         canvas = page.locator('#arena3d')
-        expect(canvas).to_have_attribute('data-textures', '3')
+        expect(canvas).to_have_attribute('data-textures', str(BASE_TEXTURES))
         health_before.append(canvas.get_attribute('data-geometries'))
         page.locator('#choose').click()
         wait_game(page, "state === 'menu'")
-    assert all(int(value) <= 25 for value in health_before), health_before
+    assert all(int(value) <= 36 for value in health_before), health_before
 
     page.locator('#start').click()
     wait_game(page, 'game.enemies.length > 0')
@@ -123,7 +127,7 @@ def combat(browser, base, errors):
         wait_game(page, "state === 'play' && game.lane === 2")
         page.locator('#rendererChoice').select_option('3d')
         wait_renderer(page, '3d')
-        expect(page.locator('#arena3d')).to_have_attribute('data-textures', '3')
+        expect(page.locator('#arena3d')).to_have_attribute('data-textures', str(BASE_TEXTURES))
         old_canvas = page.locator('#arena3d').element_handle()
         assert page.locator('#combatLabels > div').count() == 30
         wait_game(page, "state === 'play' && game.lane === 2")
@@ -196,7 +200,21 @@ def failures(browser, base):
     expect(page.locator('#graphicsStatus')).to_contain_text('could not start', timeout=20000)
     wait_renderer(page, '2d')
     context.close()
-    print('WebGL2 creation and Three.js load failure fallbacks passed.', flush=True)
+
+    context = browser.new_context()
+    configure(context)
+    context.route(BACKDROP, lambda route: route.fulfill(status=404, body=''))
+    page = context.new_page()
+    errors = []
+    page.on('pageerror', lambda error: errors.append(str(error)))
+    with page.expect_response(BACKDROP) as matte:
+        page.goto(base)
+    assert matte.value.status == 404
+    wait_renderer(page, '3d')
+    expect(page.locator('#arena3d')).to_have_attribute('data-textures', str(BASE_TEXTURES))
+    assert not errors, errors
+    context.close()
+    print('WebGL2 creation, library load, and missing backdrop fallbacks passed.', flush=True)
 
 
 def motion(browser, base, errors):
@@ -225,6 +243,7 @@ def motion(browser, base, errors):
     wait_game(page, 'game.lane === 0')
     set_pose(page, 'neutral')
     wait_game(page, 'game.lane === 1')
+    page.wait_for_timeout(250)  # Finish the neutral dwell before the cast sample.
     set_pose(page, 'cast')
     wait_game(page, 'game.charge > 0')
     set_pose(page, 'block')
@@ -324,7 +343,7 @@ def spirit_buddies(browser, base, errors):
         }""", id)
         wait_game(page, f"window.inspectAttack(game)?.id === '{id}'")
         wait_game(page, "game.time >= window.inspectAttack(game).time + .22")
-        expect(page.locator('#arena3d')).to_have_attribute('data-textures', '3')
+        expect(page.locator('#arena3d')).to_have_attribute('data-textures', str(BASE_TEXTURES))
         wait_renderer(page, '3d')
         save(page, f'buddy-{id}')
     page.locator('.graphics summary').click()
@@ -334,7 +353,7 @@ def spirit_buddies(browser, base, errors):
     page.locator('#rendererChoice').select_option('3d')
     wait_renderer(page, '3d')
     wait_game(page, "game.buddy === 'thornback'")
-    expect(page.locator('#arena3d')).to_have_attribute('data-textures', '3')
+    expect(page.locator('#arena3d')).to_have_attribute('data-textures', str(BASE_TEXTURES))
     context.close()
     print('All three spirit buddy attacks rendered in 3D, with the choice preserved through renderer switches.', flush=True)
 
@@ -375,7 +394,7 @@ def boss_battle(browser, base, errors):
         expect(page.locator('#bossPhase')).to_contain_text(f'Phase {phase}')
         wait_game(page, f"game.shots.some(s => s.move === '{move}' && s.life >= .31)")
         wait_renderer(page, '3d')
-        expect(page.locator('#arena3d')).to_have_attribute('data-textures', str(2 + phase))
+        expect(page.locator('#arena3d')).to_have_attribute('data-textures', str(BASE_TEXTURES + phase - 1))
         save(page, f'boss-{move}')
     page.locator('.graphics summary').click()
     page.locator('#reduceVisualMotion').check()
@@ -396,12 +415,12 @@ def boss_battle(browser, base, errors):
     wait_game(page, 'game.bossAwakening?.elapsed > game.bossAwakening?.duration * .56')
     save(page, 'boss-reduced-portrait')
     wait_game(page, '!game.bossAwakening')
-    expect(page.locator('#arena3d')).to_have_attribute('data-textures', '5')
+    expect(page.locator('#arena3d')).to_have_attribute('data-textures', str(BASE_TEXTURES + 2))
     page.evaluate('() => { inspectGame().game.hp = 0; }')
     wait_game(page, "state === 'end'")
     page.locator('#retry').tap()
     wait_game(page, 'game.enemies[0].phase === 1 && !game.bossAwakening')
-    expect(page.locator('#arena3d')).to_have_attribute('data-textures', '5')
+    expect(page.locator('#arena3d')).to_have_attribute('data-textures', str(BASE_TEXTURES + 2))
     save(page, 'boss-portrait-rematch')
     context.close()
     print('Boss awakenings, new attacks, reduced motion, mobile layout and renderer switching passed.', flush=True)

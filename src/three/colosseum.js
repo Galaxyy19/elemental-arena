@@ -8,28 +8,32 @@ export const worldZ = y => (y - 390) / 24 + PLAYER_Z;
 const polar = (radius, angle) => [Math.sin(angle) * radius, Math.cos(angle) * radius];
 
 function mountainRidge(T, own) {
-  const positions = [], indices = [];
-  for (let i = 0; i <= 31; i++) {
-    const a = .82 + i * .15;
-    const height = 5.7 + Math.sin(i * 1.23) * 2.1 + Math.cos(i * .43) * 1.75 - (i % 3) * .85;
-    const [x, z] = polar(25 + Math.cos(i * 3.7) * 2.8, a);
-    const [mx, mz] = polar(29 + Math.sin(i * 2.9) * 1.4, a + .027);
-    const [px, pz] = polar(34 + Math.cos(i * 4.7) * 2.2, a - .035);
-    positions.push(x, -.5, z, mx, height * (.60 + i % 3 * .09), mz, px, height, pz);
-    if (i === 0) continue;
-    for (let row = 0; row < 2; row++) {
-      const near = (i - 1) * 3 + row, next = near + 3;
-      indices.push(near, near + 1, next, next, near + 1, next + 1);
+  const positions = [], uv = [], indices = [];
+  for (let i = 0; i <= 84; i++) {
+    const angle = .72 + i * .058;
+    const prominence = .8 + (1 - Math.cos(angle * 9.4)) * .74 + Math.sin(angle * 16.7) * .49;
+    for (let row = 0; row < 7; row++) {
+      const radius = 21.5 + row * 2.7 + Math.cos(i * .61 + row * 1.5) * .75;
+      const [x, z] = polar(radius, angle + Math.sin(i + row * 3) * .015);
+      const height = -.85 + Math.sin(row * Math.PI / 7) * (1.7 + prominence * (row * .37))
+        + Math.cos(i * 1.4 + row) * .37;
+      positions.push(x, height, z);
+      uv.push(i * .09, row * .14);
+      if (i && row < 6) {
+        const near = (i - 1) * 7 + row, next = near + 7;
+        indices.push(near, near + 1, next, next, near + 1, next + 1);
+      }
     }
   }
   const geometry = own(new T.BufferGeometry());
   geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   return geometry;
 }
 
-export function buildColosseum(T, art, scene) {
+export function buildColosseum(T, art, scene, onBackdropReady) {
   const { geo, own, material, flat, mesh } = art;
   const stoneMap = stoneTexture(T, own);
   const basalt = material(0x293746, { map: stoneMap });
@@ -37,8 +41,8 @@ export function buildColosseum(T, art, scene) {
   const limestone = material(0x68707a, { map: stoneMap });
   const cutEdge = material(0x99928a, { map: stoneMap });
   const bronze = material(0xa37a4b, { metalness: .48, roughness: .52 });
-  const slate = material(0xffffff, { map: stoneMap });
-  const stone = [0x3e4b58, 0x455360, 0x4b5962, 0x535d65, 0x414f58];
+  const slate = material(0xffffff, { map: stoneMap, roughness: .92 });
+  const stone = [0x525963, 0x50575d, 0x626269, 0x66606a, 0x575761];
   const dark = material(0x172434);
   const gold = flat(0xbb9864);
   const lane = flat(0x72bbbf, { transparent: true, opacity: .56, depthWrite: false });
@@ -66,10 +70,10 @@ export function buildColosseum(T, art, scene) {
   }
 
   const sky = mesh(scene, own(new T.PlaneGeometry(1, 1)), flat(0xffffff, {
-    map: skyTexture(T, own), transparent: true, depthWrite: false, fog: false, toneMapped: false
-  }), 0, 19.7, -55, 156, 74, 1);
+    map: skyTexture(T, own, onBackdropReady), transparent: true, depthWrite: false, fog: false, toneMapped: false
+  }), 0, 15.7, -55, 222, 89, 1);
   sky.renderOrder = -10;
-  const skyTint = new T.Color(0xdcecff);
+  const skyTint = new T.Color(0xfff7f1);
 
   place(geo.disc, dark, 0, -.86, 0, 22, .8, 22);
   place(geo.disc, foundation, 0, -.35, 0, 13.33, .62, 13.33);
@@ -86,7 +90,8 @@ export function buildColosseum(T, art, scene) {
       const x = col * 1.83 + (row % 2 ? .52 : 0), z = row * 1.83;
       if (Math.hypot(x, z) > 11.05) continue;
       const tint = Math.abs(row * 17 + col * 11 + row * col) % stone.length;
-      place(geo.panel, slate, x, .006, z, 1.77, .045, 1.76, 0, tint * Math.PI / 2, 0, stone[tint]);
+      const width = 1.77 - .027 * (tint % 3);
+      place(geo.panel, slate, x, .006, z, width, .045, 1.755, 0, tint * Math.PI / 2 + .008 * (tint - 2), 0, stone[tint]);
     }
   }
   for (let i = 0; i < 72; i++) {
@@ -143,6 +148,10 @@ export function buildColosseum(T, art, scene) {
   const tapestry = own(new T.ShapeGeometry(hanging));
   tapestry.translate(-.5, -.5, 0);
   const statue = material(0x475d69);
+  const wedge = new T.Shape();
+  wedge.moveTo(-.39, -.46); wedge.lineTo(.39, -.46); wedge.lineTo(.52, .46); wedge.lineTo(-.52, .46); wedge.closePath();
+  const voussoir = own(new T.ExtrudeGeometry(wedge, { depth: .82, bevelThickness: .05, bevelSize: .055, bevelSegments: 1 }));
+  voussoir.translate(0, 0, -.41);
 
   for (let i = 0; i < 14; i++) {
     // An open foreground keeps the low behind-the-warrior camera free of pillars.
@@ -170,13 +179,13 @@ export function buildColosseum(T, art, scene) {
       const [xx, zz] = polar(16.36, a + (TAU - .30) / 14);
       const mx = (xx + x) / 2, mz = (zz + z) / 2;
       const dx = xx - x, dz = zz - z;
-      for (let j = 1; j < 12; j++) {
-        const q = (j / 12 - .5) * Math.PI;
+      for (let j = 1; j < 16; j++) {
+        const q = (j / 16 - .5) * Math.PI;
         const k = Math.sin(q) / 2;
-        place(geo.panel, j % 3 ? limestone : cutEdge, mx + dx * k, 4.84 + Math.cos(q) * 2.15,
-          mz + dz * k, .81, .58, .95, 0, -Math.atan2(dz, dx), -q * .72);
+        place(voussoir, j % 4 ? limestone : cutEdge, mx + dx * k, 4.84 + Math.cos(q) * 2.15,
+          mz + dz * k, .73, j === 8 ? .91 : .74, .98, 0, -Math.atan2(dz, dx), -q * .78);
         place(geo.panel, bronze, (mx + dx * k) * .966, 4.63 + Math.cos(q) * 2.15,
-          (mz + dz * k) * .966, .74, .075, .12, 0, -Math.atan2(dz, dx), -q * .72);
+          (mz + dz * k) * .966, .57, .073, .12, 0, -Math.atan2(dz, dx), -q * .78);
       }
       place(geo.gem, bronze, mx, 7.10, mz, .35, .67, .38);
     }
@@ -233,12 +242,13 @@ export function buildColosseum(T, art, scene) {
       drift.push({ x, z, a, r: .45, phase: i * 1.12 + index, color: element.accent });
     }
   }
-  const terrain = material(0x263747);
-  mesh(scene, mountainRidge(T, own), material(0x344054, { flatShading: true }), 0, 0, 0);
-  for (let i = 0; i < 44; i++) {
+  const terrain = material(0x384451, { map: stoneMap });
+  mesh(scene, mountainRidge(T, own), terrain, 0, 0, 0);
+  for (let i = 0; i < 36; i++) {
     const a = i * 2.39996;
-    const [x, z] = polar(20 + i % 7, a);
-    place(geo.stone, terrain, x, 1.3, z, 2.7, 2 + i % 5, 2.1, .17, a, -.23);
+    const [x, z] = polar(19.7 + i % 6, a);
+    const size = .46 + i % 7 * .18;
+    place(geo.stone, terrain, x, .22, z, size * 1.44, size * .71, size * 1.10, .17, a, -.23);
   }
   for (let i = 0; i < 28; i++) {
     const a = i * TAU / 28;
@@ -293,9 +303,10 @@ export function buildColosseum(T, art, scene) {
   scene.add(arcs);
 
   return {
+    backdrop: sky.material.map.image,
     animate(t, quality, reduced) {
       // Special casts tint the haze above the distant rocks as well as the arena.
-      sky.material.color.copy(scene.background).multiplyScalar(4.1).lerp(skyTint, .69);
+      sky.material.color.copy(scene.background).multiplyScalar(3.8).lerp(skyTint, .76);
       fire.emissiveIntensity = .62 + Math.sin(t * 1.9) * .19;
       water.emissiveIntensity = .46 + Math.sin(t * 1.15) * .16;
       for (const { rock, phase } of floating) {

@@ -16,7 +16,7 @@ function disk(ctx, x, y, radius, color) {
 
 // An original backdrop shared by both renderers. Bake once per phase rather
 // than drawing clouds and the eclipse on every frame.
-export function paintBossSky(phase) {
+export function paintBossSky(phase, landscape) {
   const canvas = document.createElement('canvas');
   canvas.width = 1024;
   canvas.height = 512;
@@ -28,6 +28,13 @@ export function paintBossSky(phase) {
   horizon.addColorStop(1, earth ? '#c75a25' : '#533b8a');
   ctx.fillStyle = horizon;
   ctx.fillRect(0, 0, 1024, 512);
+  if (landscape) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'soft-light';
+    ctx.globalAlpha = .55;
+    ctx.drawImage(landscape, 0, 20, 1024, 492);
+    ctx.restore();
+  }
 
   const x = earth ? 650 : 389, y = earth ? 309 : 302;
   glow(ctx, x, y + 4, earth ? 166 : 183, earth ? '#ff8140' : '#9274ff');
