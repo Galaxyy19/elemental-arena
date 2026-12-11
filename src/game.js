@@ -2,7 +2,8 @@ import { recordBlend, recordBossImpact, recordBuddyAttack, recordChain, recordSp
 import { createGameAudio } from './audio.js';
 import { BLENDS, BLEND_WAVE, BLEND_COOLDOWN, blendDamage, blendOptions, blendVictims, selectBlend } from './blends.js';
 import { BUDDIES, BUDDY_WAVE, buddyAttackSummary, buddyProfile, buddyTargets, chooseBuddy } from './buddies.js';
-import { BOSS_BUDGET, BOSS_MOVES, BOSS_NAME, BOSS_PHASES, makeColossus, tickColossus } from './boss.js';
+import { BOSS_BUDGET, BOSS_DIFFICULTIES, BOSS_FORMS, BOSS_MOVES, BOSS_NAME,
+  beginAwakening, makeColossus, tickColossus } from './boss.js';
 import { $, clamp, lanes, playerY as py } from './shared.js';
 import { E, D, SPECIALS, buyWithSpirits, enemySpirits, spiritOffers, waveSpirits } from './rules.js';
 let chosen = 'fire', state = 'mode', game = null, held = new Set(), blocks = new Set();
@@ -105,7 +106,7 @@ function launch() {
   held.clear();
   blocks.clear();
   if (game.mode === 'boss') {
-    game.enemies.push(makeColossus(D[difficulty].hp));
+    game.enemies.push(makeColossus(game.bossDifficulty));
     say(`Face the ${BOSS_NAME}. Watch for marked lanes and shield the arena-wide blast.`);
   } else newWave();
   hud();
@@ -116,9 +117,9 @@ function launch() {
 function startBoss(save = true) {
   if (save) {
     const { maxHp, upgrades, spirits, spiritPurchases, power, haste, guard, focus, mastery,
-      specialLevel, blend, buddy, buddyLevel, buddyTimer } = game;
+      specialLevel, blend, buddy, buddyLevel, buddyTimer, bossDifficulty } = game;
     bossLoadout = { maxHp, upgrades, spirits, spiritPurchases: { ...spiritPurchases }, power, haste, guard,
-      focus, mastery, specialLevel, blend, buddy, buddyLevel, buddyTimer };
+      focus, mastery, specialLevel, blend, buddy, buddyLevel, buddyTimer, bossDifficulty };
   }
   game = freshBossBuild(bossLoadout);
   launch();
@@ -126,16 +127,27 @@ function startBoss(save = true) {
 
 function freshBossBuild(loadout) {
   const build = createRun('boss');
+  build.bossDifficulty = $('bossDifficulty').value;
   if (loadout) Object.assign(build, loadout, { hp: loadout.maxHp, spiritPurchases: { ...loadout.spiritPurchases } });
   return build;
 }
 
 function prepareBoss(loadout) {
   game = freshBossBuild(loadout);
+  $('bossDifficulty').value = game.bossDifficulty;
+  updateBossDifficulty();
   $('modeMenu').hidden = true;
   $('menu').hidden = true;
   $('end').hidden = true;
   showSpiritShop('Build for Boss Battle', 'Spend up to 150 Spirits', 'Fight boss', true);
+}
+
+function updateBossDifficulty() {
+  if (game?.mode !== 'boss') return;
+  game.bossDifficulty = $('bossDifficulty').value;
+  const { hp, damage } = BOSS_DIFFICULTIES[game.bossDifficulty];
+  const pace = { easy: 'longer warnings', normal: 'standard warnings', hard: 'shorter warnings' }[game.bossDifficulty];
+  setText($('bossDifficultyDetail'), `${hp.toLocaleString()} HP · ${Math.round(damage * 100)}% damage · ${pace}`);
 }
 
 function newWave() {
@@ -187,12 +199,14 @@ function compareThreat(a, b, lane) {
 
 function hurt(e, d, kind = chosen, quiet = false) {
   let g = game;
-  if (!g.enemies.includes(e)) return;
+  if (!g.enemies.includes(e) || g.bossAwakening) return;
+  const before = e.hp;
   e.hp -= d;
+  if (e.type === 'colossus' && g.hp > 0) awaken(e);
   if (!quiet) {
     e.flash = .13;
     fx(e.x, e.y, E[kind].color, 9);
-    float(e.x, e.y-30, Math.round(d), E[kind].color)
+    float(e.x, e.y-30, Math.round(before - e.hp), E[kind].color)
   }
   if (e.hp <= 0) {
     g.enemies = g.enemies.filter(x => x !== e);
@@ -207,8 +221,23 @@ function hurt(e, d, kind = chosen, quiet = false) {
   }
 }
 
+function awaken(enemy) {
+  const shift = beginAwakening(enemy);
+  if (!shift) return false;
+  game.bossAwakening = shift;
+  game.shots.length = game.fx.length = game.texts.length = 0;
+  game.block = false;
+  game.dodge = game.hit = game.specialFx = 0;
+  held.clear();
+  blocks.clear();
+  const form = BOSS_FORMS[shift.phase - 1];
+  say(`${BOSS_NAME} is transforming into ${form.name}.`);
+  audio.spell(shift.phase === 2 ? ['earth', 'fire'] : ['lightning', 'water'], 'special');
+  return true;
+}
+
 function act(a) {
-  if (state !== 'play') return;
+  if (state !== 'play' || game.bossAwakening) return;
   let g = game, e = E[chosen];
   if (a === 'left' || a === 'right') {
     let next = clamp(g.lane+(a === 'left' ? -1: 1), 0, 2);
@@ -291,7 +320,7 @@ function castBlend(g) {
 }
 
 function blockOn(id) {
-  if (state !== 'play' || !game) return;
+  if (state !== 'play' || !game || game.bossAwakening) return;
   let first = !blocks.size;
   blocks.add(id);
   if (first && game.shield > 0 && game.shieldLock <= 0) {
@@ -354,7 +383,8 @@ function impact(s) {
     float(g.x, py-55, 'DODGE +20', '#a5e8ff');
     return
   }
-  const d = Math.ceil(s.damage * D[difficulty].damage) * (buddy?.damageTaken ?? 1);
+  const scaling = g.mode === 'boss' ? BOSS_DIFFICULTIES[g.bossDifficulty].damage : D[difficulty].damage;
+  const d = Math.ceil(s.damage * scaling) * (buddy?.damageTaken ?? 1);
   if (g.block && g.shield > 0) {
     if (g.blockAge <= .26) {
       g.perfect++;
@@ -385,6 +415,21 @@ function impact(s) {
 
 function update(dt) {
   let g = game;
+  if (g.bossAwakening) {
+    const { phase, duration } = g.bossAwakening;
+    g.bossAwakening.elapsed += dt;
+    if (g.bossAwakening.elapsed >= duration) {
+      g.bossAwakening = null;
+      const attack = BOSS_MOVES[BOSS_FORMS[phase - 1].attack];
+      say(`${attack.name} · ${attack.cue}`);
+    }
+    hud();
+    return;
+  }
+  if (g.mode === 'boss' && g.hp > 0 && g.enemies[0] && awaken(g.enemies[0])) {
+    hud();
+    return;
+  }
   g.time += dt;
   g.cd = Math.max(0, g.cd-dt);
   g.dodge = Math.max(0, g.dodge-dt);
@@ -416,14 +461,15 @@ function update(dt) {
     if (t.burn > 0) {
       t.burn -= dt;
       hurt(t, (5+g.mastery*2)*dt, 'fire', true);
+      if (g.bossAwakening) { hud(); return; }
       if (!g.enemies.includes(t)) continue
     }
     if (t.type === 'colossus') {
-      const event = tickColossus(t, g.lane, dt, D[difficulty].pace);
+      const event = tickColossus(t, g.lane, dt, BOSS_DIFFICULTIES[g.bossDifficulty]);
       if (event?.move) say(`${BOSS_MOVES[event.move].name} · ${BOSS_MOVES[event.move].cue}`);
       if (event?.shots) {
         g.shots.push(...event.shots);
-        audio.spell([t.move === 'meteor' ? 'fire' : 'lightning'], 'special');
+        audio.spell([t.move === 'eruption' ? 'earth' : t.move === 'meteor' ? 'fire' : 'lightning'], 'special');
       }
       continue;
     }
@@ -447,8 +493,12 @@ function update(dt) {
   for (const s of g.shots) s.life += dt;
   let finished = g.shots.filter(s => s.life >= s.duration);
   g.shots = g.shots.filter(s => s.life < s.duration);
-  for (const s of finished) if (s.attack !== 'colossus' || g.enemies.length) impact(s);
+  for (const s of finished) {
+    if (s.attack !== 'colossus' || g.enemies.length) impact(s);
+    if (g.bossAwakening) { hud(); return; }
+  }
   if (g.hp > 0) advanceBuddy(g, dt);
+  if (g.bossAwakening) { hud(); return; }
   for (const p of g.fx) {
     p.x += p.vx*dt;
     p.y += p.vy*dt;
@@ -512,6 +562,8 @@ function showSpiritShop(title, intro, action, build = false) {
   panel.hidden = false;
   $('buildSetup').hidden = !build;
   $('buildActions').hidden = !build;
+  $('waveDifficulty').hidden = build;
+  $('bossDifficultyRow').hidden = !build;
   $(build ? 'buildSetup' : 'waveSetup').append($('elementSetup'));
   panel.scrollTop = 0;
   $('shopBrowse').scrollTop = 0;
@@ -693,10 +745,20 @@ function hud() {
   let g = game;
   const boss = g.mode === 'boss' ? g.enemies[0] : null;
   const bossMode = g.mode === 'boss';
+  const awakening = g.bossAwakening;
+  const scene = $('bossCinematic');
+  scene.hidden = !awakening || state !== 'play';
+  if (!scene.hidden) {
+    const form = BOSS_FORMS[awakening.phase - 1];
+    scene.dataset.form = awakening.phase;
+    setText($('bossTransformStage'), `Power-up · ${Math.round(form.threshold * 100)}% health`);
+    setText($('bossTransformName'), form.name);
+    setText($('bossTransformAttack'), `New attack · ${BOSS_MOVES[form.attack].name}`);
+  }
   const bossHud = $('bossHud');
-  bossHud.hidden = !boss || state !== 'play';
+  bossHud.hidden = !boss || state !== 'play' || Boolean(awakening);
   if (!bossHud.hidden) {
-    const phase = BOSS_PHASES[boss.phase - 1];
+    const phase = BOSS_FORMS[boss.phase - 1].name;
     const move = boss.wind > 0 ? boss.move : g.shots.find(shot => shot.attack === 'colossus')?.move;
     const callout = BOSS_MOVES[move];
     setText($('bossPhase'), `Phase ${boss.phase} · ${phase}`);
@@ -715,17 +777,18 @@ function hud() {
   setText($('spiritCount'), g.spirits);
   $('spiritShop').disabled = state !== 'play' || bossMode;
   const buddy = buddyProfile(g);
-  const status = bossMode ? 'Boss Battle' : g.bossWave ? 'Guardian encounter' : g.breakTimer > 0 ? 'Wave complete' : `${g.spawnLeft+g.enemies.length} enemies remaining`;
+  const status = bossMode ? `Boss Battle · ${BOSS_DIFFICULTIES[g.bossDifficulty].name}` : g.bossWave ? 'Guardian encounter' : g.breakTimer > 0 ? 'Wave complete' : `${g.spawnLeft+g.enemies.length} enemies remaining`;
   setText($('status'), buddy ? `${status} · ${buddy.name} Lv. ${g.buddyLevel || 1}` : status);
-  for (const b of combatButtons) b.disabled = state !== 'play';
+  const canFight = state === 'play' && !awakening;
+  for (const b of combatButtons) b.disabled = !canFight;
   const specialButton = $('special');
-  specialButton.disabled = state !== 'play' || g.charge < 100;
+  specialButton.disabled = !canFight || g.charge < 100;
   setText($('specialName'), g.specialLevel === 1 ? 'Special' : `Special · Lv. ${g.specialLevel}`);
   const specialName = SPECIALS[chosen][g.specialLevel - 1].name;
   if (specialButton.title !== specialName) specialButton.title = specialName;
   const blend = BLENDS[g.blend];
   blendButton.hidden = !blend;
-  blendButton.disabled = state !== 'play' || !blend || g.blendCooldown > 0;
+  blendButton.disabled = !canFight || !blend || g.blendCooldown > 0;
   blendButton.parentElement.classList.toggle('has-blend', Boolean(blend));
   if (blend) {
     if (blendButton.title !== blend.name) blendButton.title = blend.name;
@@ -754,7 +817,7 @@ function finish(won = false) {
   $('pause').disabled = true;
   $('endLabel').textContent = boss ? 'Boss Battle' : 'Arena report';
   $('endTitle').textContent = boss ? (won ? 'Rift Colossus defeated' : 'The Colossus wins') : 'Battle complete';
-  const run = boss ? `${BOSS_NAME}` : `${game.score.toLocaleString()} points · Wave ${game.wave} · ${game.kills} defeated`;
+  const run = boss ? BOSS_DIFFICULTIES[game.bossDifficulty].name : `${game.score.toLocaleString()} points · Wave ${game.wave} · ${game.kills} defeated`;
   $('result').textContent = `${run} · ${Math.floor(game.time)}s · ${game.perfect} perfect blocks`;
   $('retry').textContent = boss ? 'Rematch' : 'Play again';
   $('choose').textContent = boss ? 'Main menu' : 'Choose element';
@@ -801,7 +864,10 @@ function menu(main = false) {
   $('end').hidden = true;
   $('upgrade').hidden = true;
   $('bossHud').hidden = true;
+  $('bossCinematic').hidden = true;
   $('waveSetup').append($('elementSetup'));
+  $('waveDifficulty').hidden = false;
+  $('bossDifficultyRow').hidden = true;
   $('pause').disabled = true;
   $('hp').textContent = '100';
   $('kills').textContent = '0';
@@ -826,6 +892,7 @@ $('wavesMode').onclick = () => menu();
 $('bossMode').onclick = () => prepareBoss();
 $('wavesBack').onclick = $('buildBack').onclick = () => menu(true);
 $('buildReset').onclick = () => prepareBoss();
+$('bossDifficulty').onchange = updateBossDifficulty;
 $('editBuild').onclick = () => prepareBoss(bossLoadout);
 $('start').onclick = start;
 $('spiritShop').onclick = () => openSpiritShop();
@@ -864,7 +931,7 @@ addEventListener('keydown', ev => {
     return
   }
   let a = keymap[k];
-  if (!a || state !== 'play' || (ev.target.tagName === 'BUTTON' && k === ' ' && ev.target !== $('pause'))) return;
+  if (!a || state !== 'play' || game.bossAwakening || (ev.target.tagName === 'BUTTON' && k === ' ' && ev.target !== $('pause'))) return;
   ev.preventDefault();
   if (a === 'block') blockOn('key:'+k);
   else if (a === 'cast') {

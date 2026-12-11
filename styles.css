@@ -195,6 +195,28 @@ canvas {
 .boss-hud progress { width: 100%; height: 6px; accent-color: #ff8dbe; }
 #bossWarning { color: #ffe5bc; font-weight: 750; }
 #bossWarning:empty { display: none; }
+.boss-cinematic:not([hidden]) {
+  display: grid;
+  gap: 3px;
+  position: absolute;
+  z-index: 3;
+  inset: auto 8px 16% 8px;
+  margin: auto;
+  width: fit-content;
+  max-width: 90%;
+  padding: 8px 17px;
+  color: #fff3db;
+  background: #131320eb;
+  border: 1px solid #c98c50;
+  border-radius: 8px;
+  box-shadow: 0 0 28px #73452b71;
+  text-align: center;
+  pointer-events: none;
+}
+.boss-cinematic[data-form="3"] { color: #eee9ff; border-color: #a292ff; box-shadow: 0 0 28px #553abb80; }
+.boss-cinematic span { color: #dad3dd; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; font-weight: 700; }
+.boss-cinematic strong { font-size: clamp(19px, 4vw, 36px); line-height: 1; }
+.boss-cinematic small { color: #ede3f4; font-size: 12px; font-weight: 650; }
 #buildSetup:not([hidden]) {
   border-bottom: 1px solid #465671;
   margin-bottom: 8px;
@@ -206,6 +228,9 @@ canvas {
 #buildSetup .loadout { margin: 2px 0; }
 #buildSetup .mode { margin: 3px 0 0; }
 #buildSetup .mode select { padding: 4px; }
+#waveDifficulty[hidden], #bossDifficultyRow[hidden] { display: none; }
+#bossDifficultyRow { flex-wrap: wrap; gap: 5px 8px; }
+#bossDifficultyDetail { color: #d4c7e4; line-height: 1.3; }
 .build-actions:not([hidden]) { display: flex; gap: 4px; }
 #upgrade[data-build] .shop-actions { flex-wrap: wrap; }
 @media (max-width: 600px) and (orientation: portrait) {

@@ -1,6 +1,6 @@
 import { PALETTES } from './art.js';
 import { BUDDIES, BUDDY_OFFSET } from '../buddies.js';
-import { BOSS_MOVES, bossWarnings } from '../boss.js';
+import { BOSS_FORMS, BOSS_MOVES, bossWarnings } from '../boss.js';
 import { LANE_X, PLAYER_Z, worldX, worldZ } from './colosseum.js';
 import { bossImpacts, buddyAttack, chainEvents, specialEvent } from '../presentation.js';
 
@@ -156,6 +156,32 @@ export function createEffects(T, scene, art) {
     }
   }
 
+  function awakeningVisual(boss, shift, quality, reduced) {
+    const form = BOSS_FORMS[shift.phase - 1];
+    const p = shift.elapsed / shift.duration, reveal = form.reveal;
+    const energy = reduced ? .56 : Math.min(1, p / reveal);
+    const burst = Math.max(0, (p - reveal) / (1 - reveal));
+    const z = worldZ(boss.y), earth = shift.phase === 2;
+    const radius = reduced ? 1.8 : 1.2 + energy * .86 + burst * 2.14;
+    add(riftHalos, 0, .12, z, radius, radius, 1, form.color, -Math.PI / 2);
+    add(rings, 0, .23, z, radius * .82, radius * .82, 1.1, form.color, -Math.PI / 2);
+    add(rings, 0, 3.25 + energy * .42, z + .85, radius * .65, radius * .43, .95, form.color, .16, 0, .23);
+    const count = reduced ? 6 : [12, 18, 24][quality];
+    for (let i = 0; i < count; i++) {
+      const angle = i * Math.PI * 2 / count + (reduced ? 0 : p * (earth ? 2.6 : 9.6));
+      const r = radius * (.78 + (i % 3) * .12);
+      const y = .38 + energy * (i % 4) * 1.13 + burst * .81;
+      const pool = earth && i % 2 ? stones : shards;
+      add(pool, Math.sin(angle) * r, y, z + Math.cos(angle) * r * .72,
+        .15 + i % 3 * .052, .24 + energy * .38, .12 + i % 2 * .07,
+        earth && i % 2 ? 0x6f3f2b : form.color, .35, angle, -.23);
+    }
+    if (!earth && !reduced) {
+      bolt(-2.5, 4.9, z + .2, -.35, 3.8, z + .9, shift.elapsed, .37);
+      bolt(2.5, 5.4, z - .1, .35, 3.8, z + .9, shift.elapsed + .22, .42);
+    }
+  }
+
   function colossusProjectile(shot, p, time, quality, reduced) {
     const x = worldX(shot.tx), z = worldZ(shot.ty);
     const color = BOSS_MOVES[shot.move].color;
@@ -182,6 +208,30 @@ export function createEffects(T, scene, art) {
         add(flames, mx + Math.sin(a) * spread, my + i * .29, mz - i * .23,
           .18, .64 - i * .032, .20, i % 2 ? 0xff6d54 : 0xffc97b, -.54, a, .18);
       }
+    } else if (shot.move === 'eruption') {
+      const radius = 1.34 - p * .42, height = Math.max(0, (p - .32) * 2.6);
+      add(riftHalos, x, .17, z, radius, radius, 1, 0xffa44d, -Math.PI / 2);
+      for (let i = 0; i < (reduced ? 4 : 7); i++) {
+        const a = i * 2.3999;
+        const offset = (i % 2 ? .67 : .41) * radius;
+        const size = height * (.64 + i % 3 * .22);
+        add(stones, x + Math.sin(a) * offset, size * .69 + .08, z + Math.cos(a) * offset,
+          .27, size + .22, .26, 0x773b36, .26, a, -.18);
+        add(shards, x + Math.sin(a) * offset, size * 1.39 + .17, z + Math.cos(a) * offset + .06,
+          .105, size * .38 + .08, .12, color, .26, a, -.18);
+      }
+    } else if (shot.move === 'void') {
+      const center = shot.lane === 1;
+      const from = worldZ(shot.y), front = from + (z - from) * p;
+      const side = center ? 1 : Math.sign(shot.lane - 1);
+      add(riftBlades, x, 1.48, front, .99, 2.3, 1, color, .48, 0, side * (center ? .06 : .52));
+      add(riftHalos, x, 1.20, front, .94, 1.15, 1, 0x9d8cff, 0, 0, p * side);
+      for (let i = 0; i < (reduced ? 4 : 7); i++) {
+        const a = i * 2.3999 + (reduced ? 0 : p * 4);
+        add(shards, x + Math.cos(a) * .87, 1.16 + Math.sin(a) * .79, front - (i % 2) * .40,
+          .13, .48, .16, i % 2 ? color : 0xefe6ff, .78, a, .30);
+      }
+      if (!reduced && quality > 0) bolt(x - 1.14 * side, 1.3, front - 1.5, x, 1.4, front, time, .27);
     } else {
       const origin = worldZ(shot.y), radius = 1.15 + p * 10.5;
       add(riftHalos, 0, .16, origin, radius, radius * .76, 1, 0xa770fc, -Math.PI / 2);
@@ -199,6 +249,10 @@ export function createEffects(T, scene, art) {
 
   function colossusVisual(game, quality, reduced) {
     const boss = game.enemies[0];
+    if (boss && game.bossAwakening) {
+      awakeningVisual(boss, game.bossAwakening, quality, reduced);
+      return;
+    }
     if (boss?.wind > 0) {
       const p = 1 - boss.wind / boss.windMax;
       const z = worldZ(boss.y), y = 3.9 + p * .52;
@@ -227,6 +281,15 @@ export function createEffects(T, scene, art) {
       add(riftHalos, x, .16, z, r, r * .82, 1, color, -Math.PI / 2);
       if (impact.move === 'meteor') {
         add(flames, x, .55 + (1 - p) * .62, z, .42 * (1 - p), 2.7 * (1 - p), .42 * (1 - p), 0xffa967, .15, p * 2, .10);
+      } else if (impact.move === 'eruption') {
+        for (const side of [-1, 0, 1]) {
+          const height = (1 - p) * (side ? 1.58 : 2.52);
+          add(stones, x + side * .63, height * .58, z, .33, height, .37, 0x55323a, .12, p, side * -.20);
+          add(shards, x + side * .72, height * 1.06, z + .22, .16, height * .45, .13, color, 0, p, side * -.22);
+        }
+      } else if (impact.move === 'void') {
+        add(riftHalos, x, 1.36, z, r * .88, r * .71, 1, color, .14, 0, p * .62);
+        add(riftBlades, x, 1.15, z + .10, 1.2, 1 - p, 1, 0xe5e1ff, .55);
       }
       for (let i = 0; i < (reduced ? 4 : 9); i++) {
         const a = i * 2.3999;

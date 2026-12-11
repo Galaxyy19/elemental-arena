@@ -1,6 +1,8 @@
 import { specialEvent } from '../presentation.js';
+import { BOSS_FORMS, awakeningZoom, bossAppearance } from '../boss.js';
 import { createArt } from './art.js';
 import { createBuddyArt } from './buddy-art.js';
+import { showColossusForm } from './colossus-forms.js';
 import { buildColosseum, PLAYER_Z, worldX, worldZ } from './colosseum.js';
 import { createEffects } from './effects.js';
 import { createSpecialWorld } from './special-world.js';
@@ -57,7 +59,7 @@ function labelLayer(T, container) {
     sync(snapshot, camera) {
       width = container.clientWidth;
       height = container.clientHeight;
-      const game = snapshot.state === 'play' ? snapshot.game : null;
+      const game = snapshot.state === 'play' && !snapshot.game?.bossAwakening ? snapshot.game : null;
       enemies.forEach(({ label, title, health }, i) => {
         const enemy = game?.enemies[i];
         if (!enemy || enemy.type === 'colossus') { label.hidden = true; return; }
@@ -116,7 +118,7 @@ export function createThreeRenderer(T, canvas, labels) {
 
     const camera = new T.PerspectiveCamera(51, 1, .16, 95);
     const arena = buildColosseum(T, art, scene);
-    const riftMist = new T.Color(0x744061);
+    const formMists = [0x744061, 0x9c583b, 0x52418f].map(color => new T.Color(color));
     const specialWorld = createSpecialWorld(T, scene, art, key, edge);
     const effects = createEffects(T, scene, art);
     overlay = labelLayer(T, labels);
@@ -166,8 +168,25 @@ export function createThreeRenderer(T, canvas, labels) {
         pose(actor, { time: t + enemy.lane, idle: motion ? 1 : 0, wind, cast: wind,
           hit: enemy.flash / .13, dodge: entrance * .24 });
         if (actor.crown) {
-          actor.crown.rotation.y = motion ? t * (.55 + enemy.phase * .34) : .2;
-          actor.crown.position.y = .61 + (motion ? Math.sin(t * 3.4) * .055 : 0) + wind * .18;
+          const phase = bossAppearance(game);
+          const shift = game.bossAwakening;
+          const time = t + (shift?.elapsed ?? 0);
+          showColossusForm(actor, phase, time, motion);
+          actor.crown.rotation.y = motion ? time * (shift ? 3.4 : .89) : .2;
+          actor.crown.position.y = .61 + (motion ? Math.sin(time * 3.4) * .055 : 0) + wind * .18;
+          if (motion && phase === 3) actor.body.position.y += .18 + Math.sin(time * 2.4) * .065;
+          if (shift && motion) {
+            const p = shift.elapsed / shift.duration, reveal = BOSS_FORMS[shift.phase - 1].reveal;
+            const gather = p < reveal ? Math.sin(p / reveal * Math.PI / 2) : 0;
+            const release = p >= reveal ? Math.sin((p - reveal) / (1 - reveal) * Math.PI) : 0;
+            actor.body.position.y += -.25 * gather + release * (shift.phase === 2 ? .33 : .66);
+            actor.body.rotation.x += .37 * gather - .16 * release;
+            actor.helm.rotation.x = .31 * gather - .20 * release;
+            actor.arms[0].rotation.z += .31 * gather - 1.32 * release;
+            actor.arms[1].rotation.z += -.31 * gather + 1.32 * release;
+            actor.arms[0].rotation.x -= .66 * gather + .48 * release;
+            actor.arms[1].rotation.x -= .66 * gather + .48 * release;
+          } else actor.helm.rotation.x = 0;
         }
       }
       for (const [enemy, actor] of enemies) {
@@ -232,7 +251,16 @@ export function createThreeRenderer(T, canvas, labels) {
         camera.lookAt(aspect >= 1.15 ? -.95 : 0, aspect >= 1.15 ? 1.65 : .2, .3);
       } else {
         camera.position.set(Math.sin(time * 83) * shake, 5.85 + Math.cos(time * 63) * shake, viewBack);
-        camera.lookAt(0, boss ? 2.24 : 1.17, -2.1);
+        const shift = snapshot.game.bossAwakening;
+        const zoom = settings.reduced ? 0 : awakeningZoom(shift);
+        if (zoom) {
+          const z = worldZ(snapshot.game.enemies[0].y);
+          const side = shift.phase === 2 ? -1.10 : 1.36;
+          camera.position.x += side * zoom;
+          camera.position.y += (5.12 - camera.position.y) * zoom;
+          camera.position.z += (z + (aspect < 1.15 ? 10.6 : 8.9) - camera.position.z) * zoom;
+          camera.lookAt(0, 2.24 + (shift.phase === 2 ? 1.18 : 1.54) * zoom, -2.1 + (z + 2.1) * zoom);
+        } else camera.lookAt(0, boss ? 2.24 : 1.17, -2.1);
       }
       camera.updateMatrixWorld();
     }
@@ -305,8 +333,9 @@ export function createThreeRenderer(T, canvas, labels) {
       if (snapshot.game?.mode === 'boss') {
         const colossus = snapshot.game.enemies[0];
         const pressure = colossus ? 1 - colossus.hp / colossus.max : 0;
-        scene.fog.color.lerp(riftMist, .14 + pressure * .30);
-        scene.background.lerp(riftMist, .12 + pressure * .30);
+        const mist = formMists[bossAppearance(snapshot.game) - 1];
+        scene.fog.color.lerp(mist, .14 + pressure * .37);
+        scene.background.lerp(mist, .12 + pressure * .38);
       }
       arena.animate(settings.reduced ? 0 : activeTime, tier, settings.reduced);
       syncPlayer(seconds, snapshot, settings);

@@ -401,6 +401,12 @@ export function createMotionControls(actions, getGameState) {
     }
 
     const snapshot = getGameState();
+    if (snapshot.game?.bossAwakening && snapshot.state === 'play') {
+      if (lastState !== 'awakening') resetGestures();
+      lastState = 'awakening';
+      feedback('Boss transforming · relax your arms');
+      return;
+    }
     const level = Number(sensitivity.value);
     const gesture = classify(body, baseline, level, tracker.active, snapshot.state !== 'play');
     if (gesture === 'block') lastBlockSeen = time;

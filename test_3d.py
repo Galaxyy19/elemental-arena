@@ -357,26 +357,43 @@ def boss_battle(browser, base, errors):
     page.locator('#leaveShop').tap()
     wait_game(page, "state === 'play' && game.enemies[0]?.type === 'colossus'")
     check_landscape_layout(page)
-    for phase, move in [(1, 'cleave'), (3, 'meteor'), (2, 'singularity')]:
+    for phase, move in [(1, 'cleave'), (2, 'eruption'), (3, 'void')]:
         page.evaluate("""phase => {
           const {game} = inspectGame(), boss = game.enemies[0];
-          boss.hp = boss.max * [1, .49, .24][phase - 1];
+          boss.hp = boss.max * [1, .66, .33][phase - 1];
           Object.assign(boss, {timer: .025, wind: 0, sequence: 0});
           game.shots = [];
           game.hp = game.maxHp;
         }""", phase)
+        if phase > 1:
+            expect(page.locator('#bossCinematic')).to_be_visible()
+            wait_game(page, 'game.bossAwakening?.elapsed > game.bossAwakening?.duration * .56')
+            save(page, f'boss-transformation-{phase}')
+            wait_game(page, '!game.bossAwakening')
         expect(page.locator('#bossPhase')).to_contain_text(f'Phase {phase}')
         wait_game(page, f"game.shots.some(s => s.move === '{move}' && s.life >= .31)")
         wait_renderer(page, '3d')
         save(page, f'boss-{move}')
     page.locator('.graphics summary').click()
+    page.locator('#reduceVisualMotion').check()
     page.locator('#rendererChoice').select_option('2d')
     wait_renderer(page, '2d')
     wait_game(page, "game.enemies.length === 1 && game.mode === 'boss'")
     page.locator('#rendererChoice').select_option('3d')
     wait_renderer(page, '3d')
+    page.locator('.graphics summary').click()
+    page.set_viewport_size({'width': 390, 'height': 844})
+    page.evaluate("""() => {
+      const {game} = inspectGame();
+      Object.assign(game.enemies[0], {hp: 330, phase: 2});
+    }""")
+    expect(page.locator('#bossCinematic')).to_be_visible()
+    expect(page.locator('#bossTransformName')).to_have_text('Void Incarnate')
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    save(page, 'boss-reduced-portrait')
+    wait_game(page, '!game.bossAwakening')
     context.close()
-    print('Boss rendering, mobile layout, three attack patterns and renderer switching passed.', flush=True)
+    print('Boss awakenings, new attacks, reduced motion, mobile layout and renderer switching passed.', flush=True)
 
 
 def main():

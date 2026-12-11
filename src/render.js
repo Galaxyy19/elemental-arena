@@ -1,7 +1,7 @@
 import { clamp, lanes, playerY as py } from './shared.js';
 import { E } from './rules.js';
 import { BUDDIES, BUDDY_OFFSET } from './buddies.js';
-import { BOSS_MOVES, bossWarnings } from './boss.js';
+import { BOSS_FORMS, BOSS_MOVES, awakeningZoom, bossAppearance, bossWarnings } from './boss.js';
 import { bossImpacts, buddyAttack, specialEvent, specialWorld } from './presentation.js';
 
 export function createCanvasRenderer(canvas) {
@@ -349,12 +349,17 @@ export function createCanvasRenderer(canvas) {
     ctx.restore();
   }
 
-  function colossus(boss, reduced) {
+  function colossus(boss, game, reduced) {
     const { x, y } = boss;
-    const tint = boss.move && boss.wind > 0 ? BOSS_MOVES[boss.move].color : '#f88bb8';
-    const stone = boss.flash > 0 ? '#beaab3' : '#444055';
+    const phase = bossAppearance(game);
+    const shift = game.bossAwakening;
+    const p = shift ? shift.elapsed / shift.duration : 0;
+    const lift = shift && !reduced ? Math.sin(p * Math.PI) * (shift.phase === 3 ? 23 : 14) : 0;
+    const tint = boss.move && boss.wind > 0 ? BOSS_MOVES[boss.move].color : BOSS_FORMS[phase - 1].color;
+    const stone = boss.flash > 0 ? '#beaab3' : ['#444055', '#594136', '#44386c'][phase - 1];
     ctx.save();
-    ctx.translate(x, y + 31);
+    ctx.translate(x, y + 31 - lift - (phase === 3 ? 8 : 0));
+    if (shift && !reduced) ctx.scale(1 + lift / 250, 1 + lift / 450);
     ellipse(0, 10, 83, 15, '#110e1bd1');
     poly([[-64, -77], [-46, -92], [46, -92], [64, -77], [49, -12], [18, 12], [-18, 12], [-49, -12]], '#2a2438');
     for (const side of [-1, 1]) {
@@ -371,6 +376,38 @@ export function createCanvasRenderer(canvas) {
     ctx.lineWidth = 3;
     ellipse(0, -132, 37, 10, '#4e2b6170', tint);
     orb(0, -63, boss.wind > 0 && !reduced ? 8 + 11 * (1 - boss.wind / boss.windMax) : 8, tint);
+    if (phase === 2) {
+      for (const side of [-1, 1]) {
+        poly([[side * 52, -86], [side * 83, -115], [side * 104, -72], [side * 72, -54]], '#3a2a2e');
+        poly([[side * 60, -81], [side * 84, -108], [side * 91, -76]], tint);
+        poly([[side * 13, -112], [side * 20, -153], [side * 31, -117]], '#f1964d');
+        line(side * 15, -60, side * 38, -81, tint, 4);
+      }
+      line(-14, -102, 14, -102, tint, 5);
+    } else if (phase === 3) {
+      for (const side of [-1, 1]) {
+        for (let i = 0; i < 4; i++) {
+          const tip = 112 + i * 9;
+          const top = -54 - i * 18;
+          poly([[side * 34, -55], [side * tip, top], [side * 75, top + 22]], '#594b89');
+          line(side * 53, -48, side * tip, top, tint, 3);
+        }
+      }
+      ellipse(0, -123, 60, 31, null, '#eee5ff');
+      line(-15, -101, 15, -101, '#f3ecff', 6);
+    }
+    if (shift) {
+      const count = reduced ? 6 : 14;
+      const spin = reduced ? 0 : p * (shift.phase === 2 ? 3 : 9);
+      const aura = BOSS_FORMS[shift.phase - 1].color;
+      ellipse(0, -56, 107 + (reduced ? 0 : p * 59), 21 + (reduced ? 0 : p * 18), null, aura);
+      for (let i = 0; i < count; i++) {
+        const a = i * Math.PI * 2 / count + spin;
+        const dx = Math.sin(a) * (110 + (i % 2 ? 13 : 0));
+        const dy = -59 + Math.cos(a) * 47 - (i % 4) * lift;
+        poly([[dx - 6, dy], [dx + 1, dy - 13], [dx + 8, dy + 2], [dx - 1, dy + 7]], aura);
+      }
+    }
     ctx.restore();
   }
 
@@ -393,6 +430,21 @@ export function createCanvasRenderer(canvas) {
         [tx + 42, y + 22], [tx - 4, y + 34], [tx - 47, y + 21]], '#9a4c83');
       line(tx - 58, y - 4, tx + 49, y + 11, tint, 8);
       line(tx - 39, y + 2, tx + 44, y + 11, '#fff0db', 3);
+    } else if (shot.move === 'eruption') {
+      ctx.lineWidth = 4;
+      ellipse(tx, ty + 10, 51 - p * 11, 16, '#bf543954', tint);
+      for (const offset of [-29, 0, 29]) {
+        const height = Math.max(4, (p - .23) * (offset ? 72 : 105));
+        poly([[tx + offset - 11, ty + 9], [tx + offset - 6, ty - height * .72], [tx + offset + 4, ty - height],
+          [tx + offset + 12, ty + 9]], '#733d3b');
+        line(tx + offset + 4, ty - height, tx + offset + 10, ty + 2, tint, 3);
+      }
+    } else if (shot.move === 'void') {
+      const y = shot.y + (ty - shot.y) * p, size = 21 + p * 25;
+      ctx.lineWidth = 5;
+      ellipse(tx, y, size * 1.24, size * .52, '#8070c39c', tint);
+      poly([[tx - size * 1.4, y + 5], [tx, y - size * .71], [tx + size * 1.4, y + 4], [tx, y + 14]], '#b49affd7');
+      line(tx - size, y + 3, tx + size, y + 3, '#f6ecff', 4);
     } else {
       ctx.lineWidth = 7;
       ellipse(480, shot.y + p * 130, 45 + 380 * p, 16 + 120 * p, '#8e56c82e', tint);
@@ -402,8 +454,7 @@ export function createCanvasRenderer(canvas) {
   }
 
   function bossStage(game, reduced) {
-    const health = game.enemies[0];
-    ctx.fillStyle = health?.phase === 3 ? '#ad528e25' : '#7c458319';
+    ctx.fillStyle = ['#7c458319', '#bd6c3323', '#684db82e'][bossAppearance(game) - 1];
     ctx.fillRect(0, 0, W, H);
     bossWarnings(game).forEach((remaining, lane) => {
       if (!Number.isFinite(remaining)) return;
@@ -415,6 +466,7 @@ export function createCanvasRenderer(canvas) {
       ellipse(x, py + 16, 48, 18, '#b8425c7e', tint);
       label('!', x, py + 24, '#fff0d6', 27);
     });
+    if (game.bossAwakening) return;
     for (const event of bossImpacts(game)) {
       const progress = (game.time - event.time) / .65;
       if (progress >= 1) continue;
@@ -425,6 +477,12 @@ export function createCanvasRenderer(canvas) {
       ctx.globalAlpha = 1 - progress;
       ctx.lineWidth = 4;
       ellipse(event.x, event.y + 16, radius, 14 + progress * 19, `${tint}44`, tint);
+      if (event.move === 'eruption') {
+        const rise = (1 - progress) * 93;
+        poly([[event.x - 29, event.y + 15], [event.x - 18, event.y - rise * .71], [event.x + 3, event.y - rise],
+          [event.x + 25, event.y + 15]], '#6c383e');
+        line(event.x - 12, event.y + 7, event.x + 3, event.y - rise, tint, 5);
+      }
       for (let i = 0; i < (reduced ? 5 : 10); i++) {
         const angle = i * 2.3999;
         const x = event.x + Math.cos(angle) * radius, y = event.y - 18 - progress * (18 + i * 3);
@@ -434,19 +492,18 @@ export function createCanvasRenderer(canvas) {
     }
   }
 
-  function render(t, { game: g, chosen }, settings) {
+  function drawFrame(t, { game: g, chosen }, reduced) {
     arena(t);
     const e = E[chosen];
     if (!g) {
       character(480, py, e.color, false, false, false, chosen);
       return
     }
-    const reduced = settings?.reduced ?? reducedMotion.matches;
     drawSpecialWorld(g, reduced);
     if (g.mode === 'boss') bossStage(g, reduced);
     for (const a of g.enemies) {
       if (a.type === 'colossus') {
-        colossus(a, reduced);
+        colossus(a, g, reduced);
         continue;
       }
       if (a.wind > 0) {
@@ -524,6 +581,18 @@ export function createCanvasRenderer(canvas) {
       ctx.globalAlpha = 1
     }
     if (g.breakTimer > 0) label('WAVE CLEARED', 480, 235, '#8ff0bb', 29);
+  }
+  function render(t, snapshot, settings) {
+    const reduced = settings?.reduced ?? reducedMotion.matches;
+    const zoom = reduced ? 0 : awakeningZoom(snapshot.game?.bossAwakening);
+    if (zoom) {
+      ctx.save();
+      ctx.translate(480, 135 + zoom * 44);
+      ctx.scale(1 + zoom * .68, 1 + zoom * .68);
+      ctx.translate(-480, -135);
+    }
+    drawFrame(t, snapshot, reduced);
+    if (zoom) ctx.restore();
   }
   return { render };
 }

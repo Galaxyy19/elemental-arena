@@ -84,6 +84,11 @@
 <progress id="bossHealth" aria-label="Boss health" value="100" max="100"></progress>
 <div id="bossWarning" role="status"></div>
 </section>
+<div id="bossCinematic" class="boss-cinematic" role="status" hidden>
+<span id="bossTransformStage"></span>
+<strong id="bossTransformName"></strong>
+<small id="bossTransformAttack"></small>
+</div>
 <div class="overlay mode-menu" id="modeMenu" aria-labelledby="modeTitle">
 <div class="mode-panel">
 <h2 id="modeTitle">Choose your battle</h2>
@@ -110,13 +115,22 @@
 </div>
 <div id="loadout" class="loadout">
 </div>
-<div class="mode">
+<div class="mode" id="waveDifficulty">
 <label for="difficulty">Difficulty</label>
 <select id="difficulty">
 <option value="casual">Casual</option>
 <option value="normal" selected>Normal</option>
 <option value="master">Master</option>
 </select>
+</div>
+<div class="mode" id="bossDifficultyRow" hidden>
+<label for="bossDifficulty">Boss difficulty</label>
+<select id="bossDifficulty">
+<option value="easy">Easy</option>
+<option value="normal" selected>Normal</option>
+<option value="hard">Hard</option>
+</select>
+<small id="bossDifficultyDetail"></small>
 </div>
 </div>
 </div>
