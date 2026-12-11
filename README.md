@@ -17,6 +17,12 @@ A three-lane elemental survival game with optional camera motion controls and in
 | Lean in selection menu | Previous/next element or upgrade |
 | Both wrists above shoulders, hold | Confirm selection, start, replay or resume |
 
+## Motion Training Room
+
+Open **Motion → Training room** to practice forward thrusts, horizontal and upward sweeps, downward slams, alternating strikes, and charge-and-release sequences. Use the live skeleton, recognition feedback, and optional **Teach comfortable reach** calibration. Training has independent sensitivity and smoothing controls. **Developer diagnostics** reports tracking rate, inference latency, point confidence, and recent gestures.
+
+Experimental gestures are isolated from combat. Lite remains the default, with Full and Heavy available for comparison in the Training Room. See the [Motion Engine architecture, benchmark, and playtest limitations](docs/motion-engine.md).
+
 ## Spirit Shop
 
 Earn Spirits by defeating enemies and clearing waves. Tap the **Spirits** counter to pause combat and open the shop. The shop also appears after even waves and guardians. Use **View stats** to check your current health, spell damage, special level, and run totals before buying or moving on. Buy multiple upgrades or leave and save your balance. Spirits and purchases reset each run.

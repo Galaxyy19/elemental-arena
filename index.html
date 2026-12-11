@@ -206,6 +206,7 @@
 <button id="cameraStart">Enable camera</button>
 <button id="cameraStop" disabled>Stop camera</button>
 <button id="motionCalibrate" disabled>Calibrate</button>
+<button id="motionTraining" type="button" aria-pressed="false" aria-controls="trainingRoom">Training room</button>
 <button id="motionCollapse">Hide settings</button>
 </div>
  <div class="motion-body" id="motionBody">
@@ -231,20 +232,54 @@
 <option value="user">Front</option>
 <option value="environment">Rear</option>
 </select>
+<span id="legacySensitivity" class="legacy-sensitivity">
 <label for="motionSensitivity">Sensitivity</label>
 <input id="motionSensitivity" type="range" min="0" max="100" value="50">
 <output id="sensitivityValue" for="motionSensitivity">50</output>
+</span>
 <label>
 <input id="showVideo" type="checkbox" checked> Show camera image</label>
 <label>
 <input id="mirrorMotion" type="checkbox" checked> Mirror controls</label>
 </div>
- <div class="motion-help">
+ <div class="motion-help" id="legacyMotionHelp">
 <strong>Cast:</strong> extend one arm sideways. <strong>Shield:</strong> cross wrists at chest. <strong>Dodge:</strong> step into the Left, Center, or Right zone in the camera preview. <strong>Special:</strong> extend both arms sideways. <strong>Confirm:</strong> hold both hands overhead in menus. <strong>Blend:</strong> raise both hands overhead during combat after unlocking a hybrid.</div>
 <div class="motion-help motion-tip">Stand far enough back for shoulders, hips and both wrists to be visible. Use small, comfortable movements and clear the space around you.</div>
+<section id="trainingRoom" class="training-room" aria-labelledby="trainingTitle" hidden>
+<h3 id="trainingTitle">Motion Training Room</h3>
+<p class="motion-help">Experimental gestures are for practice. Camera gestures cannot control a match while training is open.</p>
+<div class="training-controls">
+<label>Practice gesture <select id="trainingDrill"></select></label>
+<label>Pose model <select id="trainingModel"><option value="lite">Lite</option><option value="full">Full</option><option value="heavy">Heavy</option></select></label>
+<label>Sensitivity <output id="trainingSensitivityValue" for="trainingSensitivity">50</output>
+<input id="trainingSensitivity" type="range" min="0" max="100" value="50"></label>
+<label>Smoothing <output id="trainingSmoothingValue" for="trainingSmoothing">42 ms</output>
+<input id="trainingSmoothing" type="range" min="0" max="120" value="42"></label>
+</div>
+<p id="trainingCue" class="motion-help"></p>
+<button id="trainingRange" type="button" disabled>Teach comfortable reach</button>
+<p class="training-phase" id="trainingPhase">Enable the camera to practice</p>
+<div class="training-meters">
+<label>Progress <progress id="trainingProgress" max="100" value="0"></progress></label>
+<label>Landmark confidence <meter id="trainingConfidence" min="0" max="100" low="52" optimum="100" value="0"></meter></label>
+</div>
+<output id="trainingResult" aria-live="polite">No gesture recognized yet</output>
+<p class="motion-help" id="trainingDepth">Depth unavailable</p>
+</section>
+<details id="motionDiagnostics" class="motion-diagnostics">
+<summary>Developer diagnostics</summary>
+<dl>
+<div><dt>Tracking rate</dt><dd id="motionDiagFps">—</dd></div>
+<div><dt>Inference latency</dt><dd id="motionDiagLatency">—</dd></div>
+<div><dt>Landmark confidence</dt><dd id="motionDiagConfidence">—</dd></div>
+<div><dt>Last recognized gesture</dt><dd id="motionDiagGesture">—</dd></div>
+</dl>
+<h3>Recent gestures</h3>
+<ol id="motionGestureHistory" reversed></ol>
+</details>
  <details>
 <summary>Camera privacy and requirements</summary>
-<p class="motion-help">The game requests video only, not audio. It does not record or upload camera frames. MediaPipe code and its pose model are downloaded from jsDelivr and Google Storage; those providers receive ordinary network requests. Only body points are used for controls and the preview. Turning the preview off hides the image but keeps tracking active. Stop camera to end capture. HTTPS and an internet connection for the model download are required.</p>
+<p class="motion-help">The game requests video only. It does not record or upload camera frames or landmarks. The runtime and model download from jsDelivr and Google Storage. Training keeps a small rolling window of body points in memory and clears it when the camera stops or you leave training. Hiding the camera image keeps tracking active. HTTPS and an internet connection for the model download are required.</p>
 </details>
  </div>
 </div>
