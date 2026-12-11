@@ -100,14 +100,52 @@
 <p>Hold Cast to repeat • Time shields for perfect blocks</p>
 </div>
 </div>
-<div class="overlay" id="upgrade" hidden>
-<div class="panel">
-<h2>Spirit Shop</h2>
+<div class="overlay" id="upgrade" aria-labelledby="shopTitle" hidden>
+<div class="shop-panel">
+<div class="shop-heading">
+<div>
+<h2 id="shopTitle">Spirit Shop</h2>
 <p id="upgradeIntro"></p>
-<output id="shopBalance" class="spirit-balance" aria-live="polite">0 Spirits</output>
-<div class="upgrade-grid" id="upgrades">
 </div>
+<div class="shop-wallet">
+<output id="shopBalance" aria-label="Spirit balance" aria-live="polite">0 Spirits</output>
+</div>
+</div>
+<div class="shop-body" id="shopBrowse">
+<div class="upgrade-grid" id="upgrades"></div>
+</div>
+<div class="shop-body shop-stats" id="shopStats" aria-labelledby="statsTitle" hidden>
+<h3 id="statsTitle" tabindex="-1">Run stats</h3>
+<div class="shop-stat-groups">
+<section aria-labelledby="runStatsTitle">
+<h4 id="runStatsTitle">Progress</h4>
+<dl>
+<div><dt>Wave</dt><dd id="statsWave"></dd></div>
+<div><dt>Score</dt><dd id="statsScore"></dd></div>
+<div><dt>Enemies defeated</dt><dd id="statsKills"></dd></div>
+<div><dt>Perfect blocks</dt><dd id="statsPerfect"></dd></div>
+<div><dt>Upgrades bought</dt><dd id="statsUpgrades"></dd></div>
+</dl>
+</section>
+<section aria-labelledby="combatStatsTitle">
+<h4 id="combatStatsTitle">Combat</h4>
+<dl>
+<div><dt>Health</dt><dd id="statsHealth"></dd></div>
+<div><dt>Shield</dt><dd id="statsShield"></dd></div>
+<div><dt>Spell damage</dt><dd id="statsDamage"></dd></div>
+<div><dt>Cast cooldown</dt><dd id="statsCooldown"></dd></div>
+<div><dt>Charge gain</dt><dd id="statsChargeGain"></dd></div>
+<div><dt>Shield drain</dt><dd id="statsShieldDrain"></dd></div>
+<div><dt>Element mastery</dt><dd id="statsMastery"></dd></div>
+<div><dt>Special</dt><dd id="statsSpecial"></dd></div>
+</dl>
+</section>
+</div>
+</div>
+<div class="shop-actions">
+<button type="button" id="viewStats" aria-controls="shopStats" aria-expanded="false">View stats</button>
 <button type="button" class="primary" id="leaveShop">Next wave</button>
+</div>
 </div>
 </div>
 <div class="overlay" id="end" hidden>
