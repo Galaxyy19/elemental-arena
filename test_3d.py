@@ -247,7 +247,8 @@ def motion(browser, base, errors):
     set_pose(page, 'neutral')
     page.evaluate("""() => {
       const {game} = inspectGame();
-      Object.assign(game, {wave: 15, bossWave: true, spawnLeft: 0, breakTimer: .001, enemies: [], shots: []});
+      Object.assign(game, {wave: 15, bossWave: true, spirits: 20, spawnLeft: 0,
+        breakTimer: .001, enemies: [], shots: []});
     }""")
     expect(page.locator('#upgrade')).to_be_visible()
     page.wait_for_timeout(650)
@@ -257,9 +258,14 @@ def motion(browser, base, errors):
     page.wait_for_timeout(650)
     set_pose(page, 'confirm')
     wait_game(page, "state === 'upgrade' && game.buddy === 'cinderfox'")
+    expect(page.locator('[data-upgrade=buddy]')).to_have_class('motion-selected')
+    set_pose(page, 'neutral')
+    page.wait_for_timeout(650)
+    set_pose(page, 'confirm')
+    wait_game(page, "state === 'upgrade' && game.buddyLevel === 2 && game.spirits === 0")
     wait_renderer(page, '3d')
     page.context.close()
-    print('Synthetic calibration, 3D step-to-dodge, casting, shielding, tracking-loss pause, resume, and buddy selection passed.', flush=True)
+    print('Synthetic calibration, step-to-dodge, casting, shielding, tracking recovery, and buddy selection and upgrade passed in 3D.', flush=True)
 
 
 def blends(browser, base, errors):

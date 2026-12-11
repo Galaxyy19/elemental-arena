@@ -1,3 +1,5 @@
+import { buddyUpgrade } from './buddies.js';
+
 export const E = {
   fire: { name: 'Fire', title: 'Inferno', glyph: '🔥', color: '#ffaf59', desc: 'Powerful bursts and burning damage.', role: 'Burn damage', damage: 22, cd: .50, shield: .46 },
   water: { name: 'Water', title: 'Frost', glyph: '❄', color: '#72ddff', desc: 'Fast ice shards slow the enemy attack cycle.', role: 'Slow enemies', damage: 17, cd: .39, shield: .38 },
@@ -59,12 +61,13 @@ export function enemySpirits(type) {
 }
 
 export function spiritOffers(game, element) {
+  const buddy = buddyUpgrade(game);
   const evolution = specialUpgrade(element, game.specialLevel);
   const blessings = U.filter(upgrade => !upgrade.ok || upgrade.ok(game)).map(upgrade => ({
     ...upgrade,
     cost: upgrade.cost + (game.spiritPurchases[upgrade.id] ?? 0) * 3
   }));
-  return evolution ? [evolution, ...blessings] : blessings;
+  return [buddy, evolution].filter(Boolean).concat(blessings);
 }
 
 export function buyWithSpirits(game, element, id) {

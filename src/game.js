@@ -1,7 +1,7 @@
 import { recordBlend, recordBuddyAttack, recordChain, recordSpecial } from './presentation.js';
 import { createGameAudio } from './audio.js';
 import { BLENDS, BLEND_WAVE, BLEND_COOLDOWN, blendDamage, blendOptions, blendVictims, selectBlend } from './blends.js';
-import { BUDDIES, BUDDY_WAVE, buddyTargets, chooseBuddy } from './buddies.js';
+import { BUDDIES, BUDDY_WAVE, buddyAttackSummary, buddyProfile, buddyTargets, chooseBuddy } from './buddies.js';
 import { $, clamp, lanes, playerY as py } from './shared.js';
 import { E, D, SPECIALS, buyWithSpirits, enemySpirits, spiritOffers, waveSpirits } from './rules.js';
 let chosen = 'fire', state = 'menu', game = null, held = new Set(), blocks = new Set();
@@ -73,7 +73,7 @@ function start() {
     combo: 0, kills: 0, perfect: 0, upgrades: 0, spirits: 0, spiritPurchases: {},
     power: 1, haste: 1, guard: 1, focus: 1, mastery: 0, specialLevel: 1, specialFx: 0,
     blockAge: 99, shieldLock: 0, block: false, blend: null, blendUnlocked: false, blendCooldown: 0,
-    buddy: null, buddyUnlocked: false, buddyTimer: 0,
+    buddy: null, buddyLevel: 0, buddyUnlocked: false, buddyTimer: 0,
     enemies: [], shots: [], fx: [], texts: [],
     spawnLeft: 0, spawnTimer: 0, breakTimer: -1, waveText: 0
   };
@@ -259,7 +259,7 @@ function blockOff(id) {
 }
 
 function advanceBuddy(g, dt) {
-  const buddy = BUDDIES[g.buddy];
+  const buddy = buddyProfile(g);
   if (!buddy || !g.enemies.length) return;
   g.buddyTimer = Math.max(0, g.buddyTimer - dt);
   if (g.buddyTimer > 0) return;
@@ -282,7 +282,7 @@ function advanceBuddy(g, dt) {
 
 function impact(s) {
   let g = game, e = E[chosen];
-  const buddy = BUDDIES[g.buddy];
+  const buddy = buddyProfile(g);
   if (s.kind === 'player') {
     if (!g.enemies.includes(s.target)) return;
     let t = s.target;
@@ -348,7 +348,7 @@ function update(dt) {
   g.blockAge += dt;
   g.shieldLock = Math.max(0, g.shieldLock-dt);
   g.block = blocks.size > 0 && g.shield > 0 && g.shieldLock <= 0;
-  const shieldRecovery = 22 * (BUDDIES[g.buddy]?.shieldRecovery ?? 1);
+  const shieldRecovery = 22 * (buddyProfile(g)?.shieldRecovery ?? 1);
   g.shield = clamp(g.shield+(g.block ? -27*g.guard: blocks.size ? 0: shieldRecovery)*dt, 0, 100);
   if (g.block && g.shield === 0) {
     g.shieldLock = 1.6;
@@ -445,84 +445,96 @@ function openSpiritShop(betweenWaves = false) {
   panel.scrollTop = 0;
   $('shopBrowse').scrollTop = 0;
   showShopStats(false);
-  let intro = 'Combat paused. Buy upgrades or save your Spirits.';
-  if (betweenWaves) {
-    intro = `Wave ${game.wave} cleared. Spend Spirits or save them for later.`;
-    if (game.wave === BLEND_WAVE && !game.blend) {
-      intro = `Wave ${BLEND_WAVE} cleared. Choose a second element to unlock a hybrid spell, or decide later.`;
-    }
-    if (game.wave === BUDDY_WAVE && !game.buddy) {
-      intro = `Wave ${BUDDY_WAVE} cleared. Choose one spirit buddy for this run, or decide later.`;
-    }
-  }
-  setText($('upgradeIntro'), intro);
+  setText($('upgradeIntro'), betweenWaves ? `Wave ${game.wave} cleared` : 'Combat paused');
   $('leaveShop').textContent = betweenWaves ? 'Next wave' : 'Resume combat';
   renderSpiritShop();
   hud();
   panel.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
-function renderSpiritShop(focusId) {
+function renderSpiritShop(focusId, fromMotion = false) {
   setText($('shopBalance'), `${game.spirits} Spirits`);
-  const area = $('upgrades');
-  area.replaceChildren();
-  if (game.buddyUnlocked && !game.buddy) {
+  const buddies = $('buddyChoices');
+  const blends = $('blendChoices');
+  const buddyOffers = $('shopBuddyOffers');
+  const offers = $('shopOffers');
+  buddies.replaceChildren();
+  blends.replaceChildren();
+  buddyOffers.replaceChildren();
+  offers.replaceChildren();
+  buddies.parentElement.hidden = !game.buddyUnlocked || Boolean(game.buddy);
+  buddyOffers.parentElement.hidden = !game.buddy;
+  blends.parentElement.hidden = !game.blendUnlocked || Boolean(game.blend);
+  if (!buddies.parentElement.hidden) {
     for (const [id, buddy] of Object.entries(BUDDIES)) {
       const button = document.createElement('button');
       button.type = 'button';
       button.dataset.buddy = id;
       button.style.setProperty('--buddy-color', buddy.color);
-      button.innerHTML = `<strong><span aria-hidden="true">${buddy.glyph}</span> ${buddy.name}</strong><small>${buddy.passive}</small><small><b>${buddy.attack}</b> · ${buddy.description}</small><span class="shop-card-meta">Free companion · attacks every ${buddy.interval}s</span>`;
+      button.innerHTML = `<strong><span aria-hidden="true">${buddy.glyph}</span> ${buddy.name}</strong><span class="shop-price">Free</span><small>${buddy.passive}<br>${buddy.description} · ${buddy.interval}s</small>`;
       button.onclick = () => {
         if (state !== 'upgrade' || !chooseBuddy(game, id)) return;
-        setText($('upgradeIntro'), `${buddy.name} joined you. ${buddy.attack} triggers automatically in combat.`);
-        renderSpiritShop();
+        setText($('upgradeIntro'), `${buddy.name} joined at Lv. 1`);
+        renderSpiritShop('buddy', button.classList.contains('motion-selected'));
         hud();
         tone(550, .18);
       };
-      area.append(button);
+      buddies.append(button);
     }
   }
-  if (game.blendUnlocked && !game.blend) {
+  if (!blends.parentElement.hidden) {
     for (const [id, blend] of blendOptions(chosen)) {
       const partner = blend.elements.find(element => element !== chosen);
       const button = document.createElement('button');
       button.type = 'button';
       button.dataset.blend = id;
       button.style.setProperty('--blend-color', E[partner].color);
-      button.innerHTML = `<strong>${blend.name} · +${E[partner].name}</strong><small>${blend.description}</small><span class="shop-card-meta">Free blend · once per run</span>`;
+      button.innerHTML = `<strong>${blend.name}</strong><span class="shop-price">Free</span><small>+${E[partner].name} · ${blend.description}</small>`;
       button.onclick = () => {
         if (state !== 'upgrade' || !selectBlend(game, chosen, id)) return;
-        setText($('upgradeIntro'), `${blend.name} unlocked. Use E, Blend, or raise both hands during combat.`);
-        renderSpiritShop();
+        setText($('upgradeIntro'), `${blend.name} unlocked · use Blend, E, or raise both hands`);
+        renderSpiritShop(undefined, button.classList.contains('motion-selected'));
         hud();
         tone(550, .18);
       };
-      area.append(button);
+      blends.append(button);
     }
   }
-  for (const offer of spiritOffers(game, chosen)) {
+  const upgrades = spiritOffers(game, chosen);
+  const rank = $('shopBuddyMax');
+  rank.hidden = !game.buddy || upgrades.some(offer => offer.id === 'buddy');
+  if (!rank.hidden) setText(rank, `${buddyProfile(game).name} · Lv. ${game.buddyLevel} max`);
+  for (const offer of upgrades) {
     const button = document.createElement('button');
+    button.type = 'button';
     button.dataset.upgrade = offer.id;
+    if (offer.color) button.style.setProperty('--buddy-color', offer.color);
     const shortfall = offer.cost - game.spirits;
     button.disabled = shortfall > 0;
-    button.innerHTML = `<strong>${offer.name}</strong><small>${offer.desc}</small><span class="shop-card-meta"><span class="spirit-price">${offer.cost} Spirits</span>${shortfall > 0 ? `<span>Need ${shortfall} more</span>` : ''}</span>`;
+    button.innerHTML = `<strong>${offer.name}</strong><span class="shop-price">${offer.cost} Spirits</span><small>${offer.desc}${shortfall > 0 ? ` <span class="shop-shortfall">· Need ${shortfall} more</span>` : ''}</small>`;
     button.onclick = () => {
       if (state !== 'upgrade' || !buyWithSpirits(game, chosen, offer.id)) return;
-      renderSpiritShop(offer.id);
+      if (offer.id === 'buddy') setText($('upgradeIntro'), `${buddyProfile(game).name} reached Lv. ${game.buddyLevel}`);
+      renderSpiritShop(offer.id, button.classList.contains('motion-selected'));
       hud();
       tone(550, .18);
     };
-    area.append(button);
+    (offer.id === 'buddy' ? buddyOffers : offers).append(button);
   }
+  const area = $('upgrades');
   const nextFocus = focusId && area.querySelector(`[data-upgrade="${focusId}"]:not(:disabled)`);
-  (nextFocus || area.querySelector('button:not(:disabled)') || $('leaveShop')).focus({ preventScroll: true });
+  const button = nextFocus || area.querySelector('button:not(:disabled)') || $('leaveShop');
+  button.focus({ preventScroll: true });
+  if (fromMotion) {
+    button.classList.add('motion-selected');
+    button.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
 }
 
 function renderRunStats() {
   const element = E[chosen];
   const special = SPECIALS[chosen][game.specialLevel - 1];
-  const buddy = BUDDIES[game.buddy];
+  const buddy = buddyProfile(game);
   setText($('statsWave'), shopBetweenWaves ? `${game.wave} cleared` : game.wave);
   setText($('statsScore'), game.score.toLocaleString());
   setText($('statsKills'), game.kills);
@@ -539,7 +551,11 @@ function renderRunStats() {
   $('statsBlendRow').hidden = !game.blend;
   if (game.blend) setText($('statsBlend'), BLENDS[game.blend].name);
   $('statsBuddyRow').hidden = !buddy;
-  if (buddy) setText($('statsBuddy'), `${buddy.name} · ${buddy.passive} · ${buddy.attack} every ${buddy.interval}s`);
+  $('statsBuddyAttackRow').hidden = !buddy;
+  if (buddy) {
+    setText($('statsBuddy'), `${buddy.name} · Lv. ${game.buddyLevel || 1} · ${buddy.passive}`);
+    setText($('statsBuddyAttack'), `${buddy.attack} · ${buddyAttackSummary(buddy)}`);
+  }
 }
 
 function showShopStats(show) {
@@ -608,9 +624,9 @@ function hud() {
   setText($('upgradeCount'), g.upgrades);
   setText($('spiritCount'), g.spirits);
   $('spiritShop').disabled = state !== 'play';
-  const buddy = BUDDIES[g.buddy];
+  const buddy = buddyProfile(g);
   const status = g.bossWave ? 'Guardian encounter' : g.breakTimer > 0 ? 'Wave complete' : `${g.spawnLeft+g.enemies.length} enemies remaining`;
-  setText($('status'), buddy ? `${status} · ${buddy.name}` : status);
+  setText($('status'), buddy ? `${status} · ${buddy.name} Lv. ${g.buddyLevel || 1}` : status);
   for (const b of combatButtons) b.disabled = state !== 'play';
   const specialButton = $('special');
   specialButton.disabled = state !== 'play' || g.charge < 100;
