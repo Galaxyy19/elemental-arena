@@ -5,6 +5,7 @@ import {
 } from './gestures.js';
 
 import { createDetectorLoader } from './detector-loader.js';
+import { createInferencePacer } from './motion-timing.js';
 
 const CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21';
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
@@ -50,7 +51,7 @@ export function createMotionControls(actions, getGameState) {
   // Calibration and gesture history belong to this input source, independently of the shared detector.
   const getDetector = createDetectorLoader(loadPoseDetector);
   let detector, stream, session = 0, running = false, frameHandle, videoFrameHandle;
-  let videoFrameNumber = 0;
+  let inferencePacer;
   const usesVideoFrameCallback = typeof video.requestVideoFrameCallback === 'function';
   let baseline, lastSeen, lastFrame, lastInfer, lastBlockSeen, lastState, menuIndex;
   let lost, recoveryFrames, fps, fpsSince, fpsCount, laneGuideColumns;
@@ -152,13 +153,14 @@ export function createMotionControls(actions, getGameState) {
     detector = null;
     lastFrame = -1;
     lastInfer = fps = fpsCount = 0;
+    inferencePacer = createInferencePacer();
     controls();
     badge('Requesting camera');
     status('Allow camera access when prompted.');
     try {
       const opened = await navigator.mediaDevices.getUserMedia({
         audio: false,
-        video: { facingMode: { ideal: facing.value }, width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 24, max: 30 } }
+        video: { facingMode: { ideal: facing.value }, width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30, max: 30 } }
       });
       if (id !== session) {
         opened.getTracks().forEach(track => track.stop());
@@ -181,17 +183,17 @@ export function createMotionControls(actions, getGameState) {
       const loaded = await getDetector();
       if (id !== session) return;
       detector = loaded;
+      startCalibration();
+      fpsSince = lastInfer = performance.now();
       if (usesVideoFrameCallback) {
         function onVideoFrame() {
           if (id !== session) return;
-          videoFrameNumber++;
           videoFrameHandle = video.requestVideoFrameCallback(onVideoFrame);
+          sampleFrame();
         }
         videoFrameHandle = video.requestVideoFrameCallback(onVideoFrame);
       }
-      startCalibration();
-      fpsSince = performance.now();
-      frameHandle = requestAnimationFrame(loop);
+      frameHandle = requestAnimationFrame(watchStream);
     } catch (error) {
       if (id === session) stop(cameraError(error));
     }
@@ -231,7 +233,7 @@ export function createMotionControls(actions, getGameState) {
       panel.ownerDocument.querySelectorAll('.motion-selected').forEach(button => button.classList.remove('motion-selected'));
     }
     const accepted = tracker.observe(gesture, time);
-    if (accepted !== 'block' && time - lastBlockSeen >= 150) actions.blockOff('motion');
+    if (gesture !== 'block' && time - lastBlockSeen >= 70) actions.blockOff('motion');
     if (!accepted) return;
     if (accepted !== 'block') actions.blockOff('motion');
 
@@ -359,21 +361,26 @@ export function createMotionControls(actions, getGameState) {
     trackLane(body, aspect, cameraLaneBounds(baseline, aspect, level), time, snapshot);
   }
 
-  function loop(time) {
+  function watchStream(time) {
     if (!running || !detector || !stream) return;
-    frameHandle = requestAnimationFrame(loop);
-    if (document.hidden || time - lastInfer < 40) return;
-    // The video clock can advance on a stalled MediaStream. Track rendered
-    // frames where supported, and use media time on older browsers.
-    const frame = usesVideoFrameCallback ? videoFrameNumber : video.currentTime;
-    if (video.readyState < 2 || !video.videoHeight || frame === lastFrame) {
-      if (time - lastSeen >= 150) missingPose(time);
-      return;
+    frameHandle = requestAnimationFrame(watchStream);
+    if (document.hidden) return;
+    // Older browsers use the video clock. A separate watchdog also covers
+    // streams that stop delivering frame callbacks entirely.
+    if (!usesVideoFrameCallback && video.currentTime !== lastFrame && sampleFrame()) {
+      lastFrame = video.currentTime;
     }
+    if (time - lastInfer >= 150 && time - lastSeen >= 150) missingPose(time);
+  }
+
+  function sampleFrame() {
+    if (document.hidden || video.readyState < 2 || !video.videoHeight) return false;
+    const time = performance.now();
+    if (!inferencePacer.begin(time)) return false;
     lastInfer = time;
-    lastFrame = frame;
     try {
       const result = detector.detectForVideo(video, time);
+      inferencePacer.finish(performance.now() - time);
       const pose = result.landmarks?.[0];
       fpsCount++;
       if (time - fpsSince >= 1000) {
@@ -381,11 +388,12 @@ export function createMotionControls(actions, getGameState) {
         fpsCount = 0;
         fpsSince = time;
       }
-      if (!panel.hidden) draw(pose);
       accept(pose, time);
+      if (!panel.hidden) draw(pose);
     } catch {
       stop('Tracking stopped unexpectedly. Re-enable camera or use touch controls.');
     }
+    return true;
   }
 
   function updateMirror() {

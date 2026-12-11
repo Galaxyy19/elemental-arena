@@ -61,7 +61,7 @@ Switching cameras, enabling or stopping motion during combat, and changing calib
 
 ## Safari and performance
 
-Use HTTPS and a current version of iPhone Safari. The camera uses muted inline video. When supported, video-frame callbacks distinguish a frozen picture from an advancing media clock. Older browsers fall back to the media clock, which can miss a stalled picture until the browser signals an interruption or tracking degrades.
+Use HTTPS and a current version of iPhone Safari. The camera uses muted inline video. When supported, motion tracking reads fresh video frames as they arrive and reduces inference frequency when pose detection is expensive. Lane changes, cast, and shield still require matching pose samples. Video-frame callbacks also distinguish a frozen picture from an advancing media clock. Older browsers fall back to the media clock, which can miss a stalled picture until the browser signals an interruption or tracking degrades.
 
 MediaPipe inference and drawing both use the browser main thread. On iPhone, test all four elements, a Guardian wave, pause/replay, switching renderers mid-match, and stepping out of view. Repeat with the Motion panel collapsed and compare Auto, Low, and Classic 2D. Check both orientations and verify touch controls remain usable with the camera stopped.
 

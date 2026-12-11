@@ -116,7 +116,7 @@ export function createCameraLaneTracker() {
       candidate = next;
       since = time;
     }
-    if (next === null || next === lane || time - since < 110) return;
+    if (next === null || next === lane || time - since < 25) return;
     lane = target = next;
   }
 
@@ -152,7 +152,9 @@ export function classify(pose, baseline, sensitivity = 50, active = 'neutral', a
   return 'neutral';
 }
 
-const dwell = { confirm: 750, neutral: 130, block: 70, cast: 110, left: 110, right: 110, special: 160 };
+// A fast action still needs two matching samples. Retain the longer dwell for
+// arming, menu navigation and one-shot specials.
+const dwell = { confirm: 750, neutral: 130, block: 25, cast: 25, left: 110, right: 110, special: 160 };
 
 export function createGestureTracker() {
   let candidate, since, active, ready, armed;

@@ -56,29 +56,44 @@ test('camera lane guides use calibrated boundaries and recognize mirrored sidest
     cameraLaneBounds(unmirrored, aspect)), 2);
 });
 
-test('zone changes require dwell and holding the same zone does not reissue a dodge', () => {
+test('zone changes react on the next fresh matching sample and reject a transient', () => {
   const lanes = createCameraLaneTracker();
 
   lanes.observe(1, 0);
-  lanes.observe(1, 110);
+  assert.equal(lanes.target, null);
+  lanes.observe(1, 33);
   assert.equal(lanes.target, 1);
   lanes.clearTarget();
-  lanes.observe(0, 120);
-  lanes.observe(0, 195);
+  lanes.observe(0, 66);
+  lanes.observe(1, 99);
   assert.equal(lanes.target, null);
-  lanes.observe(0, 230);
+  lanes.observe(0, 132);
+  assert.equal(lanes.target, null);
+  lanes.observe(0, 165);
   assert.equal(lanes.target, 0);
   lanes.clearTarget();
   lanes.observe(0, 350);
   assert.equal(lanes.target, null);
   lanes.observe(1, 380);
-  lanes.observe(1, 490);
+  lanes.observe(1, 413);
   assert.equal(lanes.target, 1);
   lanes.interrupt();
   lanes.observe(2, 580);
   assert.equal(lanes.target, null);
-  lanes.observe(2, 690);
+  lanes.observe(2, 613);
   assert.equal(lanes.target, 2);
+});
+
+test('cast and shield start promptly without accepting one-frame gestures', () => {
+  const tracker = createGestureTracker();
+  tracker.observe('neutral', 0);
+  tracker.observe('neutral', 130);
+  assert.equal(tracker.observe('cast', 163), null);
+  assert.equal(tracker.observe('uncertain', 196), null);
+  assert.equal(tracker.observe('cast', 229), null);
+  assert.equal(tracker.observe('cast', 262), 'cast');
+  assert.equal(tracker.observe('block', 295), null);
+  assert.equal(tracker.observe('block', 328), 'block');
 });
 
 test('occluded wrists cannot trigger cast or count as a neutral stance', () => {
