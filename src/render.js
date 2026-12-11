@@ -272,6 +272,18 @@ export function createCanvasRenderer(canvas) {
       ctx.lineWidth = 2;
       ellipse(x, py, radius * .78, 9 + progress * 106, null, blend ? E[blend.elements[1]].color : '#fff2cb');
     }
+    if (!reduced) {
+      const sealX = Math.min(104, radius * .83), sealY = sealX * .29;
+      const angle = progress * .92;
+      ctx.globalAlpha = fade * .76;
+      ctx.lineWidth = 1;
+      ellipse(x, py, sealX, sealY, null, tint);
+      for (let i = 0; i < 8; i++) {
+        const a = angle + i * Math.PI / 4, ax = Math.cos(a), ay = Math.sin(a);
+        line(x + ax * sealX * .83, py + ay * sealY * .83, x + ax * sealX, py + ay * sealY, tint, 2);
+      }
+      ctx.globalAlpha = Math.min(.92, fade * 1.45);
+    }
 
     for (const effect of blend?.elements ?? [element]) {
       const tint = E[effect].color;

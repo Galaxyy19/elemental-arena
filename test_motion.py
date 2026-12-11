@@ -482,6 +482,35 @@ def check_landscape_layout(page):
     return layout
 
 
+def verify_main_menu_layout(browser, base):
+    page = browser.new_page(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True)
+    with page.expect_response('**/assets/colosseum-menu.webp') as artwork:
+        page.goto(base)
+    assert artwork.value.ok
+    for width, height in [(320, 568), (390, 844), (568, 320), (844, 390)]:
+        page.set_viewport_size({'width': width, 'height': height})
+        expect(page.locator('.hud')).to_be_hidden()
+        assert page.evaluate('''() => {
+          const modes = Array.from(document.querySelectorAll('#modeChoices button'));
+          return document.documentElement.scrollWidth <= innerWidth && modes.every(button => {
+            const box = button.getBoundingClientRect();
+            const visibleAtCenter = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+            return box.top >= 0 && box.bottom <= innerHeight && box.height >= 44 && button.contains(visibleAtCenter);
+          });
+        }'''), (width, height)
+        page.locator('.graphics summary').tap()
+        expect(page.locator('#rendererChoice')).to_be_visible()
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        page.locator('.graphics summary').tap()
+    page.locator('#wavesMode').focus()
+    page.keyboard.press('Enter')
+    expect(page.locator('#start')).to_be_visible()
+    page.locator('#wavesBack').tap()
+    page.locator('#bossMode').tap()
+    expect(page.locator('#shopBalance')).to_have_text('150 Spirits')
+    page.close()
+
+
 def play_with_touch(browser, base, errors):
     page = browser.new_page(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True)
     page.on('pageerror', lambda error: errors.append(str(error)))
@@ -1111,6 +1140,8 @@ def main():
                          verify_stall_recovery, verify_training_room, play_with_touch):
             scenario(classic, base, errors)
             print(f'{engine}: {scenario.__name__} passed', flush=True)
+        verify_main_menu_layout(classic, base)
+        print(f'{engine}: verify_main_menu_layout passed', flush=True)
         verify_elements(classic, base)
         print(f'{engine}: verify_elements passed', flush=True)
         verify_special_upgrades(classic, base)

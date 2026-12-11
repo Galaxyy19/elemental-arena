@@ -20,9 +20,17 @@ export function detailWarrior({ mesh, geo }, key, { upper, helm, cape, arms, leg
     }
     for (const [i, leg] of legs.entries()) {
       const side = i ? 1 : -1;
+      const arm = arms[i];
       mesh(leg, geo.gem, p.trim, side * .115, -.49, .17, .069, .26, .074).rotation.z = side * .2;
       mesh(leg, geo.gem, p.glow, side * .186, -.513, -.111, .026, .14, .052).rotation.z = -side * .13;
+      mesh(leg, geo.gem, p.trim, side * .15, -.718, .179, .053, .146, .070).rotation.z = side * -.18;
+      mesh(arm, geo.gem, p.trim, side * .14, -.44, .173, .060, .188, .054).rotation.z = side * -.21;
+      mesh(arm, geo.gem, p.glow, side * .11, -.44, -.192, .026, .105, .047).rotation.z = side * .2;
+      mesh(upper, geo.gem, p.trim, side * .21, .177, .270, .114, .040, .042).rotation.z = side * .24;
+      mesh(cape, geo.gem, p.trim, side * .33, -.28, -.155, .020, .22, .018).rotation.z = -side * .27;
     }
+    mesh(upper, geo.gem, p.trim, 0, .147, .322, .124, .077, .063);
+    mesh(upper, geo.gem, p.glow, 0, .147, .38, .052, .037, .026);
   }
   if (key === 'fire') {
     for (const side of [-1, 1]) {
@@ -76,6 +84,7 @@ export function detailWarrior({ mesh, geo }, key, { upper, helm, cape, arms, leg
       mesh(helm, geo.wedge, p.trim, side * .18, .44, -.09, .11, .42, .10).rotation.z = -side * .23;
       mesh(upper, geo.gem, p.trim, side * .43, -.05, .21, .21, .46, .10).rotation.z = side * .37;
       mesh(upper, geo.gem, p.glow, side * .42, -.04, .29, .056, .20, .05).rotation.z = side * .37;
+      mesh(arms[(side + 1) / 2], geo.gem, p.trim, side * .21, -.43, -.17, .107, .21, .073).rotation.z = side * .35;
     }
   } else if (key === 'caster') {
     for (const side of [-1, 1]) {

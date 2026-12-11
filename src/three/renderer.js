@@ -317,7 +317,7 @@ export function createThreeRenderer(T, canvas, labels) {
       const cap30 = snapshot.state !== 'play' || settings.quality === 'low'
         || (settings.quality === 'auto' && tier === 0);
       const staticView = snapshot.state === 'paused' || snapshot.state === 'upgrade'
-        || ((snapshot.state === 'menu' || snapshot.state === 'mode') && settings.reduced)
+        || snapshot.state === 'mode' || (snapshot.state === 'menu' && settings.reduced)
         || (snapshot.state === 'end' && time / 1000 - endTime > .53);
       const reserveFrame = prioritizeTracking && yieldToTracking;
       yieldToTracking = false;

@@ -136,45 +136,6 @@ canvas {
 .overlay[hidden] {
   display: none;
 }
-.mode-menu {
-  background: linear-gradient(110deg, #080e1bf5, #111a2dbb 65%, #080e1b99);
-}
-.mode-panel {
-  width: min(620px, 100%);
-  padding: 4px;
-}
-.mode-panel h2 {
-  margin: 0 0 14px;
-  font-size: clamp(22px, 5vw, 44px);
-  letter-spacing: -.045em;
-}
-.mode-cards {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-.mode-cards button {
-  display: grid;
-  gap: 5px;
-  min-width: 0;
-  min-height: 88px;
-  padding: clamp(8px, 2vw, 18px);
-  color: #edf6ff;
-  background: linear-gradient(135deg, #22394c, #1b233b);
-  border: 1px solid #628ba1;
-  text-align: left;
-}
-.mode-cards button:last-child {
-  background: linear-gradient(135deg, #56324b, #221d3e);
-  border-color: #ae718e;
-}
-.mode-cards button:hover, .mode-cards button:focus-visible { border-color: #ffedca; }
-.mode-cards strong { font-size: clamp(15px, 3vw, 24px); }
-.mode-cards small { color: #d9e5f2; font-size: 12px; line-height: 1.35; font-weight: 500; }
-.mode-symbol { color: #a3e2ff; font-size: 25px; line-height: 1; }
-#bossMode .mode-symbol { color: #ffc3a4; }
-.game-screen:has(#modeMenu:not([hidden])) > :is(.hud, .runbar, .controls, .hint) { display: none; }
-.stage:has(#modeMenu:not([hidden])) > canvas { min-height: min(325px, 52svh); }
 .boss-hud:not([hidden]) {
   display: grid;
   gap: 3px;
@@ -237,7 +198,6 @@ canvas {
   .stage:has(#upgrade[data-build]:not([hidden])) > canvas { height: clamp(355px, 61svh, 475px); }
 }
 @media (max-height: 480px) and (orientation: landscape) {
-  .mode-panel h2 { margin-bottom: 8px; }
   .boss-hud:not([hidden]) { top: 6px; width: min(390px, 53%); }
 }
 .panel {

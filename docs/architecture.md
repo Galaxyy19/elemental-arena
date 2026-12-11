@@ -15,8 +15,10 @@ The boss simulation clamps damage at the 66% and 33% thresholds and begins an aw
 - `colosseum.js` groups masonry, terraces, flags, and floor inlays into instances and animates a bounded pool of environmental motes. The background combines a painted mountain vista with a 3D foothill mesh. Specials tint the vista and boss phases composite it into their own skies.
 - `textures.js` bakes stone, cloth banners, a shared armor finish, and a fallback sky. The local WebP matte replaces the fallback image in the same texture after decoding. The art resource tracker disposes of these assets on renderer switches. All graphics presets share the textures.
 - `effects.js` reuses fixed-size instanced batches and a dynamic line buffer. Telegraphs are allocated before optional effects. No shadows, post-processing, or render-to-texture passes run during a match.
+- `spell-seals.js` draws up to six repeating runic seals as one instanced mesh. The detailed 3D accents are quality-gated and the 2D renderer draws its own lightweight Canvas seal. Both use presentation events from the actual cast.
 - `renderer.js` owns the camera, actor mapping, reusable HUD projection nodes, render sizing, and quality controls. Pool sizes and pixel budgets are capped. Auto reserves a callback for camera inference after expensive draws. Enemy rigs are reclaimed on replay, and the renderer disposes of GPU resources and the resize observer on switching.
 - `renderer-manager.js` keeps the existing 2D canvas available, loads the pinned Three.js module asynchronously, and creates a fresh WebGL canvas on retry. A renderer failure leaves game state and camera input connected to the original simulation.
+- `interface.css` styles the menu and gameplay chrome shared by both renderers. The menu uses a local WebP illustration with responsive framing, and its covered 3D scene stays idle between layout or state changes.
 
 ## Next milestones
 
