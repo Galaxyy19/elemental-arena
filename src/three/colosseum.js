@@ -175,6 +175,10 @@ export function buildColosseum(T, art, scene, onBackdropReady) {
       place(geo.panel, bronze, bx, 4.48, bz, 1.30, .093, .11, 0, a);
       place(tapestry, banners, bx, 3.33, bz, 1.05, 2.30, 1, 0, a);
     }
+    const [lx, lz] = polar(15.70, a);
+    place(geo.panel, cutEdge, lx, 1.25, lz, .73, .16, .54, 0, a);
+    place(geo.cap, bronze, lx, 1.49, lz, .48, .25, .48, 0, a);
+    place(geo.gem, fire, lx, 1.62, lz, .14, .26, .14, 0, a);
     if (i % 2 === 0 && i < 12) {
       const [xx, zz] = polar(16.36, a + (TAU - .30) / 14);
       const mx = (xx + x) / 2, mz = (zz + z) / 2;
@@ -207,6 +211,9 @@ export function buildColosseum(T, art, scene, onBackdropReady) {
       place(geo.panel, dark, wx, 1.00, wz, .67, 1.17, .055, 0, a);
       place(geo.gem, gold, wx, 1.64, wz, .15, .16, .055, 0, a);
     }
+    const [sx, sz] = polar(17.47, a);
+    place(geo.panel, foundation, sx, .16, sz, 2.32, .20, .21, 0, a);
+    if (!broken) place(geo.panel, basalt, u, 2.34, v, 2.55, .09, 1.15, 0, a);
   }
   for (const x of [-7.7, 7.7]) {
     const z = -10.1;
@@ -221,7 +228,10 @@ export function buildColosseum(T, art, scene, onBackdropReady) {
     for (const side of [-1, 1]) {
       place(geo.stone, statue, x + side * .56, 2.08, z, .26, .72, .25, 0, 0, side * .19);
       place(geo.gem, gold, x + side * .10, 3.10, z + .27, .069, .038, .05);
+      place(geo.gem, cutEdge, x + side * .26, 1.50, z + .39, .091, .57, .095, 0, 0, side * .17);
     }
+    place(geo.panel, bronze, x, .39, z + .66, .65, .21, .06);
+    place(geo.gem, gold, x, .40, z + .708, .10, .087, .025);
   }
 
   const floating = [];
@@ -244,6 +254,18 @@ export function buildColosseum(T, art, scene, onBackdropReady) {
   }
   const terrain = material(0x384451, { map: stoneMap });
   mesh(scene, mountainRidge(T, own), terrain, 0, 0, 0);
+  // Broken retaining walls sit between the close masonry and the painted hills.
+  // The center of the far skyline stays open for enemy silhouettes.
+  for (const first of [2.06, 3.77]) {
+    for (let i = 0; i < 7; i++) {
+      const angle = first + i * .079;
+      const [x, z] = polar(25.7, angle);
+      const h = 2.0 + (i % 4) * .53;
+      place(geo.panel, terrain, x, h * .48, z, 2.03, h, 1.37, 0, angle);
+      place(geo.panel, foundation, x, h, z, 1.74, .15, 1.42, 0, angle);
+      if (i % 3 === 0) place(geo.stone, terrain, x, h + .25, z, .59, .38, .68, .19, angle, .22);
+    }
+  }
   for (let i = 0; i < 36; i++) {
     const a = i * 2.39996;
     const [x, z] = polar(19.7 + i % 6, a);

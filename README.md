@@ -1,6 +1,6 @@
 # Elemental Arena — v0.4: The 3D Update
 
-A three-lane elemental survival game with optional camera motion controls and interchangeable Three.js and Canvas 2D graphics. Publish the repository root with `index.html`, `styles.css`, `src/`, and `assets/` together. No build step. The existing local high score storage keys are unchanged.
+A three-lane elemental survival game with optional camera motion controls and interchangeable Three.js and Canvas 2D graphics. Publish the repository root with `index.html`, both stylesheets, `src/`, and `assets/` together. No build step. The existing local high score storage keys are unchanged.
 
 The 3D Colosseum features layered, weathered armor, carved stone archways, and a painted mountain backdrop. Take a closer look at the four warriors on the element selection screen.
 
@@ -19,7 +19,7 @@ The Rift Colossus powers up at **66%** and **33%** health. The first transformat
 Each power-up shortens recovery and makes attacks stronger. Dodge Rift Cleave into the unmarked lane, move between the staggered Meteor Crown impacts, and shield when Singularity marks all three lanes. Choose **Easy**, **Normal**, or **Hard** in the boss build screen. Difficulty scales boss health, damage, and attack timing. Waves has a separate difficulty setting and high scores.
 
 ## Play on iPhone
-1. Open the HTTPS GitHub Pages site in Safari; refresh and verify the header reads The 3D Update 0.4. Use **Graphics → Auto** for the first match. If the view stutters, try **Low** or **Classic 2D**; the match and controls carry over.
+1. Open the HTTPS GitHub Pages site in Safari. Use **Graphics → Auto** for the first match. If the view stutters, try **Low** or **Classic 2D**. The match and controls carry over.
 2. Tap Motion, then Enable camera. Allow camera access. First use downloads the tracking code, WebAssembly runtime and model.
 3. Set the phone on a stable surface, ideally in landscape, with shoulders, hips, elbows and wrists visible. The landscape layout expands the arena while keeping the HUD and touch buttons in view. Stand in the Center zone with relaxed arms until calibration completes (approximately 1.5 seconds of valid neutral frames).
 4. Hide settings and choose a mode. With motion controls, lean to highlight a choice and raise both hands to confirm. Use the live action label to practice. Touch and keyboard remain available.

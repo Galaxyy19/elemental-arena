@@ -1,0 +1,280 @@
+/* Shared chrome and screens. The layout in styles.css keeps the playfield and
+   touch zones sized independently of the visual treatment. */
+:root {
+  --bg: #111415;
+  --panel: #1a1f21;
+  --line: #3d4749;
+  --muted: #bac3c4;
+  --accent: #e9bd85;
+  --ink: #f4f0e8;
+  --button: #232a2b;
+}
+
+body {
+  background: radial-gradient(ellipse at 70% -10%, #272c2b 0, var(--bg) 62%);
+  color: var(--ink);
+}
+
+button {
+  background: var(--button);
+  border-color: var(--line);
+  border-radius: 8px;
+}
+
+button:hover { background: #303939; }
+button:focus-visible, summary:focus-visible, select:focus-visible {
+  outline: 2px solid #f8d9ac;
+  outline-offset: 2px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+.brand-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-inline: 4px;
+  transform: rotate(45deg);
+  border: 1px solid var(--accent);
+  border-radius: 3px;
+}
+
+.brand-mark::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  background: var(--accent);
+}
+
+.brand h1 {
+  font-size: clamp(16px, 2.55vw, 25px);
+  font-weight: 720;
+  letter-spacing: -.045em;
+}
+
+.settings { flex: none; }
+.settings #pause:disabled { display: none; }
+.settings button, .graphics summary {
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: #1b2122;
+  color: #dbdfda;
+}
+.settings button:hover, .graphics summary:hover { background: #303939; }
+.graphics summary { padding: 6px 9px; }
+.graphics-options {
+  background: #1a1f21;
+  border-color: var(--line);
+  color: var(--ink);
+}
+.graphics-options select, .mode select {
+  color: var(--ink);
+  background: #171b1d;
+  border-color: var(--line);
+}
+
+.stage, .stage[data-renderer="3d"] {
+  background: #171c1e;
+  border-color: #495053;
+  box-shadow: 0 18px 46px #080a0b6b;
+}
+
+.mode-menu {
+  justify-content: flex-start;
+  padding: clamp(22px, 5.5vw, 72px);
+  background-color: #101516;
+  background-image: linear-gradient(90deg, #121618 0%, #121618e8 27%, #12161848 61%, #12161800 82%),
+    url('./assets/colosseum-menu.webp');
+  background-size: cover;
+  background-position: center, 63% center;
+}
+
+.mode-panel { width: min(440px, 58%); }
+.mode-panel h2 {
+  max-width: 11ch;
+  margin: 0 0 clamp(15px, 3.3vw, 34px);
+  font-weight: 760;
+  font-size: clamp(35px, 6.4vw, 72px);
+  letter-spacing: -.065em;
+  line-height: .99;
+  text-wrap: balance;
+  color: #f8f3e9;
+}
+
+.mode-cards { display: grid; gap: 8px; }
+.mode-cards button {
+  --mode-tint: #b6dbc9;
+  display: grid;
+  grid-template-columns: 37px minmax(0, 1fr) 12px;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 65px;
+  padding: 9px 14px;
+  color: var(--ink);
+  background: #232a2bea;
+  border: 1px solid #65706d;
+  text-align: left;
+  border-radius: 9px;
+}
+
+.mode-cards #bossMode { --mode-tint: #f0bd88; }
+.mode-cards button:hover, .mode-cards button.motion-selected {
+  border-color: var(--mode-tint);
+  background: #303937;
+}
+.mode-cards button::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border: solid var(--mode-tint);
+  border-width: 1px 1px 0 0;
+  transform: rotate(45deg);
+}
+
+.mode-card-label { display: grid; gap: 2px; }
+.mode-card-label strong { font-size: clamp(15px, 2vw, 21px); letter-spacing: -.025em; line-height: 1.1; }
+.mode-card-label small { font-size: 12px; color: #c8d0cc; font-weight: 500; line-height: 1.3; }
+.mode-symbol {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  background: #111918;
+  color: var(--mode-tint);
+  border-radius: 6px;
+}
+.wave-symbol::before {
+  content: '';
+  width: 18px;
+  height: 10px;
+  border-block: 2px solid currentColor;
+  transform: skewX(-22deg);
+}
+.boss-symbol::before {
+  content: '';
+  width: 13px;
+  height: 13px;
+  border: 2px solid currentColor;
+  border-radius: 1px 4px;
+  transform: rotate(45deg);
+}
+
+.game-screen:has(:is(#modeMenu, #menu, #upgrade[data-build]):not([hidden])) > :is(.hud, .runbar, .controls, .hint),
+main:has(#modeMenu:not([hidden])) > .details { display: none; }
+
+.hud {
+  gap: 1px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--line);
+}
+.hud .stat {
+  background: var(--panel);
+  border: 0;
+  border-radius: 0;
+}
+.hud .stat label, .hud .stat-label {
+  color: var(--muted);
+  font-weight: 640;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.hud .track { height: 3px; background: #3c4846; }
+.hud .fill { background: #a3dabd; }
+.hud .meter { background: var(--accent); }
+.hud .spirit-shop-button { color: #f3c890; }
+.hud .spirit-shop-button:enabled:hover { background: #3b342c; }
+.hud button:focus-visible { outline-offset: -3px; }
+.runbar, .hint, .details { color: var(--muted); }
+.details { border-top-color: var(--line); }
+
+.controls button { background-color: #242c2de8; border-color: #697775; }
+.controls button.cast { background-color: #3d3229ec; border-color: #af865d; }
+.controls button.special { background-color: #352f40ec; border-color: #9381ac; }
+.controls button.active { background-color: #465654; }
+.controls small { color: #becbca; }
+
+.panel h2, .shop-heading h2 { color: var(--ink); font-weight: 730; }
+.element { background: #1d2525e8; border-color: #616a67; }
+.element[aria-pressed="true"] { background: #313b37; box-shadow: inset 0 -2px var(--color); }
+.primary { background: #ebc491; border-color: #ebc491; color: #211b17; }
+.primary:hover { background: #f6dbb9; }
+
+#upgrade { background: #101516bb; }
+.shop-panel {
+  background: #1a1f20;
+  border-color: #56605c;
+  border-radius: 10px;
+}
+.shop-heading, .shop-actions { background: #252c2b; border-color: #424b49; }
+.shop-heading p, .shop-section h3, .shop-grid small, .shop-stat-groups dt { color: #c5ceca; }
+.shop-wallet { background: #392d23; border-color: #946c44; color: #f8cf9b; }
+#upgrade .shop-grid button { background: #222a29; border-color: #46524e; }
+#upgrade .shop-grid button[data-upgrade="special"] { background: #322b2b; }
+.shop-stat-groups section { background: #242c2a; border-color: #46514e; }
+.shop-stat-groups dl > div + div { border-top-color: #3d4642; }
+.motion-panel, .boss-hud:not([hidden]) { border-color: #535d58; background: #192121ea; }
+
+@media (min-height: 501px), (orientation: portrait) {
+  .game-screen { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .game-screen > :not(header, .graphics) { grid-column: 1 / -1; }
+  .game-screen > header { grid-column: 1; grid-row: 1; margin: 0 8px 11px 0; }
+  .game-screen > .graphics { grid-column: 2; grid-row: 1; align-self: start; margin: 0 0 11px; }
+  .game-screen > .graphics[open] { position: relative; z-index: 4; }
+  .graphics > .graphics-options {
+    position: absolute;
+    inset: calc(100% + 6px) 0 auto auto;
+    width: min(28rem, calc(100vw - 26px));
+    box-shadow: 0 12px 30px #0009;
+  }
+  .stage:has(#modeMenu:not([hidden])) > canvas { min-height: 420px; }
+}
+
+@media (max-width: 670px) and (orientation: portrait) {
+  .mode-menu {
+    align-items: flex-end;
+    padding: clamp(15px, 6vw, 29px);
+    background-image: linear-gradient(0deg, #121618 0%, #121618ee 27%, #12161842 61%, #1216180d 88%),
+      url('./assets/colosseum-menu.webp');
+    background-position: center, 91% center;
+  }
+  .mode-panel { width: 100%; }
+  .mode-panel h2 { font-size: clamp(38px, 12vw, 57px); }
+  .stage:has(#modeMenu:not([hidden])) > canvas { min-height: clamp(430px, 69svh, 620px); }
+  .hud .stat-label { font-size: 8px; }
+  .brand { gap: 6px; }
+  .brand-mark { display: none; }
+  .settings { gap: 3px; }
+  .settings button, .graphics summary { font-size: 10px; padding: 4px 5px; }
+  .settings button { min-height: 28px; }
+  .graphics summary { min-height: 28px; align-content: center; }
+  #upgrade[data-build] .shop-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  #upgrade[data-build] #leaveShop { grid-column: 1 / -1; }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .brand-mark { width: 12px; height: 12px; }
+  .brand-mark::before { width: 4px; height: 4px; }
+  .brand { gap: 3px; }
+  .brand h1 { margin: 0; font-size: 13px; }
+  .graphics summary { padding: 3px 6px; }
+  .mode-menu { padding: 14px clamp(14px, 5vw, 50px); }
+  .mode-panel { width: min(355px, 59%); }
+  .mode-panel h2 { font-size: clamp(27px, 6.2vw, 47px); margin-bottom: 12px; }
+  .mode-cards { gap: 6px; }
+  .mode-cards button { min-height: 45px; padding: 4px 9px; gap: 8px; grid-template-columns: 26px minmax(0, 1fr) 10px; }
+  .mode-card-label small { font-size: 10px; }
+  .mode-symbol { width: 26px; height: 26px; }
+  .hud { background: transparent; border: 0; gap: 7px; }
+  .hud .stat { background: transparent; }
+  .hud .track { height: 2px; }
+}

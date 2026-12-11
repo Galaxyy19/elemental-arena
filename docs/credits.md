@@ -1,6 +1,6 @@
 # Assets and dependencies
 
-Arena meshes, warriors, enemy rigs, surface finishes, lighting, particles, projectiles and animation curves are original procedural work in this repository. The original dusk mountain matte at `assets/colosseum-dusk.webp` was generated for Elemental Arena with OpenAI ImageGen and is included locally. It uses no third-party asset pack. Combat tones are synthesized with Web Audio.
+Arena meshes, warriors, enemy rigs, surface finishes, lighting, particles, projectiles and animation curves are original procedural work in this repository. The dusk mountain matte at `assets/colosseum-dusk.webp` and the menu illustration at `assets/colosseum-menu.webp` were generated for Elemental Arena with OpenAI ImageGen and are included locally. Combat tones are synthesized with Web Audio.
 
 | Dependency | Version and source | License |
 | --- | --- | --- |

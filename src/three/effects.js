@@ -3,9 +3,11 @@ import { BUDDIES, BUDDY_OFFSET } from '../buddies.js';
 import { BOSS_FORMS, BOSS_MOVES, bossWarnings } from '../boss.js';
 import { LANE_X, PLAYER_Z, worldX, worldZ } from './colosseum.js';
 import { bossImpacts, buddyAttack, chainEvents, specialEvent } from '../presentation.js';
+import { createSpellSeals } from './spell-seals.js';
 
 export function createEffects(T, scene, art) {
   const { geo, flat, own } = art;
+  const seals = createSpellSeals(T, scene, art);
   const vivid = flat(0xffffff);
   const translucent = flat(0xffffff, { transparent: true, opacity: .55, depthWrite: false, side: T.DoubleSide });
   const transform = new T.Object3D(), color = new T.Color();
@@ -31,7 +33,9 @@ export function createEffects(T, scene, art) {
   const rings = pool(geo.ring, vivid, 16);
   const marks = pool(geo.panel, translucent, 18);
   const flames = pool(geo.wedge, vivid, 64);
-  const vapor = pool(geo.facet, flat(0xffffff, { transparent: true, opacity: .28, depthWrite: false }), 24);
+  const mist = flat(0xffffff, { transparent: true, opacity: .28, depthWrite: false });
+  const vapor = pool(geo.facet, mist, 24);
+  const wisps = pool(geo.facet, mist, 16);
   const riftHalos = pool(geo.halo, translucent, 12);
   const slash = new T.Shape();
   slash.moveTo(-1.42, -.22);
@@ -39,7 +43,7 @@ export function createEffects(T, scene, art) {
   slash.lineTo(1.45, -.05);
   slash.quadraticCurveTo(.03, .43, -1.42, -.22);
   const riftBlades = pool(own(new T.ShapeGeometry(slash, 9)), translucent, 8);
-  const pools = [sparks, stones, shards, rings, marks, flames, vapor, riftHalos, riftBlades];
+  const pools = [sparks, stones, shards, rings, marks, flames, vapor, wisps, riftHalos, riftBlades];
   const tideRibbon = own(new T.BufferGeometry());
   const tidePositions = new T.BufferAttribute(new Float32Array(42 * 3), 3).setUsage(T.DynamicDrawUsage);
   const tideIndices = [];
@@ -153,6 +157,12 @@ export function createEffects(T, scene, art) {
     if (element === 'lightning') {
       bolt(x - dx * .16, y, z - dz * .16, x, y, z, reduced ? 0 : time);
       if (quality > 0 && !reduced) bolt(x - dx * .08 + .37, y + .36, z - dz * .08, x, y, z, time + .13);
+    }
+    if (quality && !reduced && shot.kind === 'player') {
+      const tx = x - Math.sin(angle) * .34, tz = z - Math.cos(angle) * .34;
+      if (element === 'fire') add(wisps, tx, y, tz, .23, .21, .33, 0xff7438, 0, angle);
+      if (element === 'water') add(wisps, tx, y, tz, .24, .11, .40, 0x91ddf5, 0, angle);
+      if (element === 'earth') add(wisps, tx, y - .10, tz, .28, .19, .30, 0xc4ad8e, 0, angle);
     }
   }
 
@@ -320,7 +330,7 @@ export function createEffects(T, scene, art) {
     }
   }
 
-  function specialImpact(event, element, progress, reduced, angularOffset = 0) {
+  function specialImpact(event, element, progress, reduced, detail, angularOffset = 0) {
     const { level, targets } = event;
     const tint = PALETTES[element].light;
     const glow = Math.max(.015, 1 - progress);
@@ -330,6 +340,9 @@ export function createEffects(T, scene, art) {
       const x = worldX(target.x), z = worldZ(target.y);
       const spread = .46 + progress * (1.25 + level * .23);
       add(rings, x, .13, z, spread, spread, glow * .7, tint, -Math.PI / 2);
+      if (level > 1 && detail && !angularOffset) {
+        seals.place(x, z, spread * 1.2, -progress * .9, tint, glow * .8);
+      }
       if (element === 'lightning') {
         const top = (2.6 + 1.65 * level) * glow + 1.2;
         bolt(x - .28, top, z - .38, x, .2, z, progress * .6, .34 + level * .14);
@@ -339,6 +352,7 @@ export function createEffects(T, scene, art) {
         }
         if (level === 3 && !reduced) {
           bolt(x + 1.06, top * .71, z + 1.2, x, .6, z, progress * .4 + .13, .60);
+          if (detail) add(wisps, x, .24, z, .40, .23 + glow * .41, .37, 0xb7a2ff);
         }
         previous = { x, z };
         continue;
@@ -355,14 +369,17 @@ export function createEffects(T, scene, art) {
         if (element === 'fire') {
           add(flames, dx, height, dz, .29 * glow, height * 1.75, .29 * glow, tint, .15, a, .28);
           add(sparks, dx, height * .75, dz, .14, height * .52, .12, 0xffdc87, 0, a);
+          if (detail && i % 2 === 0) add(wisps, dx, height * .58, dz, .32, height * .85, .29, 0xff8150, .2, a);
         } else if (element === 'water') {
           add(shards, dx, height * .73, dz, .17 + level * .05, height * .91, .24, tint, .26, a, .39);
           if (level === 3 && !reduced) {
             add(shards, dx, height * 1.22, dz, .11, height * .31, .11, 0xf1ffff, .32, a, -.25);
           }
+          if (detail && i % 2 === 0) add(wisps, dx, .24 + height * .22, dz, .39, .20, .34, 0xbbeaff, 0, a);
         } else {
           add(stones, dx, height * .50, dz, .23 + level * .108, height * .66, .31, 0x68786d, .15, a, .20);
           add(shards, dx, height * 1.02, dz, .14, height * .45, .17, tint, 0, a, .28);
+          if (detail && i % 2 === 0) add(wisps, dx, .19 + height * .25, dz, .38, .21, .39, 0xba9e76, .2, a);
         }
       }
     }
@@ -401,12 +418,16 @@ export function createEffects(T, scene, art) {
     const progress = 1 - Math.min(1, game.specialFx / duration);
     const radius = .8 + progress * 12.9;
     const thickness = Math.max(.055, (1 - progress) * .38);
+    const detail = quality > 0 && !reduced;
     add(rings, px, .17, PLAYER_Z, radius, radius, thickness, tint, -Math.PI / 2);
+    if (detail) {
+      seals.place(px, PLAYER_Z, Math.min(2.8, radius), progress * .92, tint, (1 - progress) * .77);
+    }
     if (level > 1) {
       add(rings, px, .12, PLAYER_Z, radius * .76, radius * .76, thickness, blend ? PALETTES[blend.elements[1]].light : 0xf9e4c1, -Math.PI / 2);
     }
-    specialImpact(event, element, progress, reduced);
-    if (blend) specialImpact(event, blend.elements[1], progress, reduced, .56);
+    specialImpact(event, element, progress, reduced, detail);
+    if (blend) specialImpact(event, blend.elements[1], progress, reduced, detail, .56);
     if (reduced) return;
     if (blend?.clear === 'all') {
       for (const { x: tx, y: ty } of event.targets) {
@@ -504,6 +525,7 @@ export function createEffects(T, scene, art) {
 
   function sync(game, chosen, quality, reduced) {
     for (const { batch } of pools) batch.count = 0;
+    seals.begin();
     phoenixForm.visible = false;
     tide.visible = false;
     segments = 0;
@@ -533,6 +555,7 @@ export function createEffects(T, scene, art) {
       }
     }
     lightning.setDrawRange(0, segments * 2);
+    seals.finish();
     if (segments) positions.needsUpdate = true;
     for (const { batch } of pools) {
       if (!batch.count) continue;
