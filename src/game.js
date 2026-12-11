@@ -1,6 +1,6 @@
-import { recordChain } from './presentation.js';
+import { recordChain, recordSpecial } from './presentation.js';
 import { $, clamp, lanes, playerY as py } from './shared.js';
-import { E, D, U } from './rules.js';
+import { E, D, U, SPECIALS, specialUpgrade } from './rules.js';
 let chosen = 'fire', state = 'menu', game = null, held = new Set(), blocks = new Set();
 let best = 0, difficulty = 'normal', soundOn = false, audio = null;
 
@@ -72,7 +72,7 @@ function select(k) {
   document.documentElement.style.setProperty('--accent', e.color);
   $('selectedName').textContent = e.name+' / '+e.title;
   $('selectedDesc').textContent = e.desc;
-  $('loadout').textContent = 'Special: '+e.special+' · '+e.role;
+  $('loadout').textContent = 'Special: '+SPECIALS[k][0].name+' · '+e.role;
   document.querySelectorAll('.element').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.element === k)))
 }
 
@@ -83,7 +83,7 @@ function start() {
     hp: 100, maxHp: 100, wave: 1, score: 0, charge: 0, shield: 100,
     lane: 1, x: lanes[1], cd: 0, dodge: 0, hit: 0, time: 0,
     combo: 0, kills: 0, perfect: 0, upgrades: 0,
-    power: 1, haste: 1, guard: 1, focus: 1, mastery: 0,
+    power: 1, haste: 1, guard: 1, focus: 1, mastery: 0, specialLevel: 1, specialFx: 0,
     blockAge: 99, shieldLock: 0, block: false,
     enemies: [], shots: [], fx: [], texts: [],
     spawnLeft: 0, spawnTimer: 0, breakTimer: -1, waveText: 0
@@ -192,31 +192,29 @@ function act(a) {
     return
   }
   if (a === 'special' && g.charge >= 100 && g.enemies.length && !g.block) {
+    const level = g.specialLevel;
+    const special = SPECIALS[chosen][level - 1];
+    const victims = [...g.enemies];
     g.charge = 0;
-    let victims = [...g.enemies];
+    recordSpecial(g, chosen, level, victims);
     for (const t of victims) {
-      hurt(t, (chosen === 'earth' ? 78: chosen === 'lightning' ? 48: 60)*(1+g.mastery*.15));
-      if (chosen === 'water') {
-        t.slow = 5;
+      hurt(t, special.damage * (1 + g.mastery * .15));
+      if (special.slow) t.slow = special.slow;
+      if (special.burn) t.burn = special.burn;
+      if (special.delay) {
         t.wind = 0;
-        t.timer = 3
-      }
-      if (chosen === 'fire') t.burn = 5;
-      if (chosen === 'lightning') {
-        t.wind = 0;
-        t.timer = 2.2
+        t.timer = special.delay;
       }
     }
-    if (chosen === 'earth') {
+    if (special.heal) {
       g.shield = 100;
       g.shieldLock = 0;
-      g.hp = Math.min(g.maxHp, g.hp+8+g.mastery*3)
+      g.hp = Math.min(g.maxHp, g.hp + special.heal + g.mastery * 3);
     }
     g.shots = g.shots.filter(s => s.kind !== 'enemy');
-    g.specialFx = .55;
     fx(g.x, py, e.color, 45);
     tone(100, .35, 'triangle');
-    say(e.special+' unleashed! Incoming attacks cleared.')
+    say(`${special.name} unleashed! Incoming attacks cleared.`);
   }
 }
 
@@ -393,8 +391,11 @@ function offerUpgrade() {
   }
   let area = $('upgrades');
   area.replaceChildren();
-  for (const u of pool.slice(0, 3)) {
+  const evolution = specialUpgrade(chosen, g.specialLevel);
+  const choices = evolution ? [evolution, ...pool.slice(0, 2)] : pool.slice(0, 3);
+  for (const u of choices) {
     let b = document.createElement('button');
+    b.dataset.upgrade = u.id;
     b.innerHTML = `<strong>${u.name}</strong><small>${u.desc}</small>`;
     b.onclick = () => {
       if (state !== 'upgrade') return;
@@ -444,7 +445,11 @@ function hud() {
   setText($('upgradeCount'), g.upgrades);
   setText($('status'), g.bossWave ? 'Guardian encounter': g.breakTimer > 0 ? 'Wave complete': `${g.spawnLeft+g.enemies.length} enemies remaining`);
   for (const b of combatButtons) b.disabled = state !== 'play';
-  $('special').disabled = state !== 'play' || g.charge < 100;
+  const specialButton = $('special');
+  specialButton.disabled = state !== 'play' || g.charge < 100;
+  setText($('specialName'), g.specialLevel === 1 ? 'Special' : `Special · Lv. ${g.specialLevel}`);
+  const specialName = SPECIALS[chosen][g.specialLevel - 1].name;
+  if (specialButton.title !== specialName) specialButton.title = specialName;
   $('block').classList.toggle('active', g.block);
   setText(shieldLabel, g.shieldLock > 0 ? 'Recovering': `${Math.floor(g.shield)}% · Hold S`);
   setText(specialLabel, g.charge >= 100 ? 'Q · Ready': 'Q · '+Math.floor(g.charge)+'%')

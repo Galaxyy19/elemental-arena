@@ -105,7 +105,7 @@ export function createRendererManager() {
         if (active === fallback) throw error;
         console.warn('3D render failed', error);
         fail('3D rendering stopped. Classic 2D is active.');
-        fallback.render(time, snapshot);
+        fallback.render(time, snapshot, settings);
       }
     }
   };
