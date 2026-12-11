@@ -1,6 +1,8 @@
 # Elemental Arena — v0.4: The 3D Update
 
-A three-lane elemental survival game with optional camera motion controls and interchangeable Three.js and Canvas 2D graphics. Publish the repository root with `index.html`, `styles.css`, and `src/` together. No build step. The existing local high score storage keys are unchanged.
+A three-lane elemental survival game with optional camera motion controls and interchangeable Three.js and Canvas 2D graphics. Publish the repository root with `index.html`, `styles.css`, `src/`, and `assets/` together. No build step. The existing local high score storage keys are unchanged.
+
+The 3D Colosseum features layered, weathered armor, carved stone archways, and a painted mountain backdrop. Take a closer look at the four warriors on the element selection screen.
 
 ## Choose a mode
 

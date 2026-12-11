@@ -43,6 +43,43 @@ export function stoneTexture(T, own) {
       ctx.fillStyle = i % 2 ? 'rgba(40,40,40,.10)' : 'rgba(255,255,255,.18)';
       ctx.fillRect(rand() * size, rand() * size, 1 + rand() * 3, 1 + rand() * 2);
     }
+    for (let i = 0; i < 34; i++) {
+      const x = rand() * size, y = rand() * size, span = 4 + rand() * 19;
+      const bend = rand() * 10 - 5;
+      for (const [offset, tint] of [[1.4, '#e9e9e967'], [0, '#50505086']]) {
+        ctx.strokeStyle = tint;
+        ctx.beginPath();
+        ctx.moveTo(x, y + offset);
+        ctx.lineTo(x + span * .46, y + bend + offset);
+        ctx.lineTo(x + span, y + bend - 5 + offset);
+        ctx.stroke();
+      }
+    }
+  }, true);
+}
+
+export function armorTexture(T, own) {
+  return bake(T, own, 256, 256, (ctx, size) => {
+    const rand = noise(1703);
+    ctx.fillStyle = '#e7e7e7';
+    ctx.fillRect(0, 0, size, size);
+    for (let i = 0; i < 3600; i++) {
+      const x = rand() * size, y = rand() * size;
+      ctx.fillStyle = i % 3 ? '#ffffff38' : '#4e4e4e36';
+      ctx.fillRect(x, y, .6 + rand() * 3, .8 + rand() * 2);
+    }
+    for (let i = 0; i < 126; i++) {
+      const x = rand() * size, y = rand() * size, length = 1 + rand() ** 3 * 16;
+      const grain = ctx.createLinearGradient(x, y, x + length, y + 3);
+      grain.addColorStop(0, '#40404000');
+      grain.addColorStop(.32, i % 2 ? '#4545458c' : '#ffffffda');
+      grain.addColorStop(1, '#40404000');
+      ctx.strokeStyle = grain;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + length, y + 3);
+      ctx.stroke();
+    }
   }, true);
 }
 
@@ -85,8 +122,11 @@ export function bannerTexture(T, own) {
   });
 }
 
-export function skyTexture(T, own) {
-  return bake(T, own, 1024, 512, (ctx, width, height) => {
+export function skyTexture(T, own, onReady) {
+  const texture = bake(T, own, 1536, 768, (ctx, width, height) => {
+    ctx.scale(1.5, 1.5);
+    width /= 1.5;
+    height /= 1.5;
     const rand = noise(413);
     const horizon = ctx.createLinearGradient(0, 0, 0, height);
     horizon.addColorStop(0, '#12182e');
@@ -134,4 +174,16 @@ export function skyTexture(T, own) {
       ctx.restore();
     }
   });
+  const matte = new Image();
+  matte.onload = () => {
+    const canvas = texture.image;
+    const ctx = canvas.getContext('2d');
+    ctx.resetTransform();
+    ctx.drawImage(matte, 0, 0, canvas.width, canvas.height);
+    texture.needsUpdate = true;
+    onReady();
+  };
+  own({ dispose() { matte.onload = null; } });
+  matte.src = new URL('../../assets/colosseum-dusk.webp', import.meta.url).href;
+  return texture;
 }

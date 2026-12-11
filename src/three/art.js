@@ -1,16 +1,28 @@
 import { detailWarrior } from './warrior-detail.js';
 import { buildColossusForms } from './colossus-forms.js';
+import { forgeArmor } from './armorer.js';
+import { armorTexture } from './textures.js';
 
 export const PALETTES = {
-  fire: { metal: 0x33303a, trim: 0x9b4930, light: 0xff732c, cloth: 0x7e2e22 },
-  water: { metal: 0x426b8a, trim: 0xafddf0, light: 0x75eeff, cloth: 0x234768 },
-  earth: { metal: 0x3f5146, trim: 0x859078, light: 0x91eb64, cloth: 0x2c4832 },
-  lightning: { metal: 0x25233b, trim: 0x7667a5, light: 0xca8aff, cloth: 0x432d69 },
+  fire: { metal: 0x433039, trim: 0xb36d4f, light: 0xff732c, cloth: 0x662823 },
+  water: { metal: 0x527589, trim: 0xbad1dc, light: 0x75eeff, cloth: 0x245063 },
+  earth: { metal: 0x515b4d, trim: 0x938765, light: 0x91eb64, cloth: 0x394b32 },
+  lightning: { metal: 0x373042, trim: 0x9180ae, light: 0xca8aff, cloth: 0x423252 },
   caster: { metal: 0x44344b, trim: 0xc578a4, light: 0xff77bc, cloth: 0x432538 },
   charger: { metal: 0x314b4c, trim: 0x84baad, light: 0x76ffc2, cloth: 0x21413f },
   heavy: { metal: 0x54332e, trim: 0xc9805f, light: 0xffa86c, cloth: 0x4c2b21 },
   guardian: { metal: 0x3b3443, trim: 0xc1955b, light: 0xffca70, cloth: 0x5d372c },
   colossus: { metal: 0x2c2436, trim: 0xcd815c, light: 0xff7fb5, cloth: 0x59274c }
+};
+
+const STANCES = {
+  fire: { build: [1, 1.10, .96], head: [.92, .91, .95], shoulder: .94 },
+  water: { build: [.95, 1.16, .89], head: [.83, .96, .88], shoulder: .76 },
+  earth: { build: [1.07, 1.02, 1.06], head: [1.09, .87, 1.03], shoulder: 1.11 },
+  lightning: { build: [.94, 1.17, .86], head: [.82, .99, .86], shoulder: .80 },
+  caster: { build: [.95, 1.13, .87], head: [1.02, 1.07, 1.09], shoulder: .79 },
+  charger: { build: [.92, 1.13, .89], head: [.94, .92, .93], shoulder: .84 },
+  heavy: { build: [1.06, 1, 1.06], head: [1.02, .95, 1], shoulder: 1.12 }
 };
 
 export function createArt(T) {
@@ -48,53 +60,70 @@ export function createArt(T) {
       depth, bevelEnabled: true, bevelThickness: 0.055, bevelSize: 0.048, bevelSegments: 1
     }));
   }
-  const breast = plate('breast', [[-.31,-.33],[-.53,.07],[-.53,.35],[-.23,.53],[.23,.53],[.53,.35],[.53,.07],[.31,-.33]], .46);
-  const visor = plate('visor', [[-.33,.18],[-.23,.28],[.23,.28],[.33,.18],[.26,-.18],[0,-.27],[-.26,-.18]], .13);
-  const mantle = plate('mantle', [[-.51,-.07],[-.37,.83],[.37,.83],[.51,-.07],[.25,-.21],[0,-.15],[-.25,-.21]], .045);
+  const forged = forgeArmor(T, own);
+  const visor = plate('visor', [[-.33,.12],[-.25,.19],[0,.09],[.25,.19],[.33,.12],[.21,-.14],[0,-.26],[-.21,-.14]], .09);
+  const lame = plate('lame', [[-.39,.18],[-.21,.29],[.20,.27],[.39,.09],[.33,-.08],[.15,-.17],[-.15,-.14],[-.34,-.02]], .12);
   const shieldPlate = plate('shield', [[-.35,.67],[-.66,.31],[-.57,-.43],[0,-.91],[.57,-.43],[.66,.31],[.35,.67]], .095);
+  const artisanMap = armorTexture(T, own);
   const paint = {};
   for (const [key, p] of Object.entries(PALETTES)) {
     paint[key] = {
-      armor: material(p.metal, { metalness: .37 }),
-      trim: material(p.trim, { metalness: .43, roughness: .49 }),
-      cloth: material(p.cloth),
-      glow: material(p.light, { emissive: p.light, emissiveIntensity: .85 }),
+      armor: material(p.metal, { map: artisanMap, metalness: .23, roughness: key === 'earth' ? .86 : .65 }),
+      trim: material(p.trim, { map: artisanMap, metalness: .30, roughness: .49 }),
+      cloth: material(p.cloth, { map: artisanMap, roughness: .98, side: T.DoubleSide }),
+      glow: material(p.light, { emissive: p.light, emissiveIntensity: .63 }),
       shield: flat(p.light, { transparent: true, opacity: .28, depthWrite: false, side: T.DoubleSide })
     };
   }
-  const joint = material(0x151b24);
-  const shadow = flat(0x060916, { transparent: true, opacity: .47, depthWrite: false });
+  const joint = material(0x191820, { map: artisanMap });
+  const shadow = flat(0x060916, { transparent: true, opacity: .76, depthWrite: false, vertexColors: true });
   const groundDisc = own(new T.CircleGeometry(1, 22));
+  const shadowColor = Array.from({ length: groundDisc.attributes.position.count }, (_, i) => [1, 1, 1, i ? 0 : 1]);
+  groundDisc.setAttribute('color', new T.Float32BufferAttribute(shadowColor.flat(), 4));
   function warrior(key) {
     const p = paint[key];
     const root = new T.Group(), body = new T.Group(), upper = new T.Group();
+    const stance = STANCES[key];
+    const shoulder = stance?.shoulder ?? 1;
     const typeScale = { colossus: 2.36, guardian: 1.37, heavy: 1.13, caster: .87, charger: .90 }[key] ?? 1;
     const broad = { earth: 1.21, heavy: 1.18, guardian: 1.29, colossus: 1.39, lightning: .89, charger: .88 }[key] ?? 1;
     root.scale.setScalar(typeScale);
     root.add(body);
+    if (stance) body.scale.set(...stance.build);
     body.add(upper);
     upper.position.y = 1.02;
     mesh(root, groundDisc, shadow, 0, .017, 0, .72 * broad, .60, 1).rotation.x = -Math.PI / 2;
-    mesh(upper, breast, p.armor, 0, .44, -.23, broad, 1, 1);
-    mesh(upper, geo.gem, p.glow, 0, .55, .29, .14, .22, .052);
+    mesh(upper, forged.cuirass, p.armor, 0, .44, 0, broad, 1.04, 1);
+    mesh(upper, geo.gem, p.trim, 0, .54, .327, .22, .26, .072);
+    mesh(upper, geo.gem, p.glow, 0, .54, .389, .104, .153, .040);
     mesh(upper, geo.cap, p.trim, 0, .12, 0, .67 * broad, .16, .52);
-    const cape = mesh(upper, mantle, p.cloth, 0, -.28, -.29, broad, 1.13, 1);
+    mesh(upper, geo.cap, joint, 0, .993, 0, .32, .32, .33);
+    mesh(upper, geo.cap, p.trim, 0, .873, 0, .48, .095, .45);
+    const drape = key === 'fire' || key === 'colossus' ? forged.tornMantle
+      : key === 'lightning' || key === 'charger' || key === 'water' ? forged.splitMantle : forged.mantle;
+    const cape = mesh(upper, drape, p.cloth, 0, -.28, -.35, broad, key === 'earth' ? .91 : 1.12, 1);
     cape.rotation.x = -.13;
-    mesh(cape, geo.gem, p.trim, 0, .35, -.068, .25, .32, .074);
-    mesh(cape, geo.gem, p.glow, 0, .38, -.15, .12, .18, .035);
+    mesh(cape, geo.gem, p.trim, 0, .33, -.097, .29, .35, .052);
     for (const side of [-1, 1]) {
       mesh(cape, geo.gem, p.trim, side * .31, .16, -.082, .058, .35, .021).rotation.z = side * .19;
-      mesh(upper, geo.gem, p.trim, side * .28 * broad, .47, .23, .115, .30, .061).rotation.z = side * -.46;
+      mesh(upper, geo.gem, p.trim, side * .30 * broad, .47, .271, .095, .30, .041).rotation.z = side * -.54;
+      mesh(upper, geo.gem, p.armor, side * .36 * broad, -.12, .205, .18, .33, .069).rotation.z = side * .18;
+      mesh(upper, geo.gem, p.trim, side * .44 * broad, -.112, .212, .077, .27, .050).rotation.z = side * .19;
     }
     const helm = new T.Group();
-    helm.position.y = 1.31;
+    helm.position.y = 1.245;
+    if (stance) helm.scale.set(...stance.head);
     upper.add(helm);
-    mesh(helm, geo.stone, p.armor, 0, .02, 0, .36, .40, .32);
-    mesh(helm, visor, p.trim, 0, -.02, .15, .81, .82, .7);
+    mesh(helm, forged.helmet, p.armor, 0, .02, 0, key === 'heavy' ? 1.11 : 1, key === 'caster' ? 1.2 : 1, 1);
+    mesh(helm, visor, joint, 0, -.02, .207, .87, .88, .78);
+    mesh(helm, visor, p.trim, 0, -.15, .234, .65, .42, .46);
     for (const side of [-1, 1]) {
-      const eye = mesh(helm, geo.gem, p.glow, side * .105, .077, .291, .126, .034, .018);
+      const eye = mesh(helm, geo.gem, p.glow, side * .113, .077, .329, .142, .025, .022);
       eye.rotation.z = side * .17;
+      mesh(helm, geo.gem, p.trim, side * .224, -.062, .235, .061, .21, .071).rotation.z = -side * .36;
+      mesh(helm, geo.gem, p.trim, side * .126, .156, .285, .143, .038, .047).rotation.z = side * .31;
     }
+    mesh(helm, geo.gem, p.armor, 0, .03, .336, .042, .137, .048);
     if (key === 'fire' || key === 'guardian') {
       for (const side of [-1, 1]) {
         mesh(helm, geo.wedge, p.trim, side * .29, .32, -.03, .12, .46, .11).rotation.z = -side * .46;
@@ -120,8 +149,15 @@ export function createArt(T) {
       upper.add(arm);
       arm.position.set(side * .56 * broad, .74, 0);
       mesh(arm, geo.limb, joint, 0, -.28, 0, .25, .56, .25);
-      const pauldron = mesh(arm, geo.stone, p.trim, side * .06, .01, 0, .36 * broad, .22, .36);
+      const pauldron = mesh(arm, forged.spaulder, p.armor, side * .094, .019, 0, broad * shoulder, 1, shoulder);
       pauldron.rotation.z = side * .24;
+      if (key !== 'earth' && key !== 'heavy') {
+        const shoulderBand = mesh(arm, lame, p.trim, side * .14, -.103, .325 * shoulder, .61 * broad * shoulder, .49, .57);
+        shoulderBand.rotation.set(-.23, side * .17, side * .24);
+        const shoulderRear = mesh(arm, lame, p.trim, side * .12, -.092, -.308 * shoulder, .61 * broad * shoulder, .44, .51);
+        shoulderRear.rotation.set(.13, side * .21, -side * .24);
+        shoulderRear.rotateY(Math.PI);
+      }
       if (key === 'earth' || key === 'heavy' || key === 'guardian') {
         mesh(arm, geo.stone, p.armor, side * .23, .11, .01, .29, .23, .29).rotation.z = side * .36;
         mesh(arm, geo.gem, p.glow, side * .24, .30, -.07, .13, .27, .12).rotation.z = -side * .35;
@@ -134,19 +170,23 @@ export function createArt(T) {
         mesh(arm, geo.gem, p.glow, side * .22, .13, -.25, .18, .038, .048).rotation.z = side * .37;
       }
       mesh(arm, geo.gem, p.glow, side * .19, .10, -.07, .11, .19, .11).rotation.z = -side * .36;
-      mesh(arm, geo.cap, p.armor, 0, -.49, 0, .46, .35, .43);
-      mesh(arm, geo.cap, p.trim, 0, -.59, 0, .41, .085, .42);
-      mesh(arm, geo.stone, p.trim, 0, -.70, .04, .16, .15, .17);
+      mesh(arm, forged.gauntlet, p.armor, 0, -.48, 0, 1, 1, 1);
+      mesh(arm, geo.cap, p.trim, 0, -.398, 0, .44, .085, .43);
+      mesh(arm, geo.stone, joint, 0, -.697, .047, .155, .13, .163);
+      mesh(arm, geo.gem, p.trim, 0, -.652, .157, .138, .076, .063);
       mesh(arm, geo.gem, p.glow, 0, -.48, -.22, .076, .14, .046);
       arms.push(arm);
       const leg = new T.Group();
       body.add(leg);
-      leg.position.set(side * .23 * broad, 1, 0);
+      leg.position.set(side * .258 * broad, 1, side * .061);
       mesh(leg, geo.limb, joint, 0, -.32, 0, .38, .63, .37);
-      mesh(leg, geo.cap, p.armor, 0, -.57, 0, .52 * broad, .59, .54);
-      mesh(leg, geo.gem, p.trim, 0, -.41, .27, .21, .26, .072);
-      mesh(leg, geo.gem, p.trim, 0, -.49, -.25, .135, .29, .08);
-      mesh(leg, geo.stone, p.trim, 0, -.85, .11, .24 * broad, .16, .34);
+      mesh(leg, forged.greave, p.armor, 0, -.55, 0, broad, 1, 1);
+      mesh(leg, geo.gem, p.trim, 0, -.33, .21, .17, .18, .071);
+      mesh(leg, geo.gem, p.trim, 0, -.57, -.206, .088, .26, .044);
+      mesh(leg, forged.sabaton, p.armor, 0, -.832, .008, broad, 1, 1);
+      for (const [y, z] of [[-.846, .278], [-.863, .334]]) {
+        mesh(leg, geo.gem, p.trim, 0, y, z, .189 * broad, .027, .074);
+      }
       legs.push(leg);
     }
     if (key === 'caster' || key === 'guardian' || key === 'heavy' || key === 'charger') {
@@ -184,7 +224,7 @@ export function createArt(T) {
     mesh(shield, geo.ring, p.glow, 0, 0, .12, .64, .83, .8);
     mesh(shield, geo.gem, p.glow, 0, 0, .19, .16, .26, .045);
     shield.visible = false;
-    detailWarrior({ mesh, geo }, key, { upper, helm, cape, arms }, p);
+    detailWarrior({ mesh, geo }, key, { upper, helm, cape, arms, legs, shield }, p);
     let crown, forms;
     if (key === 'colossus') {
       forms = buildColossusForms(T, { mesh, geo, material, flat }, { upper, helm, arms });

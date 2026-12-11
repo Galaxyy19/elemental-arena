@@ -110,18 +110,18 @@ export function createThreeRenderer(T, canvas, labels) {
     const scene = new T.Scene();
     scene.background = new T.Color(0x293d54);
     scene.fog = new T.FogExp2(0x394d65, .029);
-    scene.add(new T.HemisphereLight(0xd1ebff, 0x6a5472, 1.85));
-    const key = new T.DirectionalLight(0xffd399, 2.52);
+    scene.add(new T.HemisphereLight(0xd4e6ff, 0x655365, 1.52));
+    const key = new T.DirectionalLight(0xffdfba, 2.68);
     key.position.set(-9, 16, 10);
     scene.add(key);
-    const edge = new T.DirectionalLight(0x97c6ff, 1.52);
+    const edge = new T.DirectionalLight(0xa3caff, 1.72);
     edge.position.set(9, 6, -12);
     scene.add(edge);
 
     const camera = new T.PerspectiveCamera(51, 1, .16, 95);
-    const arena = buildColosseum(T, art, scene);
+    const arena = buildColosseum(T, art, scene, () => { resize = true; });
     const specialWorld = createSpecialWorld(T, scene, art, key, edge);
-    const bossWorld = createBossWorld(T, scene, art, key, edge);
+    const bossWorld = createBossWorld(T, scene, art, key, edge, arena.backdrop);
     const effects = createEffects(T, scene, art);
     overlay = labelLayer(T, labels);
     const rigs = art.rigBatch(scene);
@@ -134,10 +134,11 @@ export function createThreeRenderer(T, canvas, labels) {
     }
     const enemies = new Map();
     const spares = new Map();
-    let previousGame, previousState, previousChoice, previousSettings, endTime = 0, previousLane = 1, dodgeSide = 0;
+    let previousGame, previousState, previousChoice, previousSettings, endTime = 0, previewStart = 0;
+    let previousLane = 1, dodgeSide = 0;
     let resize = true, tier = -1, autoTier = 1, requestedQuality, sampleTime, frameCount = 0;
     let budget = 0, aspect = 2, scale = 1, nextRender = 0, trackingBudget = false;
-    let lastRender = -Infinity, previousRender, measured = 0;
+    let lastRender = -Infinity, previousRender, measured = 0, yieldToTracking = false;
     observer = new ResizeObserver(() => { resize = true; });
     observer.observe(canvas);
 
@@ -221,7 +222,7 @@ export function createThreeRenderer(T, canvas, labels) {
       const reduced = settings.reduced;
       if (!game) {
         hero.root.position.set(aspect >= 1.15 ? 2.55 : 0, .055, 3.0);
-        hero.root.rotation.y = reduced ? -.26 : Math.sin(time * .83) * .77 - .22;
+        hero.root.rotation.y = -.26 + (reduced ? 0 : (time - previewStart) * .44);
         hero.root.scale.setScalar(aspect >= 1.15 ? 1.30 : .94);
         pose(hero, { time, idle: reduced ? 0 : 1 });
         return;
@@ -318,7 +319,9 @@ export function createThreeRenderer(T, canvas, labels) {
       const staticView = snapshot.state === 'paused' || snapshot.state === 'upgrade'
         || ((snapshot.state === 'menu' || snapshot.state === 'mode') && settings.reduced)
         || (snapshot.state === 'end' && time / 1000 - endTime > .53);
-      if (!changed && !resize && (staticView || (cap30 && time - lastRender < 30) || time < nextRender)) return;
+      const reserveFrame = prioritizeTracking && yieldToTracking;
+      yieldToTracking = false;
+      if (!changed && !resize && (reserveFrame || staticView || (cap30 && time - lastRender < 30) || time < nextRender)) return;
       lastRender = time;
       if (resize) size(tier);
       const seconds = time / 1000;
@@ -327,6 +330,9 @@ export function createThreeRenderer(T, canvas, labels) {
         previousLane = snapshot.game?.lane ?? 1;
       }
       if (snapshot.state === 'end' && previousState !== 'end') endTime = seconds;
+      if (snapshot.chosen !== previousChoice || (snapshot.state === 'menu' && previousState !== 'menu')) {
+        previewStart = seconds;
+      }
       previousChoice = snapshot.chosen;
       previousSettings = settings;
       previousGame = snapshot.game;
@@ -356,6 +362,9 @@ export function createThreeRenderer(T, canvas, labels) {
       // An expensive submission yields extra time to simulation, camera inference
       // and browser input before issuing another draw on a congested main thread.
       nextRender = cpu > 22 ? performance.now() + Math.min(52, cpu * .85) : 0;
+      // A late animation callback can already be past nextRender. Leave a
+      // separate callback for camera inference when Auto detects contention.
+      yieldToTracking = prioritizeTracking && (cpu > 22 || budget > 27);
       measured = previousRender === undefined ? cpu : measured * .94 + cpu * .06;
       if (previousRender === undefined || time - previousRender >= 500) {
         previousRender = time;
