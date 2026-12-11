@@ -953,7 +953,7 @@ def verify_boss_battle(browser, base):
       const forms = new Set();
       const showcased = [['cleave', 'meteor'], ['eruption', 'singularity'], ['void']];
       let radiantBlocks = 0;
-      for (let i = 0; i < 1800 && inspectGame().state === 'play'; i++) {
+      for (let i = 0; i < 2100 && inspectGame().state === 'play'; i++) {
         const next = game.shots.find(s => s.attack === 'colossus' && s.lane === null && s.duration - s.life <= .15);
         if (next) playerActions.blockOn('test');
         else {
@@ -1043,10 +1043,15 @@ def verify_boss_awakenings(browser, base):
     assert page.evaluate('inspectGame().game.bossAwakening.elapsed') == paused
     assert page.evaluate('(() => { const {game} = inspectGame(); return [game.time, game.hp]; })()') == opening
     page.locator('#retry').tap()
+    wait_game(page, 'game.bossAwakening?.elapsed >= 2')
+    expect(page.locator('[data-action=cast]')).to_be_disabled()
+    assert page.evaluate('(() => { const {game} = inspectGame(); return [game.time, game.hp]; })()') == opening
     wait_game(page, "state === 'play' && !game.bossAwakening && game.enemies[0].move === 'eruption'")
-    page.evaluate("() => { const {game} = inspectGame(); game.enemies[0].hp = 1; }")
+    page.evaluate("() => { inspectGame().game.enemies[0].hp = 1; }")
     expect(page.locator('#bossTransformName')).to_have_text('Void Incarnate')
     expect(page.locator('#bossTransformStage')).to_contain_text('33%')
+    wait_game(page, 'game.bossAwakening?.elapsed >= 2')
+    expect(page.locator('[data-action=cast]')).to_be_disabled()
     wait_game(page, "!game.bossAwakening && game.enemies[0].move === 'void'")
     page.evaluate('() => { inspectGame().game.hp = 0; }')
     page.locator('#retry').tap()

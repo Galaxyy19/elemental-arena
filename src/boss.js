@@ -1,4 +1,4 @@
-import { clamp, lanes, playerY } from './shared.js';
+import { lanes, playerY } from './shared.js';
 
 export const BOSS_NAME = 'Rift Colossus';
 export const BOSS_BUDGET = 150;
@@ -10,10 +10,10 @@ export const BOSS_DIFFICULTIES = {
 
 export const BOSS_FORMS = [
   { name: 'Rift Colossus', color: '#ffa9cc', recovery: 1.70, windScale: 1, damage: 1 },
-  { name: 'Obsidian Ascendant', color: '#ffb65e', threshold: .66, duration: 2.35,
-    reveal: .46, attack: 'eruption', recovery: 1.42, windScale: .94, damage: 1.13 },
-  { name: 'Void Incarnate', color: '#beadff', threshold: .33, duration: 2.60,
-    reveal: .49, attack: 'void', recovery: 1.18, windScale: .87, damage: 1.27 }
+  { name: 'Obsidian Ascendant', color: '#ffb65e', threshold: .66, duration: 4,
+    reveal: .44, attack: 'eruption', recovery: 1.42, windScale: .94, damage: 1.13 },
+  { name: 'Void Incarnate', color: '#beadff', threshold: .33, duration: 4.35,
+    reveal: .46, attack: 'void', recovery: 1.18, windScale: .87, damage: 1.27 }
 ];
 export const BOSS_MOVES = {
   cleave: { name: 'Rift Cleave', cue: 'Find the unmarked lane', color: '#ffa9cc', wind: 1.09, damage: 28, flights: [.48, .52] },
@@ -54,16 +54,6 @@ export function bossAppearance(game) {
   const shift = game.bossAwakening;
   if (shift && shift.elapsed / shift.duration < BOSS_FORMS[shift.phase - 1].reveal) return shift.phase - 1;
   return game.enemies[0]?.phase ?? 1;
-}
-
-export function awakeningZoom(shift) {
-  if (!shift) return 0;
-  const p = shift.elapsed / shift.duration;
-  const ease = value => {
-    const x = clamp(value, 0, 1);
-    return x * x * (3 - 2 * x);
-  };
-  return ease(p / .26) * ease((1 - p) / .24);
 }
 
 export function tickColossus(boss, lane, dt, { pace, telegraph }) {
