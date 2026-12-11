@@ -104,7 +104,11 @@ def wait_game(page, expression):
     page.wait_for_function(f'() => {{ const {{game, state, chosen}} = inspectGame(); return {expression}; }}')
 
 
-def motion_page(browser, base, errors):
+def enter_waves(page):
+    page.locator('#wavesMode').click()
+
+
+def motion_page(browser, base, errors, waves=True):
     page = browser.new_page()
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.add_init_script(FAKE_CAMERA)
@@ -113,6 +117,8 @@ def motion_page(browser, base, errors):
         headers={'Access-Control-Allow-Origin': '*'}, body=FAKE_DETECTOR))
     page.goto(base)
     page.evaluate("async () => { window.inspectGame = (await import('/src/game.js')).getGameState; }")
+    if waves:
+        enter_waves(page)
     page.locator('#motionToggle').click()
     return page
 
@@ -361,6 +367,22 @@ def verify_camera_lifecycle(browser, base, errors):
     page.close()
 
 
+def verify_motion_boss_menu(browser, base, errors):
+    page = motion_page(browser, base, errors, waves=False)
+    page.locator('#cameraStart').click()
+    wait_calibrated(page)
+    set_pose(page, 'right')
+    expect(page.locator('#bossMode')).to_have_class('motion-selected')
+    set_pose(page, 'neutral')
+    page.wait_for_timeout(450)
+    set_pose(page, 'confirm')
+    wait_game(page, "state === 'upgrade' && game.mode === 'boss' && game.spirits === 150")
+    expect(page.locator('#shopTitle')).to_have_text('Build for Boss Battle')
+    page.wait_for_timeout(450)
+    assert page.evaluate("inspectGame().state === 'upgrade'")
+    page.close()
+
+
 def verify_camera_failures(browser, base, errors):
     page = motion_page(browser, base, errors)
     page.locator('#start').click()
@@ -450,6 +472,7 @@ def play_with_touch(browser, base, errors):
     page = browser.new_page(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True)
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.goto(base)
+    enter_waves(page)
     page.evaluate("async () => { window.inspectGame = (await import('/src/game.js')).getGameState; }")
     page.locator('#difficulty').select_option('casual')
     page.locator('#start').tap()
@@ -875,6 +898,90 @@ def verify_buddy_upgrades(browser, base):
     page.close()
 
 
+def verify_boss_battle(browser, base):
+    page = browser.new_page(viewport={'width': 844, 'height': 390}, is_mobile=True, has_touch=True)
+    page.goto(base)
+    page.evaluate("async () => { window.inspectGame = (await import('/src/game.js')).getGameState; }")
+    expect(page.locator('#modeMenu')).to_be_visible()
+    page.locator('#bossMode').tap()
+    expect(page.locator('#shopBalance')).to_have_text('150 Spirits')
+    expect(page.locator('#shopTitle')).to_have_text('Build for Boss Battle')
+    page.locator('[data-element=earth]').tap()
+    page.locator('[data-buddy=thornback]').tap()
+    page.locator('[data-blend=quake]').tap()
+    page.locator('[data-upgrade=buddy]').tap()
+    page.locator('[data-upgrade=buddy]').tap()
+    page.locator('[data-upgrade=special]').tap()
+    page.locator('[data-upgrade=special]').tap()
+    page.locator('[data-upgrade=power]').tap()
+    expect(page.locator('#shopBalance')).to_have_text('7 Spirits')
+    expect(page.locator('[data-upgrade=power]')).to_be_disabled()
+    page.locator('#viewStats').tap()
+    expect(page.locator('#statsSpecial')).to_contain_text('Monolith Rise · Lv. 3')
+    expect(page.locator('#statsBuddy')).to_contain_text('Thornback · Lv. 3')
+    expect(page.locator('#statsBlend')).to_contain_text('Thunderquake')
+    page.locator('#leaveShop').tap()
+    wait_game(page, "state === 'play' && game.mode === 'boss' && game.enemies.length === 1")
+    expect(page.locator('#bossHud')).to_be_visible()
+    expect(page.locator('#spiritShop')).to_be_disabled()
+    check_landscape_layout(page)
+    page.locator('#pause').tap()
+    wait_game(page, "state === 'paused'")
+    assert_frozen(page)
+    page.locator('#retry').tap()
+    wait_game(page, "state === 'play' && game.enemies[0].type === 'colossus'")
+    results = page.evaluate("""async () => {
+      const {playerActions, update} = await import('/src/game.js');
+      const {bossImpacts} = await import('/src/presentation.js');
+      const {game} = inspectGame();
+      const [boss] = game.enemies;
+      const seen = new Set();
+      let radiantBlocks = 0;
+      for (let i = 0; i < 1800 && inspectGame().state === 'play'; i++) {
+        const next = game.shots.find(s => s.attack === 'colossus' && s.lane === null && s.duration - s.life <= .15);
+        if (next) playerActions.blockOn('test');
+        else {
+          playerActions.blockOff('test');
+          const threats = game.shots.filter(s => s.attack === 'colossus' && s.lane !== null && s.duration - s.life <= .20);
+          if (threats.some(s => s.lane === game.lane)) {
+            const options = [0, 1, 2].filter(lane => !threats.some(s => s.lane === lane));
+            if (options.length) playerActions.act(options[0] < game.lane ? 'left' : 'right');
+          }
+          if (game.charge === 100 && game.time > 10 && !game.shots.some(s => s.lane === null)) playerActions.act('special');
+          playerActions.act('cast');
+        }
+        const before = game.perfect;
+        update(.033);
+        if (game.perfect > before && next) radiantBlocks++;
+        for (const impact of bossImpacts(game)) seen.add(impact.move);
+      }
+      return [game.won, game.kills, [...seen].sort(), radiantBlocks > 0, game.enemies.length];
+    }""")
+    assert results == [True, 1, ['cleave', 'meteor', 'singularity'], True, 0], results
+    expect(page.locator('#endTitle')).to_have_text('Rift Colossus defeated')
+    assert page.evaluate("localStorage.getItem('elementalArenaBest2:normal')") is None
+    page.locator('#retry').tap()
+    wait_game(page, "state === 'play' && game.hp === game.maxHp && game.spirits === 7 && game.buddyLevel === 3 && game.specialLevel === 3")
+    page.evaluate('() => { inspectGame().game.hp = 0; }')
+    expect(page.locator('#endTitle')).to_have_text('The Colossus wins')
+    page.locator('#editBuild').tap()
+    expect(page.locator('#shopBalance')).to_have_text('7 Spirits')
+    page.locator('[data-element=fire]').tap()
+    wait_game(page, "chosen === 'fire' && game.blend === null && game.specialLevel === 3 && game.buddyLevel === 3")
+    expect(page.locator('#shopBalance')).to_have_text('7 Spirits')
+    page.locator('[data-blend=plasma]').tap()
+    wait_game(page, "game.blend === 'plasma'")
+    page.locator('#buildReset').tap()
+    expect(page.locator('#shopBalance')).to_have_text('150 Spirits')
+    page.locator('#buildBack').tap()
+    expect(page.locator('#modeMenu')).to_be_visible()
+    page.locator('#wavesMode').tap()
+    page.locator('#start').tap()
+    wait_game(page, "state === 'play' && game.mode === 'waves' && game.wave === 1 && game.spirits === 0")
+    expect(page.locator('#bossHud')).to_be_hidden()
+    page.close()
+
+
 def verify_elemental_audio(browser, base):
     page = browser.new_page()
     page.goto(base)
@@ -937,6 +1044,10 @@ def main():
         print(f'{engine}: verify_spirit_buddies passed', flush=True)
         verify_buddy_upgrades(classic, base)
         print(f'{engine}: verify_buddy_upgrades passed', flush=True)
+        verify_motion_boss_menu(classic, base, errors)
+        print(f'{engine}: verify_motion_boss_menu passed', flush=True)
+        verify_boss_battle(classic, base)
+        print(f'{engine}: verify_boss_battle passed', flush=True)
         verify_elemental_audio(classic, base)
         print(f'{engine}: verify_elemental_audio passed', flush=True)
         assert not errors, errors

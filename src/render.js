@@ -1,7 +1,8 @@
 import { clamp, lanes, playerY as py } from './shared.js';
 import { E } from './rules.js';
 import { BUDDIES, BUDDY_OFFSET } from './buddies.js';
-import { buddyAttack, specialEvent, specialWorld } from './presentation.js';
+import { BOSS_MOVES, bossWarnings } from './boss.js';
+import { bossImpacts, buddyAttack, specialEvent, specialWorld } from './presentation.js';
 
 export function createCanvasRenderer(canvas) {
   const ctx = canvas.getContext('2d');
@@ -348,6 +349,91 @@ export function createCanvasRenderer(canvas) {
     ctx.restore();
   }
 
+  function colossus(boss, reduced) {
+    const { x, y } = boss;
+    const tint = boss.move && boss.wind > 0 ? BOSS_MOVES[boss.move].color : '#f88bb8';
+    const stone = boss.flash > 0 ? '#beaab3' : '#444055';
+    ctx.save();
+    ctx.translate(x, y + 31);
+    ellipse(0, 10, 83, 15, '#110e1bd1');
+    poly([[-64, -77], [-46, -92], [46, -92], [64, -77], [49, -12], [18, 12], [-18, 12], [-49, -12]], '#2a2438');
+    for (const side of [-1, 1]) {
+      poly([[side * 13, -25], [side * 43, -26], [side * 49, 12], [side * 14, 13]], stone);
+      poly([[side * 42, -89], [side * 81, -95], [side * 99, -62], [side * 58, -50]], stone);
+      poly([[side * 51, -82], [side * 82, -91], [side * 73, -111], [side * 66, -92]], '#d28376');
+      poly([[side * 68, -56], [side * 97, -62], [side * 92, -26], [side * 65, -27]], '#6b4353');
+      line(side * 73, -49, side * 86, -32, tint, 4);
+      poly([[side * 17, -90], [side * 40, -99], [side * 44, -127], [side * 27, -111]], '#c28667');
+    }
+    poly([[-51, -78], [-36, -94], [36, -94], [51, -78], [33, -38], [0, -22], [-33, -38]], stone);
+    poly([[-26, -102], [-20, -119], [20, -119], [26, -102], [18, -89], [-18, -89]], '#372a42');
+    line(-14, -104, 14, -104, tint, 4);
+    ctx.lineWidth = 3;
+    ellipse(0, -132, 37, 10, '#4e2b6170', tint);
+    orb(0, -63, boss.wind > 0 && !reduced ? 8 + 11 * (1 - boss.wind / boss.windMax) : 8, tint);
+    ctx.restore();
+  }
+
+  function bossProjectile(shot, p, reduced) {
+    const tint = BOSS_MOVES[shot.move].color;
+    const { tx, ty } = shot;
+    if (shot.move === 'meteor') {
+      const x = tx + (shot.lane - 1) * 96 * (1 - p), y = ty - 340 * (1 - p * p);
+      for (let i = 6; i > 0; i--) {
+        if (reduced && i % 2) continue;
+        const tail = i * 9;
+        ellipse(x + (shot.lane - 1) * tail * .31, y - tail, 20 - i * 2, 17 - i * 2,
+          i % 2 ? '#ff722888' : '#ffb35dbb');
+      }
+      poly([[x - 21, y - 8], [x - 12, y - 21], [x + 12, y - 19], [x + 22, y + 5], [x + 4, y + 19], [x - 15, y + 16]], '#753040');
+      orb(x, y, 12, tint);
+    } else if (shot.move === 'cleave') {
+      const y = shot.y + (ty - shot.y) * p;
+      poly([[tx - 73, y - 21], [tx - 32, y + 6], [tx + 20, y + 9], [tx + 72, y - 16],
+        [tx + 42, y + 22], [tx - 4, y + 34], [tx - 47, y + 21]], '#9a4c83');
+      line(tx - 58, y - 4, tx + 49, y + 11, tint, 8);
+      line(tx - 39, y + 2, tx + 44, y + 11, '#fff0db', 3);
+    } else {
+      ctx.lineWidth = 7;
+      ellipse(480, shot.y + p * 130, 45 + 380 * p, 16 + 120 * p, '#8e56c82e', tint);
+      ctx.lineWidth = 2;
+      ellipse(480, shot.y + p * 128, 35 + 325 * p, 12 + 101 * p, null, '#f7dcff');
+    }
+  }
+
+  function bossStage(game, reduced) {
+    const health = game.enemies[0];
+    ctx.fillStyle = health?.phase === 3 ? '#ad528e25' : '#7c458319';
+    ctx.fillRect(0, 0, W, H);
+    bossWarnings(game).forEach((remaining, lane) => {
+      if (!Number.isFinite(remaining)) return;
+      const x = lanes[lane], tint = remaining < .26 ? '#ffdeb8' : '#ff9da5';
+      ctx.fillStyle = '#da4a5f48';
+      ctx.fillRect(x - 49, 159, 98, 249);
+      line(x - 42, 211, x - 42, py + 19, tint, 3);
+      line(x + 42, 211, x + 42, py + 19, tint, 3);
+      ellipse(x, py + 16, 48, 18, '#b8425c7e', tint);
+      label('!', x, py + 24, '#fff0d6', 27);
+    });
+    for (const event of bossImpacts(game)) {
+      const progress = (game.time - event.time) / .65;
+      if (progress >= 1) continue;
+      const wide = event.lane === null;
+      const radius = (wide ? 170 : 35) + progress * (wide ? 220 : 82);
+      const tint = BOSS_MOVES[event.move].color;
+      ctx.save();
+      ctx.globalAlpha = 1 - progress;
+      ctx.lineWidth = 4;
+      ellipse(event.x, event.y + 16, radius, 14 + progress * 19, `${tint}44`, tint);
+      for (let i = 0; i < (reduced ? 5 : 10); i++) {
+        const angle = i * 2.3999;
+        const x = event.x + Math.cos(angle) * radius, y = event.y - 18 - progress * (18 + i * 3);
+        poly([[x - 5, y + 7], [x + 1, y - 13], [x + 6, y + 4]], tint);
+      }
+      ctx.restore();
+    }
+  }
+
   function render(t, { game: g, chosen }, settings) {
     arena(t);
     const e = E[chosen];
@@ -357,7 +443,12 @@ export function createCanvasRenderer(canvas) {
     }
     const reduced = settings?.reduced ?? reducedMotion.matches;
     drawSpecialWorld(g, reduced);
+    if (g.mode === 'boss') bossStage(g, reduced);
     for (const a of g.enemies) {
+      if (a.type === 'colossus') {
+        colossus(a, reduced);
+        continue;
+      }
       if (a.wind > 0) {
         for (const lane of a.targets) {
           let x = lanes[lane];
@@ -386,6 +477,10 @@ export function createCanvasRenderer(canvas) {
     }
     for (const s of g.shots) {
       let p = clamp(s.life/s.duration, 0, 1), x = s.x+(s.tx-s.x)*p, y = s.y+(s.ty-s.y)*p, px = s.x+(s.tx-s.x)*Math.max(0, p-.17), pyy = s.y+(s.ty-s.y)*Math.max(0, p-.17);
+      if (s.attack === 'colossus') {
+        bossProjectile(s, p, reduced);
+        continue;
+      }
       let col = s.kind === 'enemy' ? (s.attack === 'charger' ? '#81f0b0': s.attack === 'guardian' ? '#ffc470': '#ff8aa1'): E[s.element].color;
       line(px, pyy, x, y, col+'88', 7);
       line(px, pyy, x, y, col, 2);

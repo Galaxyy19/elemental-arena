@@ -10,6 +10,17 @@ export function recordChain(game, from, to) {
 
 export const chainEvents = game => arcs.get(game) ?? [];
 
+const colossusImpacts = new WeakMap();
+
+export function recordBossImpact(game, shot) {
+  let events = colossusImpacts.get(game);
+  if (!events) colossusImpacts.set(game, events = []);
+  if (events.length === 6) events.shift();
+  events.push({ move: shot.move, lane: shot.lane, x: shot.tx, y: shot.ty, time: game.time });
+}
+
+export const bossImpacts = game => colossusImpacts.get(game) ?? [];
+
 const buddyAttacks = new WeakMap();
 
 export function recordBuddyAttack(game, primary, victims) {

@@ -12,9 +12,9 @@
 <div class="game-screen">
 <header>
 <div>
-<div class="eyebrow">Survival / The 3D Update 0.4</div>
+<div class="eyebrow">The 3D Update 0.4</div>
 <h1>Elemental Arena</h1>
-<p>Master your element. Build your power. Survive the Colosseum.</p>
+<p>Master your element. Build your power. Enter the Colosseum.</p>
 </div>
 <div class="settings">
 <button id="motionToggle" aria-controls="motionPanel" aria-expanded="false">Motion</button>
@@ -42,7 +42,7 @@
 </div>
 </div>
 <div class="stat">
-<label>Wave</label>
+<label id="roundLabel">Wave</label>
 <div class="value" id="wave">1</div>
 </div>
 <div class="stat">
@@ -79,11 +79,33 @@
 </canvas>
 <canvas id="arena3d" width="960" height="500" hidden aria-label="3D arena combat field"></canvas>
 <div id="combatLabels" aria-hidden="true" hidden></div>
-<div class="overlay" id="menu">
+<section id="bossHud" class="boss-hud" aria-label="Rift Colossus status" hidden>
+<div class="boss-hud-heading"><strong>Rift Colossus</strong><span id="bossPhase"></span></div>
+<progress id="bossHealth" aria-label="Boss health" value="100" max="100"></progress>
+<div id="bossWarning" role="status"></div>
+</section>
+<div class="overlay mode-menu" id="modeMenu" aria-labelledby="modeTitle">
+<div class="mode-panel">
+<h2 id="modeTitle">Choose your battle</h2>
+<div class="mode-cards" id="modeChoices">
+<button type="button" id="wavesMode">
+<span class="mode-symbol" aria-hidden="true">≋</span>
+<strong>Waves</strong><small>Survive waves of enemies and spend the Spirits you earn.</small>
+</button>
+<button type="button" id="bossMode">
+<span class="mode-symbol" aria-hidden="true">✷</span>
+<strong>Boss Battle</strong><small>Build with 150 Spirits, then face the Rift Colossus one-on-one.</small>
+</button>
+</div>
+</div>
+</div>
+<div class="overlay" id="menu" hidden>
 <div class="panel">
 <div class="eyebrow">The Elemental Colosseum</div>
 <h2>Choose your power</h2>
 <p>Cast spells, block incoming attacks and dodge between lanes. Survive as many waves as you can.</p>
+<div id="waveSetup">
+<div id="elementSetup">
 <div class="choices" id="choices" role="group" aria-label="Choose element">
 </div>
 <div id="loadout" class="loadout">
@@ -96,7 +118,10 @@
 <option value="master">Master</option>
 </select>
 </div>
+</div>
+</div>
 <button id="start" class="primary">Enter arena</button>
+<button id="wavesBack" type="button">Main menu</button>
 <p>Hold Cast to repeat • Time shields for perfect blocks</p>
 </div>
 </div>
@@ -112,6 +137,7 @@
 </div>
 </div>
 <div class="shop-body" id="shopBrowse">
+<div id="buildSetup" hidden></div>
 <div id="upgrades">
 <section class="shop-section" aria-labelledby="buddyChoicesTitle" hidden>
 <h3 id="buddyChoicesTitle">Choose a spirit buddy</h3>
@@ -138,7 +164,7 @@
 <section aria-labelledby="runStatsTitle">
 <h4 id="runStatsTitle">Progress</h4>
 <dl>
-<div><dt>Wave</dt><dd id="statsWave"></dd></div>
+<div><dt id="statsWaveLabel">Wave</dt><dd id="statsWave"></dd></div>
 <div><dt>Score</dt><dd id="statsScore"></dd></div>
 <div><dt>Enemies defeated</dt><dd id="statsKills"></dd></div>
 <div><dt>Perfect blocks</dt><dd id="statsPerfect"></dd></div>
@@ -164,6 +190,10 @@
 </div>
 </div>
 <div class="shop-actions">
+<div class="build-actions" id="buildActions" hidden>
+<button type="button" id="buildBack">Main menu</button>
+<button type="button" id="buildReset">Reset build</button>
+</div>
 <button type="button" id="viewStats" aria-controls="shopStats" aria-expanded="false">View stats</button>
 <button type="button" class="primary" id="leaveShop">Next wave</button>
 </div>
@@ -176,6 +206,7 @@
 <p id="result">
 </p>
 <button id="retry" class="primary">Play again</button> <button id="choose">Choose element</button>
+<button id="editBuild" type="button" hidden>Edit build</button>
 </div>
 </div>
 </div>

@@ -6,7 +6,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
-from test_motion import check_landscape_layout, motion_page, serve, set_pose, wait_calibrated, wait_game
+from test_motion import check_landscape_layout, enter_waves, motion_page, serve, set_pose, wait_calibrated, wait_game
 
 THREE = 'https://unpkg.com/three@0.170.0/build/three.module.min.js'
 LOCAL_THREE = os.environ.get('THREE_MODULE_PATH')
@@ -45,6 +45,7 @@ def combat(browser, base, errors):
     page.goto(base)
     wait_renderer(page, '3d')
     expect(page.locator('#arena3d')).to_have_attribute('data-textures', '3')
+    enter_waves(page)
     inspect(page)
     health_before = []
     for element in ('fire', 'water', 'earth', 'lightning'):
@@ -182,6 +183,7 @@ def failures(browser, base):
     page.goto(base)
     wait_renderer(page, '2d')
     expect(page.locator('#graphicsStatus')).to_contain_text('could not start', timeout=20000)
+    enter_waves(page)
     page.locator('#start').click()
     inspect(page)
     wait_game(page, "game.enemies.length > 0 && state === 'play'")
@@ -337,6 +339,46 @@ def spirit_buddies(browser, base, errors):
     print('All three spirit buddy attacks rendered in 3D, with the choice preserved through renderer switches.', flush=True)
 
 
+def boss_battle(browser, base, errors):
+    context = browser.new_context(viewport={'width': 844, 'height': 390}, device_scale_factor=1, has_touch=True)
+    configure(context)
+    page = context.new_page()
+    page.on('pageerror', lambda error: errors.append(str(error)))
+    page.goto(base)
+    wait_renderer(page, '3d')
+    inspect(page)
+    save(page, 'main-menu')
+    page.locator('#bossMode').tap()
+    expect(page.locator('#shopBalance')).to_have_text('150 Spirits')
+    page.set_viewport_size({'width': 390, 'height': 844})
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    save(page, 'boss-build')
+    page.set_viewport_size({'width': 844, 'height': 390})
+    page.locator('#leaveShop').tap()
+    wait_game(page, "state === 'play' && game.enemies[0]?.type === 'colossus'")
+    check_landscape_layout(page)
+    for phase, move in [(1, 'cleave'), (3, 'meteor'), (2, 'singularity')]:
+        page.evaluate("""phase => {
+          const {game} = inspectGame(), boss = game.enemies[0];
+          boss.hp = boss.max * [1, .49, .24][phase - 1];
+          Object.assign(boss, {timer: .025, wind: 0, sequence: 0});
+          game.shots = [];
+          game.hp = game.maxHp;
+        }""", phase)
+        expect(page.locator('#bossPhase')).to_contain_text(f'Phase {phase}')
+        wait_game(page, f"game.shots.some(s => s.move === '{move}' && s.life >= .31)")
+        wait_renderer(page, '3d')
+        save(page, f'boss-{move}')
+    page.locator('.graphics summary').click()
+    page.locator('#rendererChoice').select_option('2d')
+    wait_renderer(page, '2d')
+    wait_game(page, "game.enemies.length === 1 && game.mode === 'boss'")
+    page.locator('#rendererChoice').select_option('3d')
+    wait_renderer(page, '3d')
+    context.close()
+    print('Boss rendering, mobile layout, three attack patterns and renderer switching passed.', flush=True)
+
+
 def main():
     with serve() as base, sync_playwright() as playwright:
         browser = playwright.chromium.launch(
@@ -349,11 +391,13 @@ def main():
             combat(browser, base, errors)
             blends(browser, base, errors)
             spirit_buddies(browser, base, errors)
+            boss_battle(browser, base, errors)
         else:
             failures(browser, base)
             combat(browser, base, errors)
             blends(browser, base, errors)
             spirit_buddies(browser, base, errors)
+            boss_battle(browser, base, errors)
             motion(browser, base, errors)
         assert not errors, errors
         browser.close()
