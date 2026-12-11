@@ -44,6 +44,7 @@ def combat(browser, base, errors):
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.goto(base)
     wait_renderer(page, '3d')
+    expect(page.locator('#arena3d')).to_have_attribute('data-textures', '3')
     inspect(page)
     health_before = []
     for element in ('fire', 'water', 'earth', 'lightning'):
@@ -100,7 +101,9 @@ def combat(browser, base, errors):
         page.evaluate("() => { inspectGame().game.hp = 0; }")
         wait_game(page, "state === 'end'")
         page.wait_for_timeout(575)
-        health_before.append(page.locator('#arena3d').get_attribute('data-geometries'))
+        canvas = page.locator('#arena3d')
+        expect(canvas).to_have_attribute('data-textures', '3')
+        health_before.append(canvas.get_attribute('data-geometries'))
         page.locator('#choose').click()
         wait_game(page, "state === 'menu'")
     assert all(int(value) <= 25 for value in health_before), health_before
@@ -119,6 +122,7 @@ def combat(browser, base, errors):
         wait_game(page, "state === 'play' && game.lane === 2")
         page.locator('#rendererChoice').select_option('3d')
         wait_renderer(page, '3d')
+        expect(page.locator('#arena3d')).to_have_attribute('data-textures', '3')
         old_canvas = page.locator('#arena3d').element_handle()
         assert page.locator('#combatLabels > div').count() == 30
         wait_game(page, "state === 'play' && game.lane === 2")
@@ -152,7 +156,9 @@ def combat(browser, base, errors):
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
         assert page.locator('#arena3d').bounding_box()['height'] > 120
         wait_renderer(page, '3d')
-        if width == 844:
+        if width == 390:
+            save(page, 'portrait')
+        elif width == 844:
             layout = check_landscape_layout(page)
             page.locator('.graphics summary').click()
             check_landscape_layout(page)

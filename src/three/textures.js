@@ -1,0 +1,137 @@
+// These small textures are baked once per renderer. The seeded pattern keeps
+// the arena artwork consistent across graphics settings and replays.
+function noise(seed) {
+  return () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+}
+
+function bake(T, own, width, height, draw, tiled = false) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  draw(canvas.getContext('2d'), width, height);
+  const texture = own(new T.CanvasTexture(canvas));
+  texture.colorSpace = T.SRGBColorSpace;
+  if (tiled) texture.wrapS = texture.wrapT = T.RepeatWrapping;
+  return texture;
+}
+
+export function stoneTexture(T, own) {
+  return bake(T, own, 256, 256, (ctx, size) => {
+    const rand = noise(537);
+    ctx.fillStyle = '#d5d5d5';
+    ctx.fillRect(0, 0, size, size);
+    for (let i = 0; i < 160; i++) {
+      const x = rand() * size, y = rand() * size, radius = 6 + rand() * 41;
+      const shade = i % 2 ? '0,0,0' : '255,255,255';
+      // Wrap broad mineral patches over the edges for masonry with tiled UVs.
+      for (let row = -1; row <= 1; row++) {
+        for (let col = -1; col <= 1; col++) {
+          const px = x + col * size, py = y + row * size;
+          if (px + radius < 0 || py + radius < 0 || px - radius > size || py - radius > size) continue;
+          const patch = ctx.createRadialGradient(px, py, 0, px, py, radius);
+          patch.addColorStop(0, `rgba(${shade},.095)`);
+          patch.addColorStop(1, `rgba(${shade},0)`);
+          ctx.fillStyle = patch;
+          ctx.fillRect(px - radius, py - radius, radius * 2, radius * 2);
+        }
+      }
+    }
+    for (let i = 0; i < 2650; i++) {
+      ctx.fillStyle = i % 2 ? 'rgba(40,40,40,.10)' : 'rgba(255,255,255,.18)';
+      ctx.fillRect(rand() * size, rand() * size, 1 + rand() * 3, 1 + rand() * 2);
+    }
+  }, true);
+}
+
+export function bannerTexture(T, own) {
+  return bake(T, own, 128, 256, ctx => {
+    const field = ctx.createLinearGradient(0, 0, 128, 0);
+    field.addColorStop(0, '#251d28');
+    field.addColorStop(.32, '#793538');
+    field.addColorStop(.6, '#48242e');
+    field.addColorStop(.83, '#8d4140');
+    field.addColorStop(1, '#43262d');
+    ctx.fillStyle = field;
+    ctx.fillRect(0, 0, 128, 256);
+    ctx.strokeStyle = '#d8ae69';
+    ctx.lineWidth = 5;
+    ctx.strokeRect(9, 6, 110, 250);
+    ctx.lineWidth = 2;
+    ctx.strokeRect(17, 14, 94, 242);
+    ctx.beginPath();
+    ctx.arc(64, 105, 34, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#e6bc75';
+    ctx.beginPath();
+    ctx.moveTo(64, 60);
+    ctx.lineTo(76, 93);
+    ctx.lineTo(102, 105);
+    ctx.lineTo(76, 117);
+    ctx.lineTo(64, 150);
+    ctx.lineTo(52, 117);
+    ctx.lineTo(26, 105);
+    ctx.lineTo(52, 93);
+    ctx.closePath();
+    ctx.fill();
+    for (let y = 165; y < 220; y += 16) {
+      const length = 48 - (y - 165) * .45;
+      ctx.fillRect(64 - length / 2, y, length, 3);
+    }
+    ctx.fillStyle = 'rgba(18,14,21,.16)';
+    for (let y = 0; y < 256; y += 3) ctx.fillRect(0, y, 128, 1);
+  });
+}
+
+export function skyTexture(T, own) {
+  return bake(T, own, 1024, 512, (ctx, width, height) => {
+    const rand = noise(413);
+    const horizon = ctx.createLinearGradient(0, 0, 0, height);
+    horizon.addColorStop(0, '#12182e');
+    horizon.addColorStop(.42, 'rgba(30,48,72,.60)');
+    horizon.addColorStop(.71, 'rgba(120,151,179,.47)');
+    horizon.addColorStop(1, 'rgba(112,151,178,.22)');
+    ctx.fillStyle = horizon;
+    ctx.fillRect(0, 0, width, height);
+    for (let i = 0; i < 150; i++) {
+      const x = rand() * width, y = rand() * height * .74;
+      ctx.fillStyle = `rgba(218,236,255,${.15 + rand() * .55})`;
+      ctx.fillRect(x, y, 1 + rand() * 1.6, 1 + rand() * 1.6);
+    }
+    const mx = 583, my = 297;
+    const halo = ctx.createRadialGradient(mx, my, 9, mx, my, 111);
+    halo.addColorStop(0, 'rgba(212,235,255,.57)');
+    halo.addColorStop(.35, 'rgba(142,200,245,.16)');
+    halo.addColorStop(1, 'rgba(142,200,245,0)');
+    ctx.fillStyle = halo;
+    ctx.fillRect(mx - 111, my - 111, 222, 222);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(mx, my, 26, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.fillStyle = '#e3e9ee';
+    ctx.fillRect(mx - 26, my - 26, 52, 52);
+    for (let i = 0; i < 13; i++) {
+      ctx.beginPath();
+      ctx.ellipse(mx + rand() * 42 - 21, my + rand() * 42 - 21, 2 + rand() * 7, 2 + rand() * 6, rand(), 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(119,154,184,.19)';
+      ctx.fill();
+    }
+    ctx.restore();
+    for (let i = 0; i < 36; i++) {
+      const x = rand() * width, y = 290 + rand() * 144, radius = 40 + rand() * 117;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(-.07);
+      ctx.scale(1, .13 + rand() * .14);
+      const cloud = ctx.createRadialGradient(0, 0, 0, 0, 0, radius);
+      cloud.addColorStop(0, 'rgba(145,172,201,.23)');
+      cloud.addColorStop(1, 'rgba(145,172,201,0)');
+      ctx.fillStyle = cloud;
+      ctx.fillRect(-radius, -radius, radius * 2, radius * 2);
+      ctx.restore();
+    }
+  });
+}

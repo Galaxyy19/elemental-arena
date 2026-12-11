@@ -45,6 +45,8 @@ After clearing wave 15, the Spirit Shop offers three compatible second elements.
 
 ## Graphics
 
+The 3D Colosseum features carved stone, tiered walls, heraldic banners, and a moonlit backdrop. Armor details distinguish the four warriors and enemy silhouettes, and elemental projectiles have their own trails. Directional chevrons mark threatened lanes during enemy windups.
+
 3D loads by default on WebGL 2-capable browsers. Use **Graphics** to choose Classic 2D, quality, reduced motion, and camera shake. A failed download, unavailable WebGL 2, or context loss falls back to 2D during the current match. Select 3D again to retry. Reduced motion keeps combat cues and disables camera shake even if the shake checkbox remains checked.
 
 - **Auto** begins at Medium and adapts the pixel budget and effects to measured animation-frame cadence. With motion active, it uses a smaller buffer to leave more time for pose inference.
