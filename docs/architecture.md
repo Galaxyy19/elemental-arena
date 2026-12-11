@@ -4,7 +4,10 @@
 
 `presentation.js` keeps a bounded, run-scoped record of the actual secondary targets hit by chain lightning. The game resolves damage in its original order. The renderer reads the event for the brief arc and never writes to the run or consumes an event needed by another renderer.
 
+`buddies.js` defines the wave-15 companion choices and targeting. The simulation advances companion cooldowns only during active combat with enemies. An impact stores one run-scoped snapshot of the actual targets in `presentation.js`, which both renderers read independently from special and blend effects.
+
 - `art.js` owns reusable geometry, materials, and articulated procedural rigs.
+- `warrior-detail.js` adds element-specific armor geometry. `buddy-art.js` creates companion models as needed and submits the chosen one through the same instance batches.
 - `colosseum.js` groups the carved masonry, terraces, flags, and floor inlays into instances and animates a bounded pool of environmental motes. The textured sky is a single backdrop that picks up each special's color.
 - `textures.js` bakes three original, deterministic textures for stone, banners, and the sky per renderer. The art resource tracker disposes of them on renderer switches. All graphics presets share the same textures, and the stone tiles share a material with per-instance tints.
 - `effects.js` reuses fixed-size instanced batches and a dynamic line buffer. Telegraphs are allocated before optional effects. No shadows, post-processing, or render-to-texture passes run during a match.

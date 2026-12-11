@@ -10,7 +10,8 @@ const CUES = {
   cast: { duration: .20, volume: .050, pitch: 1 },
   impact: { duration: .14, volume: .036, pitch: .70 },
   special: { duration: .62, volume: .084, pitch: .74 },
-  blend: { duration: .68, volume: .076, pitch: .85 }
+  blend: { duration: .68, volume: .076, pitch: .85 },
+  spirit: { duration: .41, volume: .065, pitch: 1.24 }
 };
 
 export function createGameAudio() {

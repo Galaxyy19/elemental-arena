@@ -1144,6 +1144,13 @@ canvas {
   border-color: var(--blend-color);
   background: linear-gradient(142deg, #313149, #162b36);
 }
+#upgrade .upgrade-grid button[data-buddy] {
+  border-color: var(--buddy-color);
+  background: linear-gradient(155deg, #2c3747, #162234 78%);
+}
+#upgrade button[data-buddy] strong, #upgrade button[data-buddy] b {
+  color: var(--buddy-color);
+}
 .controls.has-blend {
   grid-template-columns: repeat(6, minmax(0, 1fr));
 }
@@ -1151,7 +1158,7 @@ canvas {
   border-color: #79d3cf;
   background: #244759;
 }
-.controls .blend[hidden], #statsBlendRow[hidden] {
+.controls .blend[hidden], #statsBlendRow[hidden], #statsBuddyRow[hidden] {
   display: none;
 }
 @media (max-height: 500px) and (orientation: landscape) {

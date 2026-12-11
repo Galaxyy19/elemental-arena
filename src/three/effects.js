@@ -1,6 +1,7 @@
 import { PALETTES } from './art.js';
+import { BUDDIES, BUDDY_OFFSET } from '../buddies.js';
 import { LANE_X, PLAYER_Z, worldX, worldZ } from './colosseum.js';
-import { chainEvents, specialEvent } from '../presentation.js';
+import { buddyAttack, chainEvents, specialEvent } from '../presentation.js';
 
 export function createEffects(T, scene, art) {
   const { geo, flat, own } = art;
@@ -31,6 +32,15 @@ export function createEffects(T, scene, art) {
   const flames = pool(geo.wedge, vivid, 64);
   const vapor = pool(geo.facet, flat(0xffffff, { transparent: true, opacity: .28, depthWrite: false }), 24);
   const pools = [sparks, stones, shards, rings, marks, flames, vapor];
+  const tideRibbon = own(new T.BufferGeometry());
+  const tidePositions = new T.BufferAttribute(new Float32Array(42 * 3), 3).setUsage(T.DynamicDrawUsage);
+  const tideIndices = [];
+  for (let i = 0; i < 40; i += 2) tideIndices.push(i, i + 1, i + 2, i + 1, i + 3, i + 2);
+  tideRibbon.setIndex(tideIndices);
+  tideRibbon.setAttribute('position', tidePositions);
+  const tide = new T.Mesh(tideRibbon, flat(0x9cefff, { transparent: true, depthWrite: false, side: T.DoubleSide }));
+  tide.frustumCulled = false;
+  scene.add(tide);
   const phoenixOutline = new T.Shape();
   const wing = [
     [.24, .72], [.80, .45], [1.68, .76], [3.05, 1.54],
@@ -263,9 +273,83 @@ export function createEffects(T, scene, art) {
     }
   }
 
+  function spiritVisual(game, quality, reduced) {
+    const event = buddyAttack(game);
+    if (!event) return;
+    const p = (game.time - event.time) / event.duration;
+    const phase = reduced ? .36 : p;
+    const fade = Math.max(.03, 1 - p);
+    const tint = BUDDIES[event.id].color;
+    const px = worldX(event.primary.x), pz = worldZ(event.primary.y);
+    if (event.id === 'cinderfox') {
+      // Three luminous claw marks cut through the target as the tail of fire dissipates.
+      for (let i = -1; i <= 1; i++) {
+        const x = px + i * .49 + phase * .40, z = pz + i * .20;
+        add(shards, x, 1.28 + phase * .8 + i * .19, z, .23 * fade + .04, 1.58 * fade + .24,
+          .16 * fade + .02, tint, .32, -.25, -.63);
+        add(shards, x - .046, 1.34 + phase * .8 + i * .19, z + .095, .067 * fade, .99 * fade + .16,
+          .052, 0xffe6ae, .32, -.25, -.63);
+      }
+      const radius = .75 + phase * 2.9;
+      add(rings, px, .22, pz, radius, radius, fade * .46, 0xffc279, -Math.PI / 2);
+      const origin = worldX(event.x + BUDDY_OFFSET);
+      const count = reduced ? 3 : [6, 9, 13][quality];
+      for (let i = 0; i < count; i++) {
+        const f = .23 + i / count * .77;
+        const size = (.14 + f * .18) * fade;
+        add(flames, origin + (px - origin) * f, .33 + Math.sin(f * Math.PI) * .85 + phase * .6,
+          PLAYER_Z + (pz - PLAYER_Z) * f, size, size * 3.2, size, i % 3 ? 0xf48137 : 0xffe6a6, .38, f, .23);
+      }
+    } else if (event.id === 'moonjelly') {
+      const origin = worldX(event.x + BUDDY_OFFSET);
+      const front = PLAYER_Z - phase * 9;
+      const count = reduced ? 6 : [10, 15, 21][quality];
+      const spread = 1.1 + phase * 7.5;
+      tide.visible = true;
+      tide.material.opacity = fade * .72;
+      for (let i = 0; i <= 20; i++) {
+        const a = (i / 20 - .5) * Math.PI;
+        const cos = Math.cos(a), x = Math.sin(a) * spread + origin;
+        const z = front + (1 - cos) * 1.7;
+        tidePositions.setXYZ(i * 2, x, .31 + cos * .45, z);
+        tidePositions.setXYZ(i * 2 + 1, x, .17 + cos * .19, z + .46);
+      }
+      tidePositions.needsUpdate = true;
+      for (let i = 0; i < count; i++) {
+        const a = (i / (count - 1) - .5) * Math.PI;
+        const size = .064 + fade * (.10 + i % 3 * .035);
+        add(shards, origin + Math.sin(a) * spread, .35 + Math.cos(a) * .53,
+          front + (1 - Math.cos(a)) * 1.7, size, size * 3.3, size, i % 3 ? tint : 0xedffff, .38, -a, .30);
+      }
+      for (const target of event.targets) {
+        const x = worldX(target.x), z = worldZ(target.y), radius = .67 + phase * 1.5;
+        add(rings, x, .18, z, radius, radius, fade * .43, tint, -Math.PI / 2);
+        add(rings, x, .29, z, radius * .73, radius * .73, fade * .35, 0xded6ff, -Math.PI / 2);
+      }
+    } else {
+      const lift = Math.min(1, fade * 1.66);
+      const count = reduced ? 3 : quality === 0 ? 4 : 6;
+      for (const target of event.targets) {
+        const x = worldX(target.x), z = worldZ(target.y), radius = .78 + phase * 2.7;
+        add(rings, x, .17, z, radius, radius, fade * .52, tint, -Math.PI / 2);
+        for (let i = 0; i < count; i++) {
+          const a = i * Math.PI * 2 / count + .61;
+          const dx = x + Math.cos(a) * (.63 + phase * .61), dz = z + Math.sin(a) * (.63 + phase * .61);
+          const height = (.78 + i % 3 * .30) * lift;
+          add(stones, dx, height * .58, dz, .29, height, .31, 0x617653, .22, a, -.18);
+          add(shards, dx + .09, height * 1.23, dz, .12, height * .38, .13, tint, .34, a, -.32);
+          const crack = 1.16 + phase * .92;
+          add(shards, x + Math.cos(a) * crack, .22, z + Math.sin(a) * crack,
+            .075, .54 * fade, .09, 0xcfe39e, Math.PI / 2, Math.PI / 2 - a, 0);
+        }
+      }
+    }
+  }
+
   function sync(game, chosen, quality, reduced) {
     for (const { batch } of pools) batch.count = 0;
     phoenixForm.visible = false;
+    tide.visible = false;
     segments = 0;
     if (game) {
       const time = game.time;
@@ -277,6 +361,7 @@ export function createEffects(T, scene, art) {
       for (const shot of game.shots) projectile(shot, time, reduced ? 0 : quality, reduced);
       aura(game, chosen, reduced);
       specialVisual(game, quality, reduced);
+      spiritVisual(game, quality, reduced);
       for (const arc of chainEvents(game)) {
         if (time - arc.time > .21) continue;
         bolt(worldX(arc.from.x), 1.25, worldZ(arc.from.y), worldX(arc.to.x), 1.35, worldZ(arc.to.y), time, .36);

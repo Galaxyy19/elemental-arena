@@ -1,0 +1,53 @@
+// Shared geometry keeps the bespoke pieces in the same rig batches. Put most
+// of the ornament on the shoulders and back, which the combat camera sees.
+export function detailWarrior({ mesh, geo }, key, { upper, helm, cape, arms }, p) {
+  if (key === 'fire') {
+    for (const side of [-1, 1]) {
+      mesh(helm, geo.wedge, p.armor, side * .33, .34, -.16, .12, .49, .12).rotation.z = -side * .62;
+      mesh(helm, geo.gem, p.glow, side * .25, .09, -.22, .055, .22, .055).rotation.z = side * .27;
+      mesh(upper, geo.stone, p.trim, side * .47, -.01, 0, .22, .37, .31).rotation.z = side * -.42;
+      for (let i = 0; i < 3; i++) {
+        const x = side * (.16 + .075 * i), y = .46 - i * .19;
+        mesh(upper, geo.gem, p.glow, x, y, .299, .032, .18, .039).rotation.z = -side * (.29 + i * .22);
+        mesh(cape, geo.gem, p.glow, x, y, -.103, .030, .13, .015).rotation.z = side * (.40 + i * .22);
+      }
+    }
+  } else if (key === 'water') {
+    mesh(helm, geo.gem, p.glow, 0, .49, -.10, .12, .38, .13).rotation.x = -.37;
+    for (const side of [-1, 1]) {
+      mesh(helm, geo.gem, p.trim, side * .30, .23, -.07, .086, .34, .105).rotation.z = -side * .51;
+      const arm = arms[(side + 1) / 2];
+      for (let i = 0; i < 3; i++) {
+        mesh(arm, geo.gem, i === 1 ? p.glow : p.trim, side * (.19 + i * .057), .16 - i * .111,
+          -.20, .088, .30 - i * .041, .15).rotation.z = -side * (.47 + i * .36);
+      }
+      mesh(cape, geo.gem, p.glow, side * .27, .35, -.098, .042, .29, .029).rotation.z = side * .38;
+    }
+  } else if (key === 'earth') {
+    for (const side of [-1, 1]) {
+      mesh(helm, geo.stone, p.trim, side * .245, .17, -.09, .15, .24, .23).rotation.z = side * .35;
+      mesh(upper, geo.stone, p.trim, side * .36, .35, -.32, .27, .36, .24).rotation.z = -side * .3;
+      mesh(upper, geo.gem, p.glow, side * .38, .59, -.44, .103, .29, .119).rotation.z = -side * .5;
+      mesh(upper, geo.stone, p.armor, side * .50, -.02, -.10, .22, .36, .30);
+      const arm = arms[(side + 1) / 2];
+      mesh(arm, geo.stone, p.trim, side * .13, -.46, -.12, .21, .26, .23);
+      mesh(arm, geo.gem, p.glow, side * .18, -.43, -.30, .11, .16, .057);
+    }
+  } else if (key === 'lightning') {
+    for (const side of [-1, 1]) {
+      const fin = mesh(helm, geo.gem, p.trim, side * .245, .27, -.225, .10, .41, .12);
+      fin.rotation.set(-.55, 0, -side * .61);
+      const arm = arms[(side + 1) / 2];
+      mesh(arm, geo.gem, p.trim, side * .24, -.30, -.198, .107, .31, .084).rotation.z = side * .57;
+      mesh(arm, geo.gem, p.glow, side * .23, -.34, -.273, .043, .192, .028).rotation.z = side * .57;
+      mesh(cape, geo.gem, p.glow, side * .25, .46, -.102, .040, .23, .023).rotation.z = side * .63;
+      mesh(cape, geo.gem, p.glow, side * .17, .24, -.103, .035, .19, .024).rotation.z = -side * .60;
+    }
+  } else if (key === 'guardian') {
+    for (const side of [-1, 1]) {
+      mesh(helm, geo.wedge, p.trim, side * .18, .44, -.09, .11, .42, .10).rotation.z = -side * .23;
+      mesh(upper, geo.gem, p.trim, side * .43, -.05, .21, .21, .46, .10).rotation.z = side * .37;
+      mesh(upper, geo.gem, p.glow, side * .42, -.04, .29, .056, .20, .05).rotation.z = side * .37;
+    }
+  }
+}

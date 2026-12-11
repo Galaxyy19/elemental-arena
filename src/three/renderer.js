@@ -1,5 +1,6 @@
 import { specialEvent } from '../presentation.js';
 import { createArt } from './art.js';
+import { createBuddyArt } from './buddy-art.js';
 import { buildColosseum, PLAYER_Z, worldX, worldZ } from './colosseum.js';
 import { createEffects } from './effects.js';
 import { createSpecialWorld } from './special-world.js';
@@ -119,6 +120,7 @@ export function createThreeRenderer(T, canvas, labels) {
     const effects = createEffects(T, scene, art);
     overlay = labelLayer(T, labels);
     const rigs = art.rigBatch(scene);
+    const buddies = createBuddyArt(T, art);
     const players = {};
     for (const type of ['fire', 'water', 'earth', 'lightning']) {
       const actor = art.warrior(type);
@@ -300,6 +302,7 @@ export function createThreeRenderer(T, canvas, labels) {
       rigs.begin();
       rigs.add(players[snapshot.chosen].root);
       for (const actor of enemies.values()) rigs.add(actor.root);
+      buddies.sync(snapshot.game, rigs, settings.reduced);
       rigs.end();
       effects.sync(snapshot.game, snapshot.chosen, tier, settings.reduced);
       aim(activeTime, snapshot, settings);

@@ -1,6 +1,7 @@
 import { clamp, lanes, playerY as py } from './shared.js';
 import { E } from './rules.js';
-import { specialEvent, specialWorld } from './presentation.js';
+import { BUDDIES, BUDDY_OFFSET } from './buddies.js';
+import { buddyAttack, specialEvent, specialWorld } from './presentation.js';
 
 export function createCanvasRenderer(canvas) {
   const ctx = canvas.getContext('2d');
@@ -99,7 +100,7 @@ export function createCanvasRenderer(canvas) {
     }
     label('ELEMENTAL COLOSSEUM', 480, 28, '#d1dbef', 13);
   }
-  function character(x, y, c, enemy = false, heavy = false, flash = false) {
+  function character(x, y, c, enemy = false, heavy = false, flash = false, element) {
     let scale = heavy ? 1.35: 1;
     ctx.save();
     ctx.translate(x, y);
@@ -112,6 +113,20 @@ export function createCanvasRenderer(canvas) {
     line(14, -19, 29, -7, c, 8);
     ellipse(0, -39, 13, 15, flash ? '#fff': '#222d45', c);
     line(-6, -40, 6, -40, enemy ? '#ffd0d8': '#e4f2ff', 3);
+    for (const side of [-1, 1]) {
+      if (element === 'fire') {
+        poly([[side * 8, -47], [side * 17, -61], [side * 14, -43]], c);
+        line(side * 9, -11, side * 15, 1, '#ffb568', 2);
+      } else if (element === 'water') {
+        poly([[side * 14, -19], [side * 27, -35], [side * 27, -15], [side * 18, -11]], '#ceefff');
+      } else if (element === 'earth') {
+        poly([[side * 10, -25], [side * 24, -28], [side * 33, -15], [side * 20, -10]], '#55716d');
+        poly([[side * 18, -22], [side * 25, -33], [side * 27, -17]], c);
+      } else if (element === 'lightning') {
+        poly([[side * 7, -45], [side * 17, -59], [side * 16, -41], [side * 10, -39]], c);
+        line(side * 18, -14, side * 29, -6, '#ead4ff', 2);
+      }
+    }
     orb(enemy ? -29: 29, -9, 4, c);
     ctx.restore()
   }
@@ -127,6 +142,102 @@ export function createCanvasRenderer(canvas) {
     ctx.strokeStyle = tint;
     ctx.lineWidth = width;
     ctx.stroke();
+  }
+
+  function drawBuddy(game, reduced) {
+    const id = game.buddy;
+    if (!id) return;
+    const { color } = BUDDIES[id];
+    const x = game.x + BUDDY_OFFSET;
+    const hop = reduced ? 0 : Math.sin(game.time * 4.8) * 3;
+    const y = py - (id === 'moonjelly' ? 30 : 4) + hop;
+    ellipse(x, py + 9, 17, 5, '#10182790', `${color}a0`);
+    ctx.save();
+    ctx.translate(x, y);
+    if (id === 'cinderfox') {
+      poly([[-5, 4], [-25, 6], [-30, -9], [-20, -5], [-4, -7]], '#f77e4c');
+      poly([[-30, -9], [-20, -5], [-23, 1], [-28, -3]], '#fff2bd');
+      poly([[-14, 3], [-11, -8], [8, -10], [14, 3], [7, 9], [-2, 5], [-9, 9]], '#a74930');
+      poly([[4, -11], [7, -25], [14, -16], [21, -24], [21, -12], [27, -7], [18, 0], [7, -3]], color);
+      line(14, -9, 17, -9, '#25202a', 2);
+    } else if (id === 'moonjelly') {
+      for (let i = -2; i <= 2; i++) {
+        const tip = i * 5 + (i % 2 ? hop : -hop);
+        ctx.beginPath();
+        ctx.moveTo(i * 5, 0);
+        ctx.quadraticCurveTo(tip + 6, 10, tip, 17 + (i % 2) * 3);
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = i % 2 ? '#bdc9ff' : color;
+        ctx.stroke();
+      }
+      ellipse(0, -6, 17, 12, '#4382ad', color);
+      ellipse(0, -10, 10, 5, '#a2e2fc');
+      for (const side of [-1, 1]) ellipse(side * 5, -2, 1.7, 2.2, '#203044');
+    } else {
+      ellipse(-6, -2, 17, 11, '#4e6658', color);
+      ellipse(13, 1, 8, 6, '#a0b595');
+      ellipse(15, 0, 1.6, 1.6, '#203044');
+      for (let i = -2; i <= 0; i++) {
+        const dx = i * 6;
+        poly([[dx - 4, -8], [dx, -27 + Math.abs(i + 1) * 5], [dx + 5, -9]], color);
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawBuddyAttack(game, reduced) {
+    const event = buddyAttack(game);
+    if (!event) return;
+    const p = (game.time - event.time) / event.duration;
+    const phase = reduced ? .38 : p;
+    const { id, primary, targets } = event;
+    const { color } = BUDDIES[id];
+    ctx.save();
+    ctx.globalAlpha = 1 - p;
+    if (id === 'cinderfox') {
+      if (!reduced) {
+        const x = event.x + BUDDY_OFFSET;
+        for (let i = 0; i < 9; i++) {
+          const f = .26 + i * .078;
+          ellipse(x + (primary.x - x) * f, py + (primary.y - py) * f - Math.sin(f * Math.PI) * 28,
+            4 + i * .31, 5 + i * .55, i % 2 ? color : '#fff1bc');
+        }
+      }
+      for (let i = -1; i <= 1; i++) {
+        const x = primary.x + i * 15 + phase * 13, y = primary.y - 16 + i * 6;
+        poly([[x - 22, y + 22], [x - 10, y + 2], [x + 24, y - 43], [x + 3, y + 7]], color);
+        line(x - 14, y + 13, x + 17, y - 33, '#fff1bc', 3);
+      }
+    } else if (id === 'moonjelly') {
+      const radius = 37 + phase * 78;
+      for (const { x, y } of targets) {
+        ctx.lineWidth = 4;
+        ellipse(x, y + 7, radius, radius * .31, `${color}26`, color);
+        ctx.lineWidth = 2;
+        ellipse(x, y - 3, radius * .71, radius * .24, null, '#e0d7ff');
+      }
+      const front = py - 25 - phase * 210;
+      const origin = event.x + BUDDY_OFFSET;
+      ctx.beginPath();
+      ctx.moveTo(origin - 25 - phase * 360, front + 21);
+      ctx.quadraticCurveTo(origin, front - 56, origin + 25 + phase * 360, front + 21);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 7;
+      ctx.stroke();
+    } else {
+      for (const { x, y } of targets) {
+        const radius = 30 + phase * 55;
+        ctx.lineWidth = 3;
+        ellipse(x, y + 10, radius, radius * .27, `${color}30`, color);
+        for (let i = -1; i <= 1; i++) {
+          const dx = x + i * (.27 * radius + 13);
+          const height = (i === 0 ? 68 : 45) * (1 - phase * .64);
+          poly([[dx - 11, y + 12], [dx - 7, y - height * .59], [dx + 3, y - height], [dx + 12, y + 12]], '#55725c');
+          poly([[dx - 5, y + 2], [dx + 2, y - height * .65], [dx + 5, y + 1]], color);
+        }
+      }
+    }
+    ctx.restore();
   }
 
   function drawSpecial(game, reduced) {
@@ -241,7 +352,7 @@ export function createCanvasRenderer(canvas) {
     arena(t);
     const e = E[chosen];
     if (!g) {
-      character(480, py, e.color);
+      character(480, py, e.color, false, false, false, chosen);
       return
     }
     const reduced = settings?.reduced ?? reducedMotion.matches;
@@ -291,8 +402,10 @@ export function createCanvasRenderer(canvas) {
       } else orb(x, y, s.kind === 'enemy' ? 8: 10, col)
     }
     drawSpecial(g, reduced);
+    drawBuddyAttack(g, reduced);
     ellipse(g.x, py+16, 42, 13, e.color+'22', e.color);
-    character(g.x, py, e.color, false, false, g.hit > 0);
+    character(g.x, py, e.color, false, false, g.hit > 0, chosen);
+    drawBuddy(g, reduced);
     if (g.block) {
       ctx.lineWidth = 3;
       ellipse(g.x, py-20, 48, 57, e.color+'19', e.color);

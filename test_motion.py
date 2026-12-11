@@ -540,24 +540,23 @@ def verify_elemental_blends(browser, base):
         playerActions.select(blend.elements[0]);
         playerActions.start();
         const {game} = getGameState();
-        Object.assign(game, {wave: 14, spawnLeft: 0, breakTimer: .001});
+        Object.assign(game, {wave: 9, spawnLeft: 0, breakTimer: .001});
         update(.01);
-        if (document.querySelector('[data-blend]')) throw new Error('Blend offered too early');
-        leave.click();
+        if (game.wave !== 10 || game.blendUnlocked) throw new Error('Blend offered too early');
         shop.click();
-        if (document.querySelector('[data-blend]')) throw new Error('Blend offered before wave 15 was cleared');
+        if (document.querySelector('[data-blend]')) throw new Error('Blend offered before wave 10 was cleared');
         leave.click();
 
         Object.assign(game, {spawnLeft: 0, breakTimer: .001, enemies: [], shots: []});
         update(.01);
         if (!game.blendUnlocked || document.querySelectorAll('[data-blend]').length !== 3) {
-          throw new Error('Wave 15 did not unlock the three compatible blends');
+          throw new Error('Wave 10 did not unlock the three compatible blends');
         }
         leave.click();
         shop.click();
         const spirits = game.spirits;
         document.querySelector(`[data-blend="${id}"]`).click();
-        if (game.wave !== 16 || game.blend !== id || game.spirits !== spirits || document.querySelector('[data-blend]')) {
+        if (game.wave !== 11 || game.blend !== id || game.spirits !== spirits || document.querySelector('[data-blend]')) {
           throw new Error('The deferred blend choice was not applied once for free');
         }
         leave.click();
@@ -599,6 +598,109 @@ def verify_elemental_blends(browser, base):
     check_landscape_layout(page)
     page.locator('#blend').tap()
     wait_game(page, 'game.blendCooldown > 0')
+    page.close()
+
+
+def verify_spirit_buddies(browser, base):
+    page = browser.new_page(viewport={'width': 844, 'height': 390}, is_mobile=True, has_touch=True)
+    page.goto(base)
+    results = page.evaluate("""async () => {
+      const {playerActions, getGameState, update} = await import('/src/game.js');
+      const {BUDDIES} = await import('/src/buddies.js');
+      const {buddyAttack} = await import('/src/presentation.js');
+      const shop = document.querySelector('#spiritShop'), leave = document.querySelector('#leaveShop');
+      const stats = document.querySelector('#viewStats');
+      const enemy = lane => ({lane, x: 300 + lane * 180, y: 135,
+        hp: 300, max: 300, type: 'caster', wind: lane === 0 ? .8 : 0, timer: 90,
+        targets: [1], slow: 0, burn: 0, flash: 0});
+      return Object.fromEntries(Object.entries(BUDDIES).map(([id, buddy]) => {
+        playerActions.select('fire');
+        playerActions.start();
+        const {game} = getGameState();
+        Object.assign(game, {wave: 14, spawnLeft: 0, breakTimer: .001});
+        update(.01);
+        if (document.querySelector('[data-buddy]')) throw new Error('Buddy offered before wave 15');
+        leave.click();
+        shop.click();
+        if (document.querySelector('[data-buddy]')) throw new Error('Buddy offered before the Guardian was defeated');
+        leave.click();
+        Object.assign(game, {spawnLeft: 0, breakTimer: .001, enemies: [], shots: []});
+        update(.01);
+        if (!game.buddyUnlocked || document.querySelectorAll('[data-buddy]').length !== 3) {
+          throw new Error('Clearing wave 15 did not offer exactly three buddies');
+        }
+        leave.click();
+        shop.click();
+        const spirits = game.spirits;
+        document.querySelector(`[data-buddy="${id}"]`).click();
+        if (game.buddy !== id || game.wave !== 16 || game.spirits !== spirits || document.querySelector('[data-buddy]')) {
+          throw new Error('The deferred spirit choice was not applied once for free');
+        }
+        stats.click();
+        if (!document.querySelector('#statsBuddy').textContent.includes(buddy.passive)) throw new Error('Missing run passive');
+        stats.click();
+        leave.click();
+
+        const targets = [enemy(0), enemy(1), enemy(2)];
+        Object.assign(game, {spawnLeft: 1, spawnTimer: 90, shield: 40, buddyTimer: 1});
+        update(.02);
+        if (game.buddyTimer !== 1) throw new Error('Buddy attack clock advanced without an enemy');
+        Object.assign(game, {spawnLeft: 0, enemies: targets, shield: 40});
+        update(.1);
+        const shieldGain = Number((game.shield - 40).toFixed(2));
+        playerActions.act('cast');
+        update(.21);
+        const basicDamage = Number((300 - targets[0].hp).toFixed(2));
+        game.shots = [{kind: 'enemy', lane: 1, damage: 50, life: 0, duration: .01}];
+        update(.02);
+        const damageTaken = 100 - game.hp;
+
+        for (const e of targets) Object.assign(e, {hp: 300, burn: 0, slow: 0, timer: 0, wind: .8});
+        // Give the left enemy priority and ensure the Earth attack cannot reach the far lane.
+        targets[1].wind = 0;
+        targets[1].timer = 90;
+        game.buddyTimer = .01;
+        const charge = game.charge;
+        update(.02);
+        const event = buddyAttack(game);
+        if (event?.id !== id || game.buddyTimer !== buddy.interval || game.charge !== charge) {
+          throw new Error('Automatic attack did not produce a distinct event and reset its timer');
+        }
+        const damage = targets.map(e => 300 - e.hp);
+        const statuses = [targets[0].burn, targets[0].slow, targets[0].wind === 0];
+        const time = game.time;
+        shop.click();
+        if (game.time !== time || game.buddyTimer !== buddy.interval) throw new Error('Buddy advanced opening shop');
+        leave.click();
+        update(.02);
+        if (buddyAttack(game) !== event || game.buddyTimer >= buddy.interval) throw new Error('Attack repeated early');
+        playerActions.start();
+        if (getGameState().game.buddy || getGameState().game.buddyUnlocked) throw new Error('Buddy persisted after replay');
+        return [id, [shieldGain, basicDamage, damageTaken, damage, statuses]];
+      }));
+    }""")
+    assert results == {
+        'cinderfox': [2.2, 25.3, 50, [48, 0, 0], [3.5, 0, False]],
+        'moonjelly': [2.86, 22, 50, [28, 28, 28], [0, 4, False]],
+        'thornback': [2.2, 22, 41, [34, 34, 0], [0, 0, True]],
+    }, results
+    page.evaluate("""async () => {
+      const {getGameState, update} = await import('/src/game.js');
+      window.inspectGame = getGameState;
+      const {game} = getGameState();
+      Object.assign(game, {wave: 15, bossWave: true, spawnLeft: 0, breakTimer: .001});
+      update(.01);
+    }""")
+    page.locator('[data-buddy=moonjelly]').tap()
+    wait_game(page, "game.buddy === 'moonjelly'")
+    page.locator('#leaveShop').tap()
+    wait_game(page, "state === 'play' && game.wave === 16")
+    check_landscape_layout(page)
+    page.locator('#pause').tap()
+    wait_game(page, "state === 'paused'")
+    clock = page.evaluate('inspectGame().game.buddyTimer')
+    page.wait_for_timeout(250)
+    assert page.evaluate('inspectGame().game.buddyTimer') == clock
     page.close()
 
 
@@ -660,6 +762,8 @@ def main():
         print(f'{engine}: verify_special_upgrades passed', flush=True)
         verify_elemental_blends(classic, base)
         print(f'{engine}: verify_elemental_blends passed', flush=True)
+        verify_spirit_buddies(classic, base)
+        print(f'{engine}: verify_spirit_buddies passed', flush=True)
         verify_elemental_audio(classic, base)
         print(f'{engine}: verify_elemental_audio passed', flush=True)
         assert not errors, errors

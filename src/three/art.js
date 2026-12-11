@@ -1,3 +1,5 @@
+import { detailWarrior } from './warrior-detail.js';
+
 export const PALETTES = {
   fire: { metal: 0x33303a, trim: 0x9b4930, light: 0xff732c, cloth: 0x7e2e22 },
   water: { metal: 0x426b8a, trim: 0xafddf0, light: 0x75eeff, cloth: 0x234768 },
@@ -180,6 +182,7 @@ export function createArt(T) {
     mesh(shield, geo.ring, p.glow, 0, 0, .12, .64, .83, .8);
     mesh(shield, geo.gem, p.glow, 0, 0, .19, .16, .26, .045);
     shield.visible = false;
+    detailWarrior({ mesh, geo }, key, { upper, helm, cape, arms }, p);
     return { root, upper, body, arms, legs, helm, cape, shield };
   }
 
