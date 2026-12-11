@@ -913,7 +913,6 @@ canvas {
 /* The sibling canvas takes over only after WebGL renders a frame. */
 .stage > canvas[hidden], #combatLabels[hidden] { display: none; }
 .stage[data-renderer="3d"] { background: #101d29; }
-#arena3d { width: 100%; display: block; }
 #combatLabels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .combat-label {
   position: absolute; left: 0; top: 0; white-space: nowrap; font-weight: 850;
@@ -952,11 +951,7 @@ canvas {
   .stage[data-renderer="3d"] #menu > .panel { padding-bottom: 12px; }
 }
 
-.upgrade-grid button[data-upgrade="special"] {
-  border-color: var(--accent);
-  background: linear-gradient(140deg, #342b42, #212a3f);
-}
-
+/* Spirit Shop */
 .hud {
   grid-template-columns: 1.25fr .75fr .85fr 1.25fr .85fr;
 }
@@ -970,21 +965,161 @@ canvas {
   font-size: 9px;
   font-weight: 800;
 }
-.spirit-balance, .spirit-price {
-  color: #ffe5a8;
-  font-weight: 750;
+
+#upgrade {
+  padding: clamp(6px, 2vw, 16px);
+  background: #07111ac9;
 }
-.spirit-price {
-  display: block;
-  margin-top: 5px;
-  font-size: 11px;
+.shop-panel {
+  width: min(790px, 100%);
+  max-height: 100%;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  background: #111b29;
+  border: 1px solid #566173;
+  border-radius: 14px;
+  box-shadow: 0 14px 38px #03080e85;
+  overflow: hidden;
+}
+.shop-heading, .shop-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+}
+.shop-heading {
+  background: linear-gradient(115deg, #252b38, #151f2d 67%);
+  border-bottom: 1px solid #394657;
+}
+.shop-heading h2 {
+  margin: 0 0 2px;
+  font-size: clamp(20px, 3vw, 30px);
+  letter-spacing: -.035em;
+}
+.shop-heading p {
+  margin: 0;
+  color: #c2cfdd;
+  font-size: 12px;
+  line-height: 1.35;
+}
+.shop-wallet {
+  flex: none;
+  padding: 6px 10px;
+  color: #ffe5a8;
+  background: #3c3225;
+  border: 1px solid #826c43;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+.shop-body {
+  min-height: 0;
+  padding: 12px 16px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
 }
 #upgrade .upgrade-grid {
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
 }
 #upgrade .upgrade-grid button {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
   min-height: 0;
-  padding: 8px;
+  padding: 9px 10px;
+  text-align: left;
+  color: #edf4fc;
+  background: #202c3c;
+  border-color: #465971;
+}
+#upgrade .upgrade-grid button[data-upgrade="special"] {
+  grid-column: 1 / -1;
+  background: linear-gradient(105deg, #382e3b, #25293a 80%);
+  border-color: var(--accent);
+}
+#upgrade .upgrade-grid button:disabled {
+  opacity: .74;
+  border-color: #445167;
+}
+#upgrade .upgrade-grid button:hover:enabled {
+  border-color: #ffe5a8;
+}
+.shop-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 3px 8px;
+  margin-top: auto;
+  padding-top: 3px;
+  font-size: 11px;
+  color: #bdcadd;
+}
+.spirit-price {
+  color: #ffe5a8;
+  font-weight: 750;
+}
+.shop-actions {
+  border-top: 1px solid #394657;
+  background: #151f2d;
+}
+.shop-actions button {
+  min-height: 44px;
+  padding: 6px 14px;
+  font-size: 13px;
+}
+
+.shop-stats h3 {
+  margin: 0 0 10px;
+  font-size: 17px;
+}
+.shop-stat-groups {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.shop-stat-groups section {
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid #425368;
+  border-radius: 10px;
+  background: #1c293a;
+}
+.shop-stat-groups h4 {
+  margin: 0 0 4px;
+  color: #ffe5a8;
+  font-size: 13px;
+}
+.shop-stat-groups dl {
+  margin: 0;
+}
+.shop-stat-groups dl > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 0;
+  font-size: 12px;
+}
+.shop-stat-groups dl > div + div {
+  border-top: 1px solid #38485e;
+}
+.shop-stat-groups dt { color: #c2cfdd; }
+.shop-stat-groups dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 640px) {
+  #upgrade .upgrade-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .shop-heading, .shop-actions, .shop-body { padding: 8px; }
 }
 @media (max-width: 600px) and (orientation: portrait) {
   .hud {
@@ -992,9 +1127,15 @@ canvas {
     gap: 4px;
   }
   .hud .stat { padding-inline: 4px; }
-  #upgrade .upgrade-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stage:has(#upgrade:not([hidden])) > canvas {
+    height: clamp(360px, 60svh, 530px);
+    object-fit: contain;
+  }
+  .shop-stat-groups { grid-template-columns: 1fr; }
 }
 @media (max-height: 500px) and (orientation: landscape) {
   .spirit-shop-button .stat-label { font-size: 8px; }
+  .shop-heading, .shop-actions { padding-block: 5px; }
+  .shop-heading h2 { font-size: 19px; }
+  .shop-heading p { font-size: 11px; }
 }
-#upgrade { align-items: flex-start; align-items: safe center; }

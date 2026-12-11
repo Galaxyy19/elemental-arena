@@ -226,7 +226,8 @@ export function createMotionControls(actions, getGameState) {
   }
 
   function shopChoices() {
-    return [...$('upgrades').querySelectorAll('button:not(:disabled)'), $('leaveShop')];
+    const offers = $('shopBrowse').hidden ? [] : $('upgrades').querySelectorAll('button:not(:disabled)');
+    return [...offers, $('viewStats'), $('leaveShop')];
   }
 
   function dispatch(gesture, time, { state, chosen, game }) {
@@ -251,7 +252,10 @@ export function createMotionControls(actions, getGameState) {
     }
     if (accepted === 'confirm') {
       if (state === 'paused') actions.pause();
-      if (state === 'upgrade') (shopChoices().find(button => button.classList.contains('motion-selected')) ?? $('leaveShop')).click();
+      if (state === 'upgrade') {
+        const selected = shopChoices().find(button => button.classList.contains('motion-selected'));
+        (selected ?? ($('shopStats').hidden ? $('leaveShop') : $('viewStats'))).click();
+      }
       if (state === 'menu' || state === 'end') {
         panel.hidden = true;
         controls();
@@ -271,7 +275,11 @@ export function createMotionControls(actions, getGameState) {
     menuIndex = (menuIndex + (accepted === 'left' ? -1 : 1) + buttons.length) % buttons.length;
     if (state === 'menu') actions.select(buttons[menuIndex].dataset.element);
     buttons.forEach((button, index) => button.classList.toggle('motion-selected', index === menuIndex));
-    feedback('Selected: ' + buttons[menuIndex].innerText.replace(/\n/g, ' '));
+    const selected = buttons[menuIndex];
+    if (state === 'upgrade' && selected.dataset.upgrade) {
+      selected.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+    feedback('Selected: ' + selected.innerText.replace(/\n/g, ' '));
   }
 
   function showLaneGuide(bounds, lane) {

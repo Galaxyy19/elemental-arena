@@ -389,12 +389,15 @@ function openSpiritShop(betweenWaves = false) {
   const panel = $('upgrade');
   panel.hidden = false;
   panel.scrollTop = 0;
+  $('shopBrowse').scrollTop = 0;
+  showShopStats(false);
   $('upgradeIntro').textContent = betweenWaves
     ? `Wave ${game.wave} cleared. Spend Spirits or save them for later.`
     : 'Combat paused. Buy upgrades or save your Spirits.';
   $('leaveShop').textContent = betweenWaves ? 'Next wave' : 'Resume combat';
   renderSpiritShop();
   hud();
+  panel.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
 function renderSpiritShop(focusId) {
@@ -404,8 +407,9 @@ function renderSpiritShop(focusId) {
   for (const offer of spiritOffers(game, chosen)) {
     const button = document.createElement('button');
     button.dataset.upgrade = offer.id;
-    button.disabled = game.spirits < offer.cost;
-    button.innerHTML = `<strong>${offer.name}</strong><small>${offer.desc}</small><span class="spirit-price">${offer.cost} Spirits</span>`;
+    const shortfall = offer.cost - game.spirits;
+    button.disabled = shortfall > 0;
+    button.innerHTML = `<strong>${offer.name}</strong><small>${offer.desc}</small><span class="shop-card-meta"><span class="spirit-price">${offer.cost} Spirits</span>${shortfall > 0 ? `<span>Need ${shortfall} more</span>` : ''}</span>`;
     button.onclick = () => {
       if (state !== 'upgrade' || !buyWithSpirits(game, chosen, offer.id)) return;
       renderSpiritShop(offer.id);
@@ -416,6 +420,45 @@ function renderSpiritShop(focusId) {
   }
   const nextFocus = focusId && area.querySelector(`[data-upgrade="${focusId}"]:not(:disabled)`);
   (nextFocus || area.querySelector('button:not(:disabled)') || $('leaveShop')).focus({ preventScroll: true });
+}
+
+function renderRunStats() {
+  const element = E[chosen];
+  const special = SPECIALS[chosen][game.specialLevel - 1];
+  setText($('statsWave'), shopBetweenWaves ? `${game.wave} cleared` : game.wave);
+  setText($('statsScore'), game.score.toLocaleString());
+  setText($('statsKills'), game.kills);
+  setText($('statsPerfect'), game.perfect);
+  setText($('statsUpgrades'), game.upgrades);
+  setText($('statsHealth'), `${Math.ceil(game.hp)} / ${game.maxHp}`);
+  setText($('statsShield'), `${Math.floor(game.shield)}%`);
+  setText($('statsDamage'), Number((element.damage * game.power).toFixed(1)));
+  setText($('statsCooldown'), `${(element.cd * game.haste).toFixed(2)}s`);
+  setText($('statsChargeGain'), `${Math.round(game.focus * 100)}%`);
+  setText($('statsShieldDrain'), `${Math.round(game.guard * 100)}%`);
+  setText($('statsMastery'), game.mastery);
+  setText($('statsSpecial'), `${special.name} · Lv. ${game.specialLevel}`);
+}
+
+function showShopStats(show) {
+  $('shopBrowse').hidden = show;
+  $('shopStats').hidden = !show;
+  const button = $('viewStats');
+  button.setAttribute('aria-expanded', String(show));
+  setText(button, show ? 'Back to shop' : 'View stats');
+  $('upgrade').querySelectorAll('.motion-selected').forEach(node => node.classList.remove('motion-selected'));
+  if (show) {
+    renderRunStats();
+    $('shopStats').scrollTop = 0;
+    $('statsTitle').focus({ preventScroll: true });
+  }
+}
+
+function toggleShopStats() {
+  if (state !== 'upgrade') return;
+  const show = $('shopStats').hidden;
+  showShopStats(show);
+  if (!show) $('viewStats').focus({ preventScroll: true });
 }
 
 function leaveSpiritShop() {
@@ -548,6 +591,7 @@ function menu() {
 $('start').onclick = start;
 $('spiritShop').onclick = () => openSpiritShop();
 $('leaveShop').onclick = leaveSpiritShop;
+$('viewStats').onclick = toggleShopStats;
 $('pause').onclick = pause;
 $('retry').onclick = () => state === 'paused' ? pause(): start();
 $('choose').onclick = menu;
@@ -558,7 +602,10 @@ addEventListener('keydown', ev => {
   let k = ev.key.toLowerCase();
   if (k === 'escape' && state === 'upgrade') {
     ev.preventDefault();
-    if (!ev.repeat) leaveSpiritShop();
+    if (!ev.repeat) {
+      if (!$('shopStats').hidden) toggleShopStats();
+      else leaveSpiritShop();
+    }
     return;
   }
   if (k === 'escape' && (state === 'play' || state === 'paused')) {
