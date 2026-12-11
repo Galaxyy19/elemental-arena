@@ -45,7 +45,9 @@ After clearing wave 10, the Spirit Shop offers three compatible second elements.
 
 ## Spirit buddies
 
-Defeat the wave-15 Guardian to choose one free spirit buddy in the Spirit Shop. You can make the choice on a later visit. The buddy stays for the run and attacks automatically while enemies are present. Check **View stats** in the shop to see your buddy and its passive.
+Defeat the wave-15 Guardian to choose one free spirit buddy at level 1. You can make the choice on a later visit. The buddy stays for the run and attacks automatically while enemies are present.
+
+Buy level 2 for **20 Spirits** and level 3 for **45 Spirits**. Each level improves your buddy’s passive, attack damage, status duration, and attack interval. The Spirit Shop shows the next level’s stats and cost, and **View stats** shows your current level and effects.
 
 | Buddy | Passive | Automatic attack |
 | --- | --- | --- |

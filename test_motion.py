@@ -704,6 +704,106 @@ def verify_spirit_buddies(browser, base):
     page.close()
 
 
+def verify_buddy_upgrades(browser, base):
+    page = browser.new_page(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True)
+    page.goto(base)
+    page.evaluate("""async () => {
+      const {playerActions, getGameState, update} = await import('/src/game.js');
+      window.inspectGame = getGameState;
+      playerActions.start();
+      const {game} = getGameState();
+      Object.assign(game, {wave: 15, bossWave: true, spirits: 65, spawnLeft: 0, breakTimer: .001});
+      update(.01);
+    }""")
+    captures = os.environ.get('SHOP_CAPTURES')
+    if captures:
+        Path(captures).mkdir(parents=True, exist_ok=True)
+    for width, height in ((390, 844), (568, 320), (844, 390)):
+        page.set_viewport_size({'width': width, 'height': height})
+        assert page.locator('.shop-panel').bounding_box()['width'] <= min(width, 620)
+        assert page.locator('#leaveShop').bounding_box()['height'] >= 44
+        assert page.locator('[data-buddy=moonjelly]').bounding_box()['height'] >= 44
+        assert page.evaluate("""() => {
+          const panel = document.querySelector('.shop-panel').getBoundingClientRect();
+          const footer = document.querySelector('.shop-actions').getBoundingClientRect();
+          const shop = document.querySelector('#upgrade').getBoundingClientRect();
+          return footer.bottom <= shop.bottom + 1 && panel.top >= shop.top - 1 &&
+            document.documentElement.scrollWidth <= innerWidth;
+        }""")
+        if captures and width == 390:
+            page.screenshot(path=Path(captures) / 'shop-portrait.png')
+    page.locator('[data-buddy=moonjelly]').tap()
+    offer = page.locator('[data-upgrade=buddy]')
+    expect(offer).to_contain_text('Moonjelly · Lv. 2')
+    expect(offer).to_contain_text('20 Spirits')
+    expect(offer).to_contain_text('39 damage / 10s')
+    page.set_viewport_size({'width': 390, 'height': 844})
+    card = offer.bounding_box()
+    body = page.locator('#shopBrowse').bounding_box()
+    assert body['y'] <= card['y'] and card['y'] + card['height'] <= body['y'] + body['height']
+    if captures:
+        page.screenshot(path=Path(captures) / 'shop-buddy-portrait.png')
+    page.set_viewport_size({'width': 844, 'height': 390})
+    if captures:
+        page.screenshot(path=Path(captures) / 'shop-landscape.png')
+    offer.tap()
+    expect(page.locator('#shopBalance')).to_have_text('45 Spirits')
+    expect(offer).to_contain_text('45 Spirits')
+    offer.tap()
+    expect(page.locator('#shopBuddyMax')).to_contain_text('Lv. 3 max')
+    expect(page.locator('#shopBalance')).to_have_text('0 Spirits')
+    page.locator('#viewStats').tap()
+    expect(page.locator('#statsBuddy')).to_contain_text('Lv. 3 · +50% shield regeneration')
+    expect(page.locator('#statsBuddyAttack')).to_contain_text('52 damage / 9s')
+    page.locator('#leaveShop').tap()
+    wait_game(page, 'state === "play" && game.wave === 16')
+    results = page.evaluate("""async () => {
+      const {playerActions, getGameState, update} = await import('/src/game.js');
+      const {chooseBuddy} = await import('/src/buddies.js');
+      const {buyWithSpirits} = await import('/src/rules.js');
+      const enemy = () => ({lane: 1, x: 480, y: 135, hp: 300, max: 300, type: 'caster',
+        wind: 0, timer: 90, targets: [], slow: 0, burn: 0, flash: 0});
+      const targets = ['moonjelly', 'cinderfox', 'thornback'];
+      return targets.map(id => {
+        if (id !== 'moonjelly') {
+          // Create another run to buy and measure this pet independently.
+          playerActions.start();
+          const {game: run} = getGameState();
+          Object.assign(run, {buddyUnlocked: true, spirits: 65});
+          chooseBuddy(run, id);
+          buyWithSpirits(run, 'fire', 'buddy');
+          buyWithSpirits(run, 'fire', 'buddy');
+        }
+        const {game: active} = getGameState();
+        const target = enemy();
+        Object.assign(active, {spawnLeft: 0, enemies: [target], shield: 40, buddyTimer: 2});
+        update(.1);
+        const recovery = Number((active.shield - 40).toFixed(2));
+        playerActions.act('cast');
+        update(.21);
+        const basic = 300 - target.hp;
+        active.shots = [{kind: 'enemy', lane: 1, damage: 50, life: 0, duration: .01}];
+        update(.02);
+        target.hp = 300;
+        target.burn = 0;
+        target.wind = .8;
+        target.timer = 0;
+        active.buddyTimer = .01;
+        update(.02);
+        return [recovery, basic, 100 - active.hp, 300 - target.hp, active.buddyTimer,
+          target.burn, target.slow, target.wind === 0, target.timer];
+      });
+    }""")
+    assert results == [
+        [3.3, 22, 50, 52, 9, 0, 5.2, False, 0],
+        [2.2, 27.5, 50, 84, 6, 5.5, 0, False, 0],
+        [2.2, 22, 37, 60, 10, 0, 0, True, 2.5],
+    ], results
+    page.evaluate("async () => (await import('/src/game.js')).playerActions.start()")
+    wait_game(page, 'game.buddy === null && game.buddyLevel === 0')
+    page.close()
+
+
 def verify_elemental_audio(browser, base):
     page = browser.new_page()
     page.goto(base)
@@ -764,6 +864,8 @@ def main():
         print(f'{engine}: verify_elemental_blends passed', flush=True)
         verify_spirit_buddies(classic, base)
         print(f'{engine}: verify_spirit_buddies passed', flush=True)
+        verify_buddy_upgrades(classic, base)
+        print(f'{engine}: verify_buddy_upgrades passed', flush=True)
         verify_elemental_audio(classic, base)
         print(f'{engine}: verify_elemental_audio passed', flush=True)
         assert not errors, errors

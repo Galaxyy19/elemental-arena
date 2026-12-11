@@ -112,7 +112,25 @@
 </div>
 </div>
 <div class="shop-body" id="shopBrowse">
-<div class="upgrade-grid" id="upgrades"></div>
+<div id="upgrades">
+<section class="shop-section" aria-labelledby="buddyChoicesTitle" hidden>
+<h3 id="buddyChoicesTitle">Choose a spirit buddy</h3>
+<div class="shop-grid shop-rewards" id="buddyChoices"></div>
+</section>
+<section class="shop-section" aria-labelledby="buddyOfferTitle" hidden>
+<h3 id="buddyOfferTitle">Spirit buddy</h3>
+<div class="shop-grid" id="shopBuddyOffers"></div>
+<p id="shopBuddyMax" class="shop-rank" hidden></p>
+</section>
+<section class="shop-section" aria-labelledby="blendChoicesTitle" hidden>
+<h3 id="blendChoicesTitle">Choose an elemental blend</h3>
+<div class="shop-grid shop-rewards" id="blendChoices"></div>
+</section>
+<section class="shop-section" aria-labelledby="shopUpgradesTitle">
+<h3 id="shopUpgradesTitle">Upgrades</h3>
+<div class="shop-grid" id="shopOffers"></div>
+</section>
+</div>
 </div>
 <div class="shop-body shop-stats" id="shopStats" aria-labelledby="statsTitle" hidden>
 <h3 id="statsTitle" tabindex="-1">Run stats</h3>
@@ -140,6 +158,7 @@
 <div><dt>Special</dt><dd id="statsSpecial"></dd></div>
 <div id="statsBlendRow" hidden><dt>Hybrid</dt><dd id="statsBlend"></dd></div>
 <div id="statsBuddyRow" hidden><dt>Spirit buddy</dt><dd id="statsBuddy"></dd></div>
+<div id="statsBuddyAttackRow" hidden><dt>Buddy attack</dt><dd id="statsBuddyAttack"></dd></div>
 </dl>
 </section>
 </div>

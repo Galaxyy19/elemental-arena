@@ -341,29 +341,6 @@ canvas {
   font-weight: 700;
   min-height: 16px;
 }
-.upgrade-grid {
-  display: grid;
-  grid-template-columns: repeat(3,1fr);
-  gap: 9px;
-  margin: 14px 0;
-}
-.upgrade-grid button {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  text-align: left;
-  min-height: 100px;
-  background: #242f45;
-  border-color: #8391a9;
-}
-.upgrade-grid strong {
-  color: #ffe0a7;
-}
-.upgrade-grid small {
-  font-weight: 500;
-  color: #e1e6f2;
-  line-height: 1.4;
-}
 .runbar {
   display: flex;
   flex-wrap: wrap;
@@ -399,19 +376,6 @@ canvas {
 @media(max-width:600px) {
   .stage:has(#menu:not([hidden])) canvas {
     aspect-ratio:  960/970;
-  }
-  .stage:has(#upgrade:not([hidden])) canvas {
-    aspect-ratio: 960/870;
-  }
-  .upgrade-grid {
-    grid-template-columns: 1fr;
-    gap: 5px;
-    margin: 8px 0;
-  }
-  .upgrade-grid button {
-    min-height: 0;
-    padding: 9px;
-    gap: 3px;
   }
   .mode {
     margin: 5px 0;
@@ -656,9 +620,6 @@ canvas {
   }
   .overlay {
     align-items: safe center;
-  }
-  .upgrade-grid button {
-    min-height: 70px;
   }
   .panel .primary {
     padding: 6px 20px;
@@ -967,11 +928,11 @@ canvas {
 }
 
 #upgrade {
-  padding: clamp(6px, 2vw, 16px);
+  padding: 6px;
   background: #07111ac9;
 }
 .shop-panel {
-  width: min(790px, 100%);
+  width: min(620px, 100%);
   max-height: 100%;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
@@ -985,16 +946,17 @@ canvas {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 10px;
-  padding: 12px 16px;
+  gap: 8px;
+  padding: 5px 10px;
 }
 .shop-heading {
-  background: linear-gradient(115deg, #252b38, #151f2d 67%);
+  background: #1c2838;
   border-bottom: 1px solid #394657;
 }
 .shop-heading h2 {
   margin: 0 0 2px;
-  font-size: clamp(20px, 3vw, 30px);
+  font-size: 21px;
+  line-height: 1.1;
   letter-spacing: -.035em;
 }
 .shop-heading p {
@@ -1005,7 +967,7 @@ canvas {
 }
 .shop-wallet {
   flex: none;
-  padding: 6px 10px;
+  padding: 4px 7px;
   color: #ffe5a8;
   background: #3c3225;
   border: 1px solid #826c43;
@@ -1016,53 +978,86 @@ canvas {
 }
 .shop-body {
   min-height: 0;
-  padding: 12px 16px;
+  padding: 7px 10px;
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
 }
-#upgrade .upgrade-grid {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  margin: 0;
+#upgrade .shop-section:not([hidden]) ~ .shop-section:not([hidden]) {
+  margin-top: 8px;
 }
-#upgrade .upgrade-grid button {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+.shop-section h3 {
+  margin: 0 0 4px;
+  color: #d3deeb;
+  font-size: 13px;
+  line-height: 1.15;
+}
+.shop-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+.shop-grid.shop-rewards {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+#shopBuddyOffers {
+  grid-template-columns: minmax(0, 1fr);
+}
+#shopBuddyOffers:empty {
+  display: none;
+}
+#upgrade .shop-grid button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: start;
+  align-items: baseline;
+  gap: 2px 6px;
   min-width: 0;
-  min-height: 0;
-  padding: 9px 10px;
+  min-height: 44px;
+  padding: 6px 7px;
   text-align: left;
+  font-size: 13px;
+  line-height: 1.22;
   color: #edf4fc;
   background: #202c3c;
   border-color: #465971;
 }
-#upgrade .upgrade-grid button[data-upgrade="special"] {
+.shop-grid small {
   grid-column: 1 / -1;
+  color: #d1ddeb;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.28;
+}
+#upgrade .shop-grid button[data-upgrade="special"] {
   background: linear-gradient(105deg, #382e3b, #25293a 80%);
   border-color: var(--accent);
 }
-#upgrade .upgrade-grid button:disabled {
-  opacity: .74;
+#upgrade .shop-grid button:disabled {
+  opacity: 1;
   border-color: #445167;
 }
-#upgrade .upgrade-grid button:hover:enabled {
+#upgrade .shop-grid button:disabled strong {
+  color: #bfcedd;
+}
+#upgrade .shop-grid button:hover:enabled {
   border-color: #ffe5a8;
 }
-.shop-card-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 3px 8px;
-  margin-top: auto;
-  padding-top: 3px;
-  font-size: 11px;
-  color: #bdcadd;
-}
-.spirit-price {
+.shop-price {
   color: #ffe5a8;
+  font-size: 11px;
   font-weight: 750;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.shop-shortfall {
+  color: #ffc2ac;
+  white-space: nowrap;
+}
+.shop-rank {
+  margin: 0 0 5px;
+  color: #bcebd4;
+  font-size: 12px;
 }
 .shop-actions {
   border-top: 1px solid #394657;
@@ -1070,7 +1065,7 @@ canvas {
 }
 .shop-actions button {
   min-height: 44px;
-  padding: 6px 14px;
+  padding: 4px 11px;
   font-size: 13px;
 }
 
@@ -1117,10 +1112,6 @@ canvas {
   font-variant-numeric: tabular-nums;
 }
 
-@media (max-width: 640px) {
-  #upgrade .upgrade-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .shop-heading, .shop-actions, .shop-body { padding: 8px; }
-}
 @media (max-width: 600px) and (orientation: portrait) {
   .hud {
     grid-template-columns: 1.2fr .70fr .78fr 1.15fr .85fr;
@@ -1128,27 +1119,26 @@ canvas {
   }
   .hud .stat { padding-inline: 4px; }
   .stage:has(#upgrade:not([hidden])) > canvas {
-    height: clamp(360px, 60svh, 530px);
+    height: clamp(270px, 56svh, 425px);
     object-fit: contain;
   }
   .shop-stat-groups { grid-template-columns: 1fr; }
+  .shop-grid.shop-rewards { grid-template-columns: 1fr; }
 }
 @media (max-height: 500px) and (orientation: landscape) {
   .spirit-shop-button .stat-label { font-size: 8px; }
-  .shop-heading, .shop-actions { padding-block: 5px; }
   .shop-heading h2 { font-size: 19px; }
-  .shop-heading p { font-size: 11px; }
 }
 
-#upgrade .upgrade-grid button[data-blend] {
+#upgrade .shop-grid button[data-blend] {
   border-color: var(--blend-color);
   background: linear-gradient(142deg, #313149, #162b36);
 }
-#upgrade .upgrade-grid button[data-buddy] {
+#upgrade .shop-grid button[data-buddy], #upgrade .shop-grid button[data-upgrade="buddy"] {
   border-color: var(--buddy-color);
   background: linear-gradient(155deg, #2c3747, #162234 78%);
 }
-#upgrade button[data-buddy] strong, #upgrade button[data-buddy] b {
+#upgrade button[data-buddy] strong, #upgrade button[data-upgrade="buddy"] strong {
   color: var(--buddy-color);
 }
 .controls.has-blend {
@@ -1158,7 +1148,7 @@ canvas {
   border-color: #79d3cf;
   background: #244759;
 }
-.controls .blend[hidden], #statsBlendRow[hidden], #statsBuddyRow[hidden] {
+.controls .blend[hidden], #statsBlendRow[hidden], #statsBuddyRow[hidden], #statsBuddyAttackRow[hidden] {
   display: none;
 }
 @media (max-height: 500px) and (orientation: landscape) {
