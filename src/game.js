@@ -1,7 +1,8 @@
 import { recordChain, recordSpecial } from './presentation.js';
 import { $, clamp, lanes, playerY as py } from './shared.js';
-import { E, D, U, SPECIALS, specialUpgrade } from './rules.js';
+import { E, D, SPECIALS, buyWithSpirits, enemySpirits, spiritOffers, waveSpirits } from './rules.js';
 let chosen = 'fire', state = 'menu', game = null, held = new Set(), blocks = new Set();
+let shopBetweenWaves = false;
 let best = 0, difficulty = 'normal', soundOn = false, audio = null;
 
 function readBest() {
@@ -82,7 +83,7 @@ function start() {
   game = {
     hp: 100, maxHp: 100, wave: 1, score: 0, charge: 0, shield: 100,
     lane: 1, x: lanes[1], cd: 0, dodge: 0, hit: 0, time: 0,
-    combo: 0, kills: 0, perfect: 0, upgrades: 0,
+    combo: 0, kills: 0, perfect: 0, upgrades: 0, spirits: 0, spiritPurchases: {},
     power: 1, haste: 1, guard: 1, focus: 1, mastery: 0, specialLevel: 1, specialFx: 0,
     blockAge: 99, shieldLock: 0, block: false,
     enemies: [], shots: [], fx: [], texts: [],
@@ -163,6 +164,7 @@ function hurt(e, d, kind = chosen, quiet = false) {
     g.enemies = g.enemies.filter(x => x !== e);
     g.combo++;
     g.kills++;
+    g.spirits += enemySpirits(e.type);
     g.score += 100+Math.min(g.combo-1, 10)*10+(e.type === 'guardian' ? 650: e.type === 'heavy' ? 50: 0);
     gainCharge(12);
     fx(e.x, e.y, E[kind].color, 25);
@@ -357,15 +359,16 @@ function update(dt) {
   if (!g.spawnLeft && !g.enemies.length && !g.shots.some(s => s.kind === 'enemy')) {
     if (g.breakTimer < 0) {
       g.score += g.wave*75;
+      g.spirits += waveSpirits;
       g.hp = Math.min(g.maxHp, g.hp+12);
       g.breakTimer = 1.4;
-      say('Wave cleared! +12 health.');
+      say(`Wave cleared! +12 health · +${waveSpirits} Spirits.`);
       tone(660, .18)
     }
     g.breakTimer -= dt;
     if (g.breakTimer <= 0) {
       if (g.wave%2 === 0 || g.bossWave) {
-        offerUpgrade();
+        openSpiritShop(true);
         return
       }
       g.wave++;
@@ -375,46 +378,59 @@ function update(dt) {
   hud()
 }
 
-function offerUpgrade() {
-  let g = game;
+function openSpiritShop(betweenWaves = false) {
+  if (state !== 'play') return;
+  shopBetweenWaves = betweenWaves;
   state = 'upgrade';
   held.clear();
   blocks.clear();
-  g.block = false;
+  game.block = false;
   $('pause').disabled = true;
-  $('upgrade').hidden = false;
-  $('upgradeIntro').textContent = `Wave ${g.wave} cleared. Select one blessing to keep for the rest of this run.`;
-  let pool = U.filter(u => !u.ok || u.ok(g));
-  for (let i = pool.length-1; i > 0; i--) {
-    let j = Math.floor(Math.random()*(i+1));
-    [pool[i], pool[j]] = [pool[j], pool[i]]
-  }
-  let area = $('upgrades');
-  area.replaceChildren();
-  const evolution = specialUpgrade(chosen, g.specialLevel);
-  const choices = evolution ? [evolution, ...pool.slice(0, 2)] : pool.slice(0, 3);
-  for (const u of choices) {
-    let b = document.createElement('button');
-    b.dataset.upgrade = u.id;
-    b.innerHTML = `<strong>${u.name}</strong><small>${u.desc}</small>`;
-    b.onclick = () => {
-      if (state !== 'upgrade') return;
-      u.apply(g);
-      g.upgrades++;
-      g.wave++;
-      state = 'play';
-      $('upgrade').hidden = true;
-      $('pause').disabled = false;
-      newWave();
-      hud();
-      $('pause').focus();
-      tone(550, .18)
-    };
-    area.append(b)
-  }
-  area.firstElementChild.focus();
-  hud()
+  const panel = $('upgrade');
+  panel.hidden = false;
+  panel.scrollTop = 0;
+  $('upgradeIntro').textContent = betweenWaves
+    ? `Wave ${game.wave} cleared. Spend Spirits or save them for later.`
+    : 'Combat paused. Buy upgrades or save your Spirits.';
+  $('leaveShop').textContent = betweenWaves ? 'Next wave' : 'Resume combat';
+  renderSpiritShop();
+  hud();
 }
+
+function renderSpiritShop(focusId) {
+  setText($('shopBalance'), `${game.spirits} Spirits`);
+  const area = $('upgrades');
+  area.replaceChildren();
+  for (const offer of spiritOffers(game, chosen)) {
+    const button = document.createElement('button');
+    button.dataset.upgrade = offer.id;
+    button.disabled = game.spirits < offer.cost;
+    button.innerHTML = `<strong>${offer.name}</strong><small>${offer.desc}</small><span class="spirit-price">${offer.cost} Spirits</span>`;
+    button.onclick = () => {
+      if (state !== 'upgrade' || !buyWithSpirits(game, chosen, offer.id)) return;
+      renderSpiritShop(offer.id);
+      hud();
+      tone(550, .18);
+    };
+    area.append(button);
+  }
+  const nextFocus = focusId && area.querySelector(`[data-upgrade="${focusId}"]:not(:disabled)`);
+  (nextFocus || area.querySelector('button:not(:disabled)') || $('leaveShop')).focus({ preventScroll: true });
+}
+
+function leaveSpiritShop() {
+  if (state !== 'upgrade') return;
+  state = 'play';
+  $('upgrade').hidden = true;
+  $('pause').disabled = false;
+  if (shopBetweenWaves) {
+    game.wave++;
+    newWave();
+  }
+  hud();
+  $('pause').focus();
+}
+
 // Avoid rewriting text and querying the controls on every animation frame.
 
 const combatButtons = [...document.querySelectorAll('[data-action]')];
@@ -443,6 +459,8 @@ function hud() {
   setWidth($('chargeBar'), g.charge+'%');
   setText($('kills'), g.kills);
   setText($('upgradeCount'), g.upgrades);
+  setText($('spiritCount'), g.spirits);
+  $('spiritShop').disabled = state !== 'play';
   setText($('status'), g.bossWave ? 'Guardian encounter': g.breakTimer > 0 ? 'Wave complete': `${g.spawnLeft+g.enemies.length} enemies remaining`);
   for (const b of combatButtons) b.disabled = state !== 'play';
   const specialButton = $('special');
@@ -514,6 +532,8 @@ function menu() {
   $('hp').textContent = '100';
   $('kills').textContent = '0';
   $('upgradeCount').textContent = '0';
+  $('spiritCount').textContent = '0';
+  $('spiritShop').disabled = true;
   $('status').textContent = 'Ready to battle';
   $('wave').textContent = '1';
   $('score').textContent = '0';
@@ -526,6 +546,8 @@ function menu() {
   document.querySelector('[data-element="'+chosen+'"]').focus()
 }
 $('start').onclick = start;
+$('spiritShop').onclick = () => openSpiritShop();
+$('leaveShop').onclick = leaveSpiritShop;
 $('pause').onclick = pause;
 $('retry').onclick = () => state === 'paused' ? pause(): start();
 $('choose').onclick = menu;
@@ -534,6 +556,11 @@ const keymap = { a: 'left', arrowleft: 'left', d: 'right', arrowright: 'right', 
 
 addEventListener('keydown', ev => {
   let k = ev.key.toLowerCase();
+  if (k === 'escape' && state === 'upgrade') {
+    ev.preventDefault();
+    if (!ev.repeat) leaveSpiritShop();
+    return;
+  }
   if (k === 'escape' && (state === 'play' || state === 'paused')) {
     ev.preventDefault();
     if (!ev.repeat) pause();

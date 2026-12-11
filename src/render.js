@@ -1,6 +1,6 @@
 import { clamp, lanes, playerY as py } from './shared.js';
 import { E } from './rules.js';
-import { specialEvent } from './presentation.js';
+import { specialEvent, specialWorld } from './presentation.js';
 
 export function createCanvasRenderer(canvas) {
   const ctx = canvas.getContext('2d');
@@ -193,6 +193,39 @@ export function createCanvasRenderer(canvas) {
     ctx.restore();
   }
 
+  function drawSpecialWorld(game, reduced) {
+    const world = specialWorld(game);
+    if (!world) return;
+    const strength = world.intensity * (reduced ? .55 : 1);
+    ctx.save();
+    const sky = ctx.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, world.colors.sky);
+    sky.addColorStop(.65, world.colors.floor);
+    ctx.globalAlpha = strength * .60;
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, W, H);
+    ctx.globalAlpha = strength * .55;
+    ctx.lineWidth = world.level + 1;
+    ellipse(480, 281, 400, 165, null, world.colors.accent);
+    if (world.level > 1) {
+      const count = world.level === 3 ? 16 : 8;
+      for (let i = 0; i < count; i++) {
+        const angle = Math.PI + i / (count - 1) * Math.PI;
+        const x = 480 + Math.cos(angle) * 405, y = 274 + Math.sin(angle) * 151;
+        const height = (world.level === 3 ? 64 : 31) * strength * (1 + i % 4 * .21);
+        const drift = reduced ? 0 : Math.sin(world.time * 2.6 + i * 1.7) * 4;
+        if (world.element === 'lightning') {
+          lightningPath(x - 12, y - height, x, y, world.colors.accent, 3, i);
+        } else {
+          const wide = world.element === 'earth' ? 15 : 9;
+          poly([[x - wide, y], [x - wide * .6, y - height * .61], [x + drift, y - height],
+            [x + wide * .62, y - height * .47], [x + wide, y]], world.colors.accent);
+        }
+      }
+    }
+    ctx.restore();
+  }
+
   function render(t, { game: g, chosen }, settings) {
     arena(t);
     const e = E[chosen];
@@ -200,6 +233,8 @@ export function createCanvasRenderer(canvas) {
       character(480, py, e.color);
       return
     }
+    const reduced = settings?.reduced ?? reducedMotion.matches;
+    drawSpecialWorld(g, reduced);
     for (const a of g.enemies) {
       if (a.wind > 0) {
         for (const lane of a.targets) {
@@ -244,7 +279,7 @@ export function createCanvasRenderer(canvas) {
         orb(x, y, 6, col)
       } else orb(x, y, s.kind === 'enemy' ? 8: 10, col)
     }
-    drawSpecial(g, settings?.reduced ?? reducedMotion.matches);
+    drawSpecial(g, reduced);
     ellipse(g.x, py+16, 42, 13, e.color+'22', e.color);
     character(g.x, py, e.color, false, false, g.hit > 0);
     if (g.block) {

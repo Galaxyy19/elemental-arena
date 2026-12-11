@@ -188,6 +188,20 @@ def play_with_motion(browser, base, errors):
     }""")
     set_pose(page, 'special')
     wait_game(page, 'game.charge < 100 && game.specialFx > 0')
+    page.evaluate('() => { inspectGame().game.spirits = 25; }')
+    page.locator('#spiritShop').click()
+    set_pose(page, 'neutral')
+    page.wait_for_timeout(300)
+    set_pose(page, 'right')
+    expect(page.locator('[data-upgrade=special]')).to_have_class('motion-selected')
+    set_pose(page, 'neutral')
+    page.wait_for_timeout(300)
+    set_pose(page, 'confirm')
+    wait_game(page, 'state === "upgrade" && game.specialLevel === 2 && game.spirits === 5')
+    set_pose(page, 'neutral')
+    page.wait_for_timeout(300)
+    set_pose(page, 'confirm')
+    wait_game(page, 'state === "play"')
     page.locator('#motionQuickStop').click()
     page.wait_for_function("cameraTrack.readyState === 'ended' && document.querySelector('#poseVideo').srcObject === null")
     wait_game(page, 'state === "paused"')
@@ -364,8 +378,9 @@ def play_with_touch(browser, base, errors):
     page.evaluate("""() => Object.assign(inspectGame().game,
         { wave: 2, spawnLeft: 0, enemies: [], shots: [], breakTimer: 0.001 })""")
     wait_game(page, 'state === "upgrade"')
-    page.locator('#upgrades button').first.tap()
-    wait_game(page, 'state === "play" && game.wave === 3 && game.upgrades === 1')
+    expect(page.locator('[data-upgrade=special]')).to_be_disabled()
+    page.locator('#leaveShop').tap()
+    wait_game(page, 'state === "play" && game.wave === 3 && game.upgrades === 0')
     page.evaluate('() => Object.assign(inspectGame().game, { score: 1500, hp: 0 })')
     wait_game(page, 'state === "end"')
     assert page.evaluate("localStorage.getItem('elementalArenaBest2:casual')") == '1500'
@@ -427,23 +442,34 @@ def verify_special_upgrades(browser, base):
       const {specialEvent} = await import('/src/presentation.js');
       const enemy = () => ({lane: 1, x: 480, y: 135, hp: 250, max: 250, type: 'caster',
         wind: .8, timer: 0, targets: [1], slow: 0, burn: 0, flash: 0});
-      const offer = game => {
-        Object.assign(game, {wave: 2, breakTimer: .001, spawnLeft: 0, enemies: [], shots: []});
-        update(.01);
-        if (getGameState().state !== 'upgrade' || document.querySelectorAll('#upgrades button').length !== 3) {
-          throw new Error('Expected three wave rewards');
-        }
-        return document.querySelector('[data-upgrade=special]');
-      };
+      const shop = document.querySelector('#spiritShop');
+      const leave = document.querySelector('#leaveShop');
+      const offer = () => document.querySelector('[data-upgrade=special]');
       return Object.fromEntries(['fire', 'water', 'earth', 'lightning'].map(element => {
         playerActions.select(element);
         playerActions.start();
         const {game} = getGameState();
         const levels = [];
+        Object.assign(game, {spirits: 69, wave: 2});
+        update(0);
+        shop.click();
+        if (getGameState().state !== 'upgrade' || !offer().textContent.includes('20 Spirits')) {
+          throw new Error('Missing Spirit Shop');
+        }
+        offer().click();
+        if (game.spirits !== 49 || !offer().disabled || !offer().textContent.includes('50 Spirits')) {
+          throw new Error('The ultimate should cost more and be locked when funds are short');
+        }
+        leave.click();
+        if (game.wave !== 2) throw new Error('Manual shop skipped a wave');
         for (const level of [2, 3]) {
-          const upgrade = offer(game);
-          if (!upgrade || !upgrade.textContent.includes('Lv. ' + level)) throw new Error('Missing special upgrade');
-          upgrade.click();
+          if (level === 3) {
+            update(0);
+            shop.click();
+            offer().click();
+            if (game.spirits !== 1 || offer()) throw new Error('Wrong ultimate cost or missing level cap');
+            leave.click();
+          }
           if (!document.querySelector('#specialName').textContent.includes('Lv. ' + level)) {
             throw new Error('Missing HUD level');
           }
@@ -458,9 +484,9 @@ def verify_special_upgrades(browser, base):
           }
           levels.push([250 - target.hp, target.burn, target.slow, target.timer, game.hp, game.shield]);
         }
-        if (offer(game)) throw new Error('Max-level special still offered');
+        if (game.spirits !== 3) throw new Error('Defeating an enemy should earn Spirits');
         playerActions.start();
-        if (getGameState().game.specialLevel !== 1 || specialEvent(getGameState().game)) {
+        if (getGameState().game.specialLevel !== 1 || getGameState().game.spirits !== 0 || specialEvent(getGameState().game)) {
           throw new Error('Evolution carried over to a new run');
         }
         return [element, levels];
