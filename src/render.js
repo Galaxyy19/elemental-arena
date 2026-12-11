@@ -132,7 +132,7 @@ export function createCanvasRenderer(canvas) {
   function drawSpecial(game, reduced) {
     const event = specialEvent(game);
     if (!event) return;
-    const { element, duration, level, targets, x } = event;
+    const { element, duration, level, targets, x, blend } = event;
     const tint = E[element].color;
     const progress = 1 - Math.min(1, game.specialFx / duration);
     const swell = reduced ? .55 : Math.sin(Math.PI * Math.min(progress * 1.16, .98));
@@ -144,40 +144,49 @@ export function createCanvasRenderer(canvas) {
     ellipse(x, py, radius, 12 + progress * 139, null, tint);
     if (level > 1) {
       ctx.lineWidth = 2;
-      ellipse(x, py, radius * .78, 9 + progress * 106, null, '#fff2cb');
+      ellipse(x, py, radius * .78, 9 + progress * 106, null, blend ? E[blend.elements[1]].color : '#fff2cb');
     }
 
-    let previous;
-    targets.forEach(({ x: tx, y: ty }, index) => {
-      ctx.lineWidth = 2;
-      ellipse(tx, ty + 13, 25 + progress * 39, 8 + progress * 11, tint + '24', tint);
-      if (element === 'lightning') {
-        const high = Math.max(12, ty - 40 - level * 28);
-        lightningPath(tx - 16, high, tx, ty, tint, 6 - progress * 3, index * 7);
-        lightningPath(tx - 16, high, tx, ty, '#f8ecff', 2, index * 7);
-        if (previous && level > 1 && !reduced) lightningPath(previous.x, previous.y - 15, tx, ty - 15, tint, 3, 11);
-        if (level === 3 && !reduced) lightningPath(tx + 39, high + 16, tx, ty - 5, '#ddadff', 3, 15 + index);
-        previous = { x: tx, y: ty };
-        return;
-      }
-      const count = reduced ? 2 : 2 + level * 2;
-      for (let i = 0; i < count; i++) {
-        const angle = i * Math.PI * 2 / count;
-        const dx = tx + Math.sin(angle) * 38, dy = ty + 10 + Math.cos(angle) * 12;
-        const height = (28 + level * 13 + i % 3 * 12) * swell + 5;
-        if (element === 'earth') {
-          poly([[dx - 11, dy], [dx - 8, dy - height * .70], [dx + 2, dy - height],
-            [dx + 11, dy - height * .60], [dx + 11, dy]], i % 2 ? '#62766d' : '#8e9e89');
-          poly([[dx - 4, dy - height * .65], [dx + 2, dy - height], [dx + 6, dy - height * .60]], tint);
-        } else if (element === 'water') {
-          poly([[dx - 8, dy], [dx - 6, dy - height * .66], [dx + Math.sin(angle) * 14, dy - height],
-            [dx + 9, dy - height * .40], [dx + 7, dy]], i % 2 ? '#e1faff' : tint);
-        } else {
-          poly([[dx - 9, dy], [dx - 5, dy - height * .60], [dx + Math.sin(angle) * 9, dy - height],
-            [dx + 8, dy - height * .48], [dx + 11, dy]], i % 2 ? '#ffe49a' : '#ff793f');
+    for (const effect of blend?.elements ?? [element]) {
+      const tint = E[effect].color;
+      let previous;
+      targets.forEach(({ x: tx, y: ty }, index) => {
+        ctx.lineWidth = 2;
+        ellipse(tx, ty + 13, 25 + progress * 39, 8 + progress * 11, tint + '24', tint);
+        if (effect === 'lightning') {
+          const high = Math.max(12, ty - 40 - level * 28);
+          lightningPath(tx - 16, high, tx, ty, tint, 6 - progress * 3, index * 7);
+          lightningPath(tx - 16, high, tx, ty, '#f8ecff', 2, index * 7);
+          if (previous && level > 1 && !reduced) lightningPath(previous.x, previous.y - 15, tx, ty - 15, tint, 3, 11);
+          if (level === 3 && !reduced) lightningPath(tx + 39, high + 16, tx, ty - 5, '#ddadff', 3, 15 + index);
+          previous = { x: tx, y: ty };
+          return;
         }
+        const count = reduced ? 2 : 2 + level * 2;
+        for (let i = 0; i < count; i++) {
+          const angle = i * Math.PI * 2 / count + (effect === element ? 0 : .58);
+          const dx = tx + Math.sin(angle) * 38, dy = ty + 10 + Math.cos(angle) * 12;
+          const height = (28 + level * 13 + i % 3 * 12) * swell + 5;
+          if (effect === 'earth') {
+            poly([[dx - 11, dy], [dx - 8, dy - height * .70], [dx + 2, dy - height],
+              [dx + 11, dy - height * .60], [dx + 11, dy]], i % 2 ? '#62766d' : '#8e9e89');
+            poly([[dx - 4, dy - height * .65], [dx + 2, dy - height], [dx + 6, dy - height * .60]], tint);
+          } else if (effect === 'water') {
+            poly([[dx - 8, dy], [dx - 6, dy - height * .66], [dx + Math.sin(angle) * 14, dy - height],
+              [dx + 9, dy - height * .40], [dx + 7, dy]], i % 2 ? '#e1faff' : tint);
+          } else {
+            poly([[dx - 9, dy], [dx - 5, dy - height * .60], [dx + Math.sin(angle) * 9, dy - height],
+              [dx + 8, dy - height * .48], [dx + 11, dy]], i % 2 ? '#ffe49a' : '#ff793f');
+          }
+        }
+      });
+
+    }
+    if (blend?.clear === 'all' && !reduced) {
+      for (const { x: tx, y: ty } of targets) {
+        ellipse(tx, ty - 12 - progress * 20, 18 + progress * 39, 8 + progress * 15, '#ffe8d441');
       }
-    });
+    }
 
     if (element === 'fire' && level === 3 && !reduced) {
       const y = py - 40 - progress * 210;
@@ -214,12 +223,14 @@ export function createCanvasRenderer(canvas) {
         const x = 480 + Math.cos(angle) * 405, y = 274 + Math.sin(angle) * 151;
         const height = (world.level === 3 ? 64 : 31) * strength * (1 + i % 4 * .21);
         const drift = reduced ? 0 : Math.sin(world.time * 2.6 + i * 1.7) * 4;
-        if (world.element === 'lightning') {
-          lightningPath(x - 12, y - height, x, y, world.colors.accent, 3, i);
+        const element = world.elements?.[i % world.elements.length] ?? world.element;
+        const accent = world.elements ? E[element].color : world.colors.accent;
+        if (element === 'lightning') {
+          lightningPath(x - 12, y - height, x, y, accent, 3, i);
         } else {
-          const wide = world.element === 'earth' ? 15 : 9;
+          const wide = element === 'earth' ? 15 : 9;
           poly([[x - wide, y], [x - wide * .6, y - height * .61], [x + drift, y - height],
-            [x + wide * .62, y - height * .47], [x + wide, y]], world.colors.accent);
+            [x + wide * .62, y - height * .47], [x + wide, y]], accent);
         }
       }
     }

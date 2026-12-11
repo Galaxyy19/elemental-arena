@@ -355,7 +355,7 @@ def check_landscape_layout(page):
       const rect = selector => document.querySelector(selector).getBoundingClientRect();
       const stage = rect('.stage');
       const controls = rect('.controls');
-      const buttons = [...document.querySelectorAll('.controls button')];
+      const buttons = [...document.querySelectorAll('.controls button:not([hidden])')];
       const centerTarget = document.elementFromPoint(stage.left + stage.width / 2, controls.top + controls.height / 2);
       return {
         arenaWidth: stage.width / innerWidth,
@@ -525,6 +525,116 @@ def verify_special_upgrades(browser, base):
     page.close()
 
 
+def verify_elemental_blends(browser, base):
+    page = browser.new_page(viewport={'width': 844, 'height': 390}, is_mobile=True, has_touch=True)
+    page.goto(base)
+    results = page.evaluate("""async () => {
+      const {playerActions, getGameState, update} = await import('/src/game.js');
+      const {specialEvent} = await import('/src/presentation.js');
+      const {BLENDS} = await import('/src/blends.js');
+      const shop = document.querySelector('#spiritShop'), leave = document.querySelector('#leaveShop');
+      const enemy = (lane, wind) => ({lane, x: 300 + lane * 180, y: 135,
+        hp: 300, max: 300, type: lane === 2 ? 'guardian' : 'caster', wind, timer: 0,
+        targets: [1], slow: 0, burn: 0, flash: 0});
+      return Object.fromEntries(Object.entries(BLENDS).map(([id, blend]) => {
+        playerActions.select(blend.elements[0]);
+        playerActions.start();
+        const {game} = getGameState();
+        Object.assign(game, {wave: 14, spawnLeft: 0, breakTimer: .001});
+        update(.01);
+        if (document.querySelector('[data-blend]')) throw new Error('Blend offered too early');
+        leave.click();
+        shop.click();
+        if (document.querySelector('[data-blend]')) throw new Error('Blend offered before wave 15 was cleared');
+        leave.click();
+
+        Object.assign(game, {spawnLeft: 0, breakTimer: .001, enemies: [], shots: []});
+        update(.01);
+        if (!game.blendUnlocked || document.querySelectorAll('[data-blend]').length !== 3) {
+          throw new Error('Wave 15 did not unlock the three compatible blends');
+        }
+        leave.click();
+        shop.click();
+        const spirits = game.spirits;
+        document.querySelector(`[data-blend="${id}"]`).click();
+        if (game.wave !== 16 || game.blend !== id || game.spirits !== spirits || document.querySelector('[data-blend]')) {
+          throw new Error('The deferred blend choice was not applied once for free');
+        }
+        leave.click();
+        const targets = [enemy(0, .8), enemy(1, 0), enemy(2, 0)];
+        Object.assign(game, {enemies: targets, shield: 25, charge: 50, shots: [
+          {kind: 'enemy', lane: 1}, {kind: 'enemy', lane: 2}
+        ]});
+        playerActions.act('blend');
+        const event = specialEvent(game);
+        const damage = targets.map(enemy => 300 - enemy.hp);
+        if (game.blendCooldown !== 12 || game.charge !== 50 || event.blend !== blend) {
+          throw new Error('Blend altered special charge or missed its cooldown/presentation');
+        }
+        playerActions.act('blend');
+        if (targets.some((enemy, i) => 300 - enemy.hp !== damage[i])) throw new Error('Cooldown was bypassed');
+        const state = [damage, targets[0].burn, targets[0].slow, targets[0].timer, game.shield, game.shots.length];
+        playerActions.start();
+        if (getGameState().game.blend || getGameState().game.blendUnlocked) throw new Error('Blend persisted into replay');
+        return [id, state];
+      }));
+    }""")
+    assert results == {
+        'steam': [[62, 62, 62], 3, 3.5, 0, 25, 0],
+        'magma': [[88, 88, 0], 6, 0, 0, 70, 2],
+        'plasma': [[96, 54, 54], 4, 0, 1.5, 25, 2],
+        'glacier': [[76, 0, 0], 0, 6, 0, 100, 1],
+        'tempest': [[68, 68, 68], 0, 4, 3, 25, 2],
+        'quake': [[72, 72, 96], 0, 0, 2.2, 47, 2],
+    }, results
+    page.evaluate("""async () => {
+      const {getGameState} = await import('/src/game.js');
+      window.inspectGame = getGameState;
+      const {game} = getGameState();
+      game.blend = 'quake';
+      game.enemies.push({lane: 1, x: 480, y: 140, hp: 300, max: 300, type: 'caster',
+        wind: 0, timer: 90, targets: [], slow: 0, burn: 0, flash: 0});
+    }""")
+    expect(page.locator('#blend')).to_be_enabled()
+    check_landscape_layout(page)
+    page.locator('#blend').tap()
+    wait_game(page, 'game.blendCooldown > 0')
+    page.close()
+
+
+def verify_elemental_audio(browser, base):
+    page = browser.new_page()
+    page.goto(base)
+    page.locator('#sound').click()
+    voices = page.evaluate("""async () => {
+      const {createGameAudio} = await import('/src/audio.js');
+      const signatures = [];
+      const create = AudioContext.prototype.createOscillator;
+      AudioContext.prototype.createOscillator = function() {
+        const oscillator = create.call(this);
+        const start = oscillator.start.bind(oscillator);
+        oscillator.start = (...args) => { signatures.push(oscillator.type); start(...args); };
+        return oscillator;
+      };
+      try {
+        const audio = createGameAudio();
+        audio.spell(['fire'], 'cast');
+        if (signatures.length) throw new Error('Sound played while muted');
+        audio.setEnabled(true);
+        for (const element of ['fire', 'water', 'earth', 'lightning']) audio.spell([element], 'cast');
+        audio.spell(['fire', 'water'], 'blend');
+        audio.setEnabled(false);
+        audio.spell(['lightning'], 'special');
+        return signatures;
+      } finally {
+        AudioContext.prototype.createOscillator = create;
+      }
+    }""")
+    assert voices == ['sawtooth', 'sine', 'sine', 'triangle', 'square', 'sine',
+                      'sawtooth', 'sine', 'sine'], voices
+    page.close()
+
+
 def main():
     with serve() as base, sync_playwright() as playwright:
         executable = os.environ.get('CHROMIUM_EXECUTABLE')
@@ -548,6 +658,10 @@ def main():
         print(f'{engine}: verify_elements passed', flush=True)
         verify_special_upgrades(classic, base)
         print(f'{engine}: verify_special_upgrades passed', flush=True)
+        verify_elemental_blends(classic, base)
+        print(f'{engine}: verify_elemental_blends passed', flush=True)
+        verify_elemental_audio(classic, base)
+        print(f'{engine}: verify_elemental_audio passed', flush=True)
         assert not errors, errors
         browser.close()
     print('Motion, camera lifecycle/failures, stalled recovery, keyboard, touchscreen, progression, and local score integration passed.')

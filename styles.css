@@ -1139,3 +1139,28 @@ canvas {
   .shop-heading h2 { font-size: 19px; }
   .shop-heading p { font-size: 11px; }
 }
+
+#upgrade .upgrade-grid button[data-blend] {
+  border-color: var(--blend-color);
+  background: linear-gradient(142deg, #313149, #162b36);
+}
+.controls.has-blend {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.controls .blend {
+  border-color: #79d3cf;
+  background: #244759;
+}
+.controls .blend[hidden], #statsBlendRow[hidden] {
+  display: none;
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .controls.has-blend {
+    grid-template-columns: auto auto minmax(0, 1fr) repeat(4, auto);
+  }
+  .controls .blend small {
+    display: block;
+    font-size: 8px;
+    margin: 0;
+  }
+}

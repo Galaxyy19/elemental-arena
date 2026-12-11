@@ -29,7 +29,8 @@ export function createEffects(T, scene, art) {
   const rings = pool(geo.ring, vivid, 16);
   const marks = pool(geo.panel, translucent, 18);
   const flames = pool(geo.wedge, vivid, 64);
-  const pools = [sparks, stones, shards, rings, marks, flames];
+  const vapor = pool(geo.facet, flat(0xffffff, { transparent: true, opacity: .28, depthWrite: false }), 24);
+  const pools = [sparks, stones, shards, rings, marks, flames, vapor];
   const phoenixOutline = new T.Shape();
   const wing = [
     [.24, .72], [.80, .45], [1.68, .76], [3.05, 1.54],
@@ -137,8 +138,8 @@ export function createEffects(T, scene, art) {
     }
   }
 
-  function specialImpact(event, progress, reduced) {
-    const { element, level, targets } = event;
+  function specialImpact(event, element, progress, reduced, angularOffset = 0) {
+    const { level, targets } = event;
     const tint = PALETTES[element].light;
     const glow = Math.max(.015, 1 - progress);
     const lift = reduced ? .5 : Math.sin(Math.PI * Math.min(progress * 1.16, .99));
@@ -165,7 +166,7 @@ export function createEffects(T, scene, art) {
       // more elaborate silhouettes rather than a bright full-screen flash.
       const count = reduced ? 2 : 2 + level * 2;
       for (let i = 0; i < count; i++) {
-        const a = i * Math.PI * 2 / count;
+        const a = i * Math.PI * 2 / count + angularOffset;
         const distance = spread * (.46 + (i % 2) * .20);
         const dx = x + Math.cos(a) * distance, dz = z + Math.sin(a) * distance;
         const height = (.60 + level * .40 + (i % 3) * .23) * lift + .12;
@@ -212,7 +213,7 @@ export function createEffects(T, scene, art) {
   function specialVisual(game, quality, reduced) {
     const event = specialEvent(game);
     if (!event) return;
-    const { x, element, level, duration } = event;
+    const { x, element, level, duration, blend } = event;
     const px = worldX(x);
     const tint = PALETTES[element].light;
     const progress = 1 - Math.min(1, game.specialFx / duration);
@@ -220,10 +221,21 @@ export function createEffects(T, scene, art) {
     const thickness = Math.max(.055, (1 - progress) * .38);
     add(rings, px, .17, PLAYER_Z, radius, radius, thickness, tint, -Math.PI / 2);
     if (level > 1) {
-      add(rings, px, .12, PLAYER_Z, radius * .76, radius * .76, thickness, 0xf9e4c1, -Math.PI / 2);
+      add(rings, px, .12, PLAYER_Z, radius * .76, radius * .76, thickness, blend ? PALETTES[blend.elements[1]].light : 0xf9e4c1, -Math.PI / 2);
     }
-    specialImpact(event, progress, reduced);
+    specialImpact(event, element, progress, reduced);
+    if (blend) specialImpact(event, blend.elements[1], progress, reduced, .56);
     if (reduced) return;
+    if (blend?.clear === 'all') {
+      for (const { x: tx, y: ty } of event.targets) {
+        const size = .36 + progress * .85;
+        for (let i = 0; i < 5; i++) {
+          const a = i * Math.PI * 2 / 5;
+          add(vapor, worldX(tx) + Math.sin(a) * size, .8 + progress * 2.7 + i % 2 * .34,
+            worldZ(ty) + Math.cos(a) * size, size, size * .58, size, 0xffe7dc, 0, a);
+        }
+      }
+    }
     if (element === 'fire' && level === 3) phoenix(px, progress);
     const count = [8, 12, 17][quality];
     for (let i = 0; i < count; i++) {

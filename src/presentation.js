@@ -31,6 +31,13 @@ export function recordSpecial(game, element, level, victims) {
   game.specialFx = duration;
 }
 
+export function recordBlend(game, blend, victims) {
+  const duration = 1.16;
+  specials.set(game, { blend, element: blend.elements[0], level: 2, duration, time: game.time,
+    x: game.x, targets: victims.map(({ x, y }) => ({ x, y })) });
+  game.specialFx = duration;
+}
+
 export const specialEvent = game => game.specialFx > 0 ? specials.get(game) : undefined;
 
 export function specialWorld(game) {
@@ -38,9 +45,10 @@ export function specialWorld(game) {
   if (!event) return null;
   const tier = event.level - 1;
   const elapsed = game.time - event.time;
-  const duration = worldDurations[tier];
+  const duration = event.blend ? 3.6 : worldDurations[tier];
   if (elapsed >= duration) return null;
   // Sustain the change, then restore the arena without flashes or a hard cut.
-  const intensity = worldStrength[tier] * Math.max(0, Math.min(1, elapsed / .22, (duration - elapsed) / .65));
-  return { element: event.element, level: event.level, intensity, time: elapsed, colors: SPECIAL_WORLDS[event.element] };
+  const intensity = (event.blend ? .92 : worldStrength[tier]) * Math.max(0, Math.min(1, elapsed / .22, (duration - elapsed) / .65));
+  return { element: event.element, elements: event.blend?.elements, level: event.blend ? 3 : event.level,
+    intensity, time: elapsed, colors: event.blend?.colors ?? SPECIAL_WORLDS[event.element] };
 }

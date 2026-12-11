@@ -247,6 +247,8 @@ export function createMotionControls(actions, getGameState) {
       else if (accepted === 'special') {
         if (game.charge < 100) feedback('Special needs 100% charge');
         actions.act(accepted);
+      } else if (accepted === 'confirm' && game.blend) {
+        actions.act('blend');
       } else if (accepted === 'cast') actions.act(accepted);
       return;
     }
@@ -276,7 +278,7 @@ export function createMotionControls(actions, getGameState) {
     if (state === 'menu') actions.select(buttons[menuIndex].dataset.element);
     buttons.forEach((button, index) => button.classList.toggle('motion-selected', index === menuIndex));
     const selected = buttons[menuIndex];
-    if (state === 'upgrade' && selected.dataset.upgrade) {
+    if (state === 'upgrade' && (selected.dataset.upgrade || selected.dataset.blend)) {
       selected.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
     feedback('Selected: ' + selected.innerText.replace(/\n/g, ' '));
@@ -372,7 +374,8 @@ export function createMotionControls(actions, getGameState) {
     const gesture = classify(body, baseline, level, tracker.active, snapshot.state !== 'play');
     if (gesture === 'block') lastBlockSeen = time;
     badge('Tracking · ' + fps + ' fps');
-    feedback(NAMES[gesture]);
+    feedback(gesture === 'confirm' && snapshot.state === 'play' && snapshot.game.blend
+      ? 'BLEND · hands overhead' : NAMES[gesture]);
     dispatch(gesture, time, snapshot);
     trackLane(body, aspect, cameraLaneBounds(baseline, aspect, level), time, snapshot);
   }
