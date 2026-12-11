@@ -103,9 +103,9 @@ export function createThreeRenderer(T, canvas, labels) {
     renderer.toneMapping = T.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.15;
     const scene = new T.Scene();
-    scene.background = new T.Color(0x344d61);
-    scene.fog = new T.FogExp2(0x344d61, .029);
-    scene.add(new T.HemisphereLight(0xd1ebff, 0x7a6575, 2.05));
+    scene.background = new T.Color(0x293d54);
+    scene.fog = new T.FogExp2(0x394d65, .029);
+    scene.add(new T.HemisphereLight(0xd1ebff, 0x6a5472, 1.85));
     const key = new T.DirectionalLight(0xffd399, 2.52);
     key.position.set(-9, 16, 10);
     scene.add(key);
@@ -293,8 +293,8 @@ export function createThreeRenderer(T, canvas, labels) {
       previousGame = snapshot.game;
       previousState = snapshot.state;
       const activeTime = snapshot.game ? snapshot.game.time : seconds;
-      arena.animate(settings.reduced ? 0 : activeTime, tier, settings.reduced);
       specialWorld.update(snapshot.game, tier, settings.reduced);
+      arena.animate(settings.reduced ? 0 : activeTime, tier, settings.reduced);
       syncPlayer(seconds, snapshot, settings);
       syncEnemies(snapshot.game, !settings.reduced);
       rigs.begin();

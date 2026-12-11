@@ -23,7 +23,7 @@ export function createArt(T) {
     cap: cylinder(0.52, 0.64, 1, 8),
     limb: cylinder(0.63, 0.5, 1, 7),
     disc: cylinder(1, 1, 1, 72),
-    ring: own(new T.TorusGeometry(1, 0.027, 5, 64)),
+    ring: own(new T.TorusGeometry(1, 0.027, 4, 56)),
     halo: own(new T.RingGeometry(0.81, 1, 48)),
     wedge: own(new T.ConeGeometry(1, 1, 5))
   };
@@ -46,7 +46,7 @@ export function createArt(T) {
   }
   const breast = plate('breast', [[-.31,-.33],[-.53,.07],[-.53,.35],[-.23,.53],[.23,.53],[.53,.35],[.53,.07],[.31,-.33]], .46);
   const visor = plate('visor', [[-.33,.18],[-.23,.28],[.23,.28],[.33,.18],[.26,-.18],[0,-.27],[-.26,-.18]], .13);
-  const mantle = plate('mantle', [[-.52,0],[-.35,.83],[.35,.83],[.52,0],[0,-.15]], .045);
+  const mantle = plate('mantle', [[-.51,-.07],[-.37,.83],[.37,.83],[.51,-.07],[.25,-.21],[0,-.15],[-.25,-.21]], .045);
   const shieldPlate = plate('shield', [[-.35,.67],[-.66,.31],[-.57,-.43],[0,-.91],[.57,-.43],[.66,.31],[.35,.67]], .095);
   const paint = {};
   for (const [key, p] of Object.entries(PALETTES)) {
@@ -73,11 +73,15 @@ export function createArt(T) {
     mesh(root, groundDisc, shadow, 0, .017, 0, .72 * broad, .60, 1).rotation.x = -Math.PI / 2;
     mesh(upper, breast, p.armor, 0, .44, -.23, broad, 1, 1);
     mesh(upper, geo.gem, p.glow, 0, .55, .29, .14, .22, .052);
-    mesh(upper, geo.gem, p.trim, 0, .51, -.29, .25, .31, .09);
     mesh(upper, geo.cap, p.trim, 0, .12, 0, .67 * broad, .16, .52);
-    mesh(upper, geo.gem, p.glow, 0, .10, -.31, .13, .19, .045);
     const cape = mesh(upper, mantle, p.cloth, 0, -.28, -.29, broad, 1.13, 1);
     cape.rotation.x = -.13;
+    mesh(cape, geo.gem, p.trim, 0, .35, -.068, .25, .32, .074);
+    mesh(cape, geo.gem, p.glow, 0, .38, -.15, .12, .18, .035);
+    for (const side of [-1, 1]) {
+      mesh(cape, geo.gem, p.trim, side * .31, .16, -.082, .058, .35, .021).rotation.z = side * .19;
+      mesh(upper, geo.gem, p.trim, side * .28 * broad, .47, .23, .115, .30, .061).rotation.z = side * -.46;
+    }
     const helm = new T.Group();
     helm.position.y = 1.31;
     upper.add(helm);
@@ -101,6 +105,10 @@ export function createArt(T) {
       mesh(helm, geo.gem, p.glow, 0, .28, .06, .19, .25, .16);
       mesh(helm, geo.cap, p.trim, 0, -.16, 0, .56, .19, .51);
     }
+    if (key === 'guardian') {
+      mesh(helm, geo.gem, p.glow, 0, .41, .06, .16, .29, .11);
+      mesh(helm, geo.cap, p.trim, 0, .24, 0, .73, .13, .65);
+    }
     const arms = [];
     const legs = [];
     for (const side of [-1, 1]) {
@@ -110,8 +118,20 @@ export function createArt(T) {
       mesh(arm, geo.limb, joint, 0, -.28, 0, .25, .56, .25);
       const pauldron = mesh(arm, geo.stone, p.trim, side * .06, .01, 0, .36 * broad, .22, .36);
       pauldron.rotation.z = side * .24;
+      if (key === 'earth' || key === 'heavy' || key === 'guardian') {
+        mesh(arm, geo.stone, p.armor, side * .23, .11, .01, .29, .23, .29).rotation.z = side * .36;
+        mesh(arm, geo.gem, p.glow, side * .24, .30, -.07, .13, .27, .12).rotation.z = -side * .35;
+      } else if (key === 'fire' || key === 'water') {
+        const fin = key === 'fire' ? geo.wedge : geo.gem;
+        mesh(arm, fin, p.glow, side * .20, .18, -.11, .090, .38, .11).rotation.z = -side * .60;
+        mesh(arm, fin, p.trim, side * .33, .10, .06, .095, .32, .12).rotation.z = -side * .89;
+      } else if (key === 'lightning' || key === 'charger') {
+        mesh(arm, geo.gem, p.trim, side * .30, .09, -.10, .25, .095, .21).rotation.z = side * .22;
+        mesh(arm, geo.gem, p.glow, side * .22, .13, -.25, .18, .038, .048).rotation.z = side * .37;
+      }
       mesh(arm, geo.gem, p.glow, side * .19, .10, -.07, .11, .19, .11).rotation.z = -side * .36;
       mesh(arm, geo.cap, p.armor, 0, -.49, 0, .46, .35, .43);
+      mesh(arm, geo.cap, p.trim, 0, -.59, 0, .41, .085, .42);
       mesh(arm, geo.stone, p.trim, 0, -.70, .04, .16, .15, .17);
       mesh(arm, geo.gem, p.glow, 0, -.48, -.22, .076, .14, .046);
       arms.push(arm);
@@ -121,15 +141,25 @@ export function createArt(T) {
       mesh(leg, geo.limb, joint, 0, -.32, 0, .38, .63, .37);
       mesh(leg, geo.cap, p.armor, 0, -.57, 0, .52 * broad, .59, .54);
       mesh(leg, geo.gem, p.trim, 0, -.41, .27, .21, .26, .072);
+      mesh(leg, geo.gem, p.trim, 0, -.49, -.25, .135, .29, .08);
       mesh(leg, geo.stone, p.trim, 0, -.85, .11, .24 * broad, .16, .34);
       legs.push(leg);
     }
-    const focus = key === 'caster' || key === 'guardian' || key === 'heavy' || key === 'charger';
-    if (focus) {
+    if (key === 'caster' || key === 'guardian' || key === 'heavy' || key === 'charger') {
       const hand = arms[1];
-      mesh(hand, geo.limb, p.trim, 0, -.42, .21, .14, key === 'caster' ? 1.74 : 1.13, .14);
-      mesh(hand, key === 'heavy' ? geo.stone : geo.gem, p.trim, 0, .26, .21, .30, .36, .23);
-      mesh(hand, geo.gem, p.glow, 0, .47, .22, .16, .25, .16);
+      const hilt = mesh(hand, geo.limb, p.trim, 0, -.42, .21, .14, key === 'caster' ? 1.74 : 1.13, .14);
+      hilt.rotation.x = key === 'charger' ? .24 : 0;
+      if (key === 'caster') {
+        mesh(hand, geo.ring, p.trim, 0, .54, .21, .29, .37, .68);
+        mesh(hand, geo.gem, p.glow, 0, .54, .21, .14, .24, .13);
+      } else if (key === 'heavy') {
+        mesh(hand, geo.stone, p.armor, 0, .26, .21, .42, .32, .28);
+        mesh(hand, geo.gem, p.glow, 0, .28, .44, .27, .11, .084);
+      } else {
+        mesh(hand, geo.gem, p.trim, 0, .46, .30, .25, .57, .16);
+        mesh(hand, geo.gem, p.glow, 0, .56, .39, .075, .33, .09);
+        mesh(hand, geo.cap, p.trim, 0, .12, .23, .62, .09, .27);
+      }
     }
     const shield = new T.Group();
     shield.position.set(0, 1.15, .61);

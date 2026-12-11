@@ -1,3 +1,5 @@
+import { bannerTexture, skyTexture, stoneTexture } from './textures.js';
+
 const TAU = Math.PI * 2;
 export const LANE_X = [-3.6, 0, 3.6];
 export const PLAYER_Z = 5.5;
@@ -5,14 +7,38 @@ export const worldX = x => (x - 480) / 50;
 export const worldZ = y => (y - 390) / 24 + PLAYER_Z;
 const polar = (radius, angle) => [Math.sin(angle) * radius, Math.cos(angle) * radius];
 
+function mountainRidge(T, own) {
+  const positions = [], indices = [];
+  for (let i = 0; i <= 31; i++) {
+    const a = .82 + i * .15;
+    const height = 5.7 + Math.sin(i * 1.23) * 2.1 + Math.cos(i * .43) * 1.75 - (i % 3) * .85;
+    const [x, z] = polar(25 + Math.cos(i * 3.7) * 2.8, a);
+    const [mx, mz] = polar(29 + Math.sin(i * 2.9) * 1.4, a + .027);
+    const [px, pz] = polar(34 + Math.cos(i * 4.7) * 2.2, a - .035);
+    positions.push(x, -.5, z, mx, height * (.60 + i % 3 * .09), mz, px, height, pz);
+    if (i === 0) continue;
+    for (let row = 0; row < 2; row++) {
+      const near = (i - 1) * 3 + row, next = near + 3;
+      indices.push(near, near + 1, next, next, near + 1, next + 1);
+    }
+  }
+  const geometry = own(new T.BufferGeometry());
+  geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 export function buildColosseum(T, art, scene) {
   const { geo, own, material, flat, mesh } = art;
-  const basalt = material(0x263341);
-  const foundation = material(0x36434e);
-  const limestone = material(0x495663);
-  const cutEdge = material(0x68707a);
-  const bronze = material(0x896647, { metalness: .48, roughness: .52 });
-  const stone = [0x354452, 0x384854, 0x3c4c57, 0x42505a, 0x34434e].map(color => material(color));
+  const stoneMap = stoneTexture(T, own);
+  const basalt = material(0x293746, { map: stoneMap });
+  const foundation = material(0x414955, { map: stoneMap });
+  const limestone = material(0x68707a, { map: stoneMap });
+  const cutEdge = material(0x99928a, { map: stoneMap });
+  const bronze = material(0xa37a4b, { metalness: .48, roughness: .52 });
+  const slate = material(0xffffff, { map: stoneMap });
+  const stone = [0x3e4b58, 0x455360, 0x4b5962, 0x535d65, 0x414f58];
   const dark = material(0x172434);
   const gold = flat(0xbb9864);
   const lane = flat(0x72bbbf, { transparent: true, opacity: .56, depthWrite: false });
@@ -25,7 +51,7 @@ export function buildColosseum(T, art, scene) {
     { pool: dark, jewel: flat(0xc593ff), rock: material(0x564670), accent: 0xca8aff }
   ];
   const batches = new Map(), transform = new T.Object3D();
-  function place(geometry, mat, x, y, z, sx, sy, sz, rx = 0, ry = 0, rz = 0) {
+  function place(geometry, mat, x, y, z, sx, sy, sz, rx = 0, ry = 0, rz = 0, tint = null) {
     if (!batches.has(geometry)) batches.set(geometry, new Map());
     const materials = batches.get(geometry);
     if (!materials.has(mat)) materials.set(mat, []);
@@ -33,11 +59,18 @@ export function buildColosseum(T, art, scene) {
     transform.scale.set(sx, sy, sz);
     transform.rotation.set(rx, ry, rz);
     transform.updateMatrix();
-    materials.get(mat).push(transform.matrix.clone());
+    materials.get(mat).push({ matrix: transform.matrix.clone(), tint });
   }
   function ring(radius, mat, y) {
     place(geo.ring, mat, 0, y, 0, radius, radius, .30, -Math.PI / 2);
   }
+
+  const sky = mesh(scene, own(new T.PlaneGeometry(1, 1)), flat(0xffffff, {
+    map: skyTexture(T, own), transparent: true, depthWrite: false, fog: false, toneMapped: false
+  }), 0, 19.7, -55, 156, 74, 1);
+  sky.renderOrder = -10;
+  const skyTint = new T.Color(0xdcecff);
+
   place(geo.disc, dark, 0, -.86, 0, 22, .8, 22);
   place(geo.disc, foundation, 0, -.35, 0, 13.33, .62, 13.33);
   place(geo.disc, basalt, 0, -.075, 0, 12.94, .16, 12.94);
@@ -53,7 +86,7 @@ export function buildColosseum(T, art, scene) {
       const x = col * 1.83 + (row % 2 ? .52 : 0), z = row * 1.83;
       if (Math.hypot(x, z) > 11.05) continue;
       const tint = Math.abs(row * 17 + col * 11 + row * col) % stone.length;
-      place(geo.panel, stone[tint], x, .006, z, 1.77, .045, 1.76);
+      place(geo.panel, slate, x, .006, z, 1.77, .045, 1.76, 0, tint * Math.PI / 2, 0, stone[tint]);
     }
   }
   for (let i = 0; i < 72; i++) {
@@ -76,23 +109,39 @@ export function buildColosseum(T, art, scene) {
       }
     }
   }
-  // The radial mosaic reads as four nested diamonds from the combat camera.
-  for (let i = 0; i < 8; i++) {
-    const angle = i * TAU / 8;
-    const [x, z] = polar(1.68, angle);
-    place(geo.panel, i % 2 ? bronze : gold, x, .054, z, .075, .016, 1.3, 0, angle);
-    place(geo.gem, bronze, x, .05, z, .23, .018, .23, 0, angle);
+  // Inlaid compass rose and perimeter runes sit below combat indicators.
+  for (let i = 0; i < 16; i++) {
+    const angle = i * TAU / 16;
+    const [x, z] = polar(i % 2 ? 1.04 : 1.34, angle);
+    place(geo.gem, i % 2 ? bronze : gold, x, .053, z, i % 2 ? .11 : .20, .010, i % 2 ? .44 : .87, 0, angle);
+    const [u, v] = polar(2.26, angle);
+    place(geo.panel, bronze, u, .054, v, .053, .012, .24, 0, angle + (i % 2 ? .4 : -.4));
+    const [px, pz] = polar(11.06, angle);
+    place(geo.gem, gold, px, .052, pz, .14, .011, .31, 0, angle);
   }
+  place(geo.gem, gold, 0, .054, 0, .38, .012, .38, 0, Math.PI / 4);
 
-  const pillar = own(new T.CylinderGeometry(.46, .58, 4.58, 10));
+  const pillar = own(new T.CylinderGeometry(.48, .60, 4.58, 40));
+  const pillarVertices = pillar.attributes.position;
+  for (let i = 0; i < pillarVertices.count; i++) {
+    const x = pillarVertices.getX(i), z = pillarVertices.getZ(i);
+    const flute = .95 + .075 * Math.cos(10 * Math.atan2(x, z));
+    pillarVertices.setX(i, x * flute);
+    pillarVertices.setZ(i, z * flute);
+  }
+  pillar.computeVertexNormals();
   const canal = own(new T.RingGeometry(13.35, 15.55, 72, 1, 0, TAU / 4 + .008));
   for (let i = 0; i < 4; i++) {
     const e = elements[i];
     place(canal, e.pool, 0, -.405, 0, 1, 1, 1, -Math.PI / 2, 0, Math.PI * (i / 2 + .25));
   }
   ring(15.67, foundation, -.325);
-  const banners = flat(0x455b79, { side: T.DoubleSide });
-  const bannerTrim = flat(0xbf9359, { side: T.DoubleSide });
+  const banners = flat(0xffffff, { map: bannerTexture(T, own), side: T.DoubleSide });
+  const hanging = new T.Shape();
+  hanging.moveTo(0, 0); hanging.lineTo(.5, .095); hanging.lineTo(1, 0);
+  hanging.lineTo(1, 1); hanging.lineTo(0, 1); hanging.closePath();
+  const tapestry = own(new T.ShapeGeometry(hanging));
+  tapestry.translate(-.5, -.5, 0);
   const statue = material(0x475d69);
 
   for (let i = 0; i < 14; i++) {
@@ -104,17 +153,18 @@ export function buildColosseum(T, art, scene) {
     place(geo.panel, basalt, x, .00, z, 2.04, .64, 1.86, 0, a);
     place(geo.cap, cutEdge, x, .39, z, 1.37, .40, 1.37, 0, a);
     place(pillar, limestone, x, .47 + 2.29 * h, z, 1, h, 1, 0, a);
-    for (const y of [.65, 2.1, 4.92 * h]) {
-      place(geo.cap, foundation, x, y, z, 1.1, .17, 1.1, 0, a);
+    for (const y of [.65, .82, 4.63 * h, 4.92 * h]) {
+      place(geo.cap, foundation, x, y, z, 1.1, .13, 1.1, 0, a);
     }
     const top = .73 + 4.58 * h;
     place(geo.panel, cutEdge, x, top, z, 1.5, .34, 1.45, 0, a);
+    place(geo.panel, bronze, x, top - .20, z, 1.35, .08, 1.39, 0, a);
     place(geo.cap, bronze, x, top + .27, z, .87, .3, .87);
     place(geo.gem, elements[i % 4].jewel, x, top + .60, z, .22, .37, .22, 0, a);
-    if (i % 2) {
-      const [bx, bz] = polar(15.75, a);
-      place(geo.panel, banners, bx, 3.58, bz, .67, 1.85, .03, 0, a);
-      place(geo.gem, bannerTrim, bx, 3.79, bz, .21, .37, .045, 0, a);
+    if (i % 2 || Math.cos(a) < -.94) {
+      const [bx, bz] = polar(15.72, a);
+      place(geo.panel, bronze, bx, 4.48, bz, 1.30, .093, .11, 0, a);
+      place(tapestry, banners, bx, 3.33, bz, 1.05, 2.30, 1, 0, a);
     }
     if (i % 2 === 0 && i < 12) {
       const [xx, zz] = polar(16.36, a + (TAU - .30) / 14);
@@ -125,16 +175,40 @@ export function buildColosseum(T, art, scene) {
         const k = Math.sin(q) / 2;
         place(geo.panel, j % 3 ? limestone : cutEdge, mx + dx * k, 4.84 + Math.cos(q) * 2.15,
           mz + dz * k, .81, .58, .95, 0, -Math.atan2(dz, dx), -q * .72);
+        place(geo.panel, bronze, (mx + dx * k) * .966, 4.63 + Math.cos(q) * 2.15,
+          (mz + dz * k) * .966, .74, .075, .12, 0, -Math.atan2(dz, dx), -q * .72);
       }
       place(geo.gem, bronze, mx, 7.10, mz, .35, .67, .38);
+    }
+  }
+  // Broken amphitheater tiers stay outside the canals and combat silhouette.
+  for (let i = 0; i < 31; i++) {
+    const a = 1.03 + i * .14;
+    const [x, z] = polar(18.1, a);
+    place(geo.panel, basalt, x, .55, z, 2.40, 2.49, 1.20, 0, a);
+    place(geo.panel, limestone, x, 1.84, z, 2.51, .19, 1.32, 0, a);
+    const [u, v] = polar(19.0, a);
+    const broken = i % 7 === 6;
+    if (!broken) {
+      place(geo.panel, foundation, u, 2.28, v, 2.53, 1.36 + (i % 3) * .27, 1.12, 0, a);
+      place(geo.panel, cutEdge, u, 3.03 + (i % 3) * .135, v, 2.58, .16, 1.23, 0, a);
+    }
+    if (i % 3 === 1) {
+      const [wx, wz] = polar(17.41, a);
+      place(geo.panel, dark, wx, 1.00, wz, .67, 1.17, .055, 0, a);
+      place(geo.gem, gold, wx, 1.64, wz, .15, .16, .055, 0, a);
     }
   }
   for (const x of [-7.7, 7.7]) {
     const z = -10.1;
     place(geo.cap, foundation, x, .42, z, 1.67, .72, 1.67);
+    place(geo.cap, cutEdge, x, .73, z, 1.46, .14, 1.46);
     place(geo.stone, statue, x, 1.27, z, .62, .89, .47);
     place(geo.stone, limestone, x, 2.29, z, .57, .65, .40);
+    place(geo.gem, cutEdge, x, 2.37, z + .38, .32, .35, .10);
     place(geo.gem, statue, x, 3.08, z, .34, .46, .33);
+    place(geo.limb, bronze, x * 1.10, 1.97, z + .22, .19, 3.18, .19);
+    place(geo.gem, gold, x * 1.10, 3.67, z + .22, .19, .40, .15);
     for (const side of [-1, 1]) {
       place(geo.stone, statue, x + side * .56, 2.08, z, .26, .72, .25, 0, 0, side * .19);
       place(geo.gem, gold, x + side * .10, 3.10, z + .27, .069, .038, .05);
@@ -160,6 +234,7 @@ export function buildColosseum(T, art, scene) {
     }
   }
   const terrain = material(0x263747);
+  mesh(scene, mountainRidge(T, own), material(0x344054, { flatShading: true }), 0, 0, 0);
   for (let i = 0; i < 44; i++) {
     const a = i * 2.39996;
     const [x, z] = polar(20 + i % 7, a);
@@ -184,18 +259,21 @@ export function buildColosseum(T, art, scene) {
     }
   }
 
+  const color = new T.Color();
   for (const [geometry, materials] of batches) {
     for (const [mat, transforms] of materials) {
       const batch = new T.InstancedMesh(geometry, mat, transforms.length);
       own(batch);
-      transforms.forEach((matrix, i) => batch.setMatrixAt(i, matrix));
+      transforms.forEach(({ matrix, tint }, i) => {
+        batch.setMatrixAt(i, matrix);
+        if (tint !== null) batch.setColorAt(i, color.setHex(tint));
+      });
       batch.instanceMatrix.needsUpdate = true;
       scene.add(batch);
     }
   }
   const moteMat = flat(0xffffff, { transparent: true, opacity: .67, depthWrite: false });
   const motes = own(new T.InstancedMesh(geo.gem, moteMat, drift.length));
-  const color = new T.Color();
   drift.forEach((entry, i) => motes.setColorAt(i, color.setHex(entry.color)));
   motes.frustumCulled = false;
   scene.add(motes);
@@ -216,6 +294,8 @@ export function buildColosseum(T, art, scene) {
 
   return {
     animate(t, quality, reduced) {
+      // Special casts tint the haze above the distant rocks as well as the arena.
+      sky.material.color.copy(scene.background).multiplyScalar(4.1).lerp(skyTint, .69);
       fire.emissiveIntensity = .62 + Math.sin(t * 1.9) * .19;
       water.emissiveIntensity = .46 + Math.sin(t * 1.15) * .16;
       for (const { rock, phase } of floating) {

@@ -83,11 +83,12 @@ export function createEffects(T, scene, art) {
     add(marks, x, .071, .05, 2.74, .012, 13.7, tint);
     for (const side of [-1, 1]) {
       add(marks, x + side * 1.29, .09, .05, .08, .021, 13.7, 0xffebc6);
+      add(marks, x + side * .26, .103, PLAYER_Z + 1.25, .10, .02, .68, 0xffebc6, 0, side * .92);
     }
     add(rings, x, .11, PLAYER_Z, .86, .86, .32, 0xffa273, -Math.PI / 2);
   }
 
-  function projectile(shot, time, quality) {
+  function projectile(shot, time, quality, reduced) {
     const p = Math.min(1, shot.life / shot.duration);
     const x = worldX(shot.x + (shot.tx - shot.x) * p);
     const z = worldZ(shot.y + (shot.ty - shot.y) * p);
@@ -101,21 +102,36 @@ export function createEffects(T, scene, art) {
       add(shards, x + .10, y + .09, z, .12, .20, .11, tint, time * 9, angle);
     } else if (element === 'water') {
       add(shards, x, y, z, .17, .54, .17, tint, Math.PI / 2, angle);
-      add(shards, x + .15, y, z + .09, .073, .26, .073, 0xe7ffff, Math.PI / 2, angle);
+      for (const side of [-1, 1]) {
+        add(shards, x + Math.cos(angle) * side * .19, y, z - Math.sin(angle) * side * .19,
+          .073, .32, .073, 0xe7ffff, Math.PI / 2, angle + side * .21);
+      }
+    } else if (element === 'fire') {
+      add(sparks, x, y, z, .24, .24, .28, 0xffa251, time * 6);
+      add(sparks, x, y, z, .14, .15, .31, 0xfff0a8);
+      if (!reduced) {
+        add(flames, x - Math.sin(angle) * .21, y, z - Math.cos(angle) * .21,
+          .23, .83, .23, tint, -Math.PI / 2, angle, 0);
+      }
     } else {
       add(sparks, x, y, z, .24, .24, .28, tint, time * 6);
-      add(sparks, x, y, z, .14, .15, .31, element === 'fire' ? 0xfff0a8 : 0xfef2f5);
+      add(sparks, x, y, z, .14, .15, .31, 0xfef2f5);
     }
     const trail = [3, 5, 8][quality];
     for (let i = 1; i <= trail; i++) {
       const f = Math.max(0, p - i * .024);
       const size = .15 * (1 - i / (trail + 1));
-      const a = time * 9 + i * 1.7;
-      add(element === 'water' ? shards : sparks, worldX(shot.x + (shot.tx - shot.x) * f) + Math.sin(a) * size,
+      const a = (reduced ? 0 : time) * 9 + i * 1.7;
+      const trailPool = element === 'water' ? shards : element === 'earth' ? stones : sparks;
+      const trailColor = element === 'earth' && i % 2 === 0 ? 0xb3a784 : tint;
+      add(trailPool, worldX(shot.x + (shot.tx - shot.x) * f) + Math.sin(a) * size,
         1.12 + Math.sin(f * Math.PI) * .40 + Math.cos(a) * .12,
-        worldZ(shot.y + (shot.ty - shot.y) * f), size, size * 1.45, size, tint, a);
+        worldZ(shot.y + (shot.ty - shot.y) * f), size, size * 1.45, size, trailColor, a);
     }
-    if (element === 'lightning') bolt(x - dx * .16, y, z - dz * .16, x, y, z, time);
+    if (element === 'lightning') {
+      bolt(x - dx * .16, y, z - dz * .16, x, y, z, reduced ? 0 : time);
+      if (quality > 0 && !reduced) bolt(x - dx * .08 + .37, y + .36, z - dz * .08, x, y, z, time + .13);
+    }
   }
 
   function aura(game, chosen, reduced) {
@@ -258,7 +274,7 @@ export function createEffects(T, scene, art) {
         if (enemy.wind > 0) for (const lane of enemy.targets) warnings[lane] = Math.min(warnings[lane], enemy.wind);
       }
       for (let lane = 0; lane < 3; lane++) if (Number.isFinite(warnings[lane])) marker(lane, warnings[lane]);
-      for (const shot of game.shots) projectile(shot, time, reduced ? 0 : quality);
+      for (const shot of game.shots) projectile(shot, time, reduced ? 0 : quality, reduced);
       aura(game, chosen, reduced);
       specialVisual(game, quality, reduced);
       for (const arc of chainEvents(game)) {
