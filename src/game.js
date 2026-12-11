@@ -1,9 +1,13 @@
-import { recordChain, recordSpecial } from './presentation.js';
+import { recordBlend, recordChain, recordSpecial } from './presentation.js';
+import { createGameAudio } from './audio.js';
+import { BLENDS, BLEND_WAVE, BLEND_COOLDOWN, blendDamage, blendOptions, blendVictims, selectBlend } from './blends.js';
 import { $, clamp, lanes, playerY as py } from './shared.js';
 import { E, D, SPECIALS, buyWithSpirits, enemySpirits, spiritOffers, waveSpirits } from './rules.js';
 let chosen = 'fire', state = 'menu', game = null, held = new Set(), blocks = new Set();
 let shopBetweenWaves = false;
-let best = 0, difficulty = 'normal', soundOn = false, audio = null;
+let best = 0, difficulty = 'normal', soundOn = false;
+const audio = createGameAudio();
+const { tone } = audio;
 
 function readBest() {
   try {
@@ -20,29 +24,11 @@ $('difficulty').onchange = () => {
 };
 $('sound').onclick = () => {
   soundOn = !soundOn;
+  audio.setEnabled(soundOn);
   $('sound').textContent = soundOn ? 'Sound on': 'Sound off';
   $('sound').setAttribute('aria-pressed', String(soundOn));
   if (soundOn) tone(440, .12)
 };
-
-function tone(hz = 440, d = .08, shape = 'sine') {
-  if (!soundOn) return;
-  try {
-    audio ??= new (window.AudioContext || window.webkitAudioContext)();
-    if (audio.state === 'suspended') audio.resume().catch(() => {
-    });
-    let o = audio.createOscillator(), v = audio.createGain();
-    o.type = shape;
-    o.frequency.setValueAtTime(hz, audio.currentTime);
-    v.gain.setValueAtTime(.045, audio.currentTime);
-    v.gain.exponentialRampToValueAtTime(.001, audio.currentTime+d);
-    o.connect(v);
-    v.connect(audio.destination);
-    o.start();
-    o.stop(audio.currentTime+d)
-  } catch {
-  }
-}
 
 function gainCharge(n) {
   game.charge = clamp(game.charge+n*game.focus, 0, 100)
@@ -85,7 +71,7 @@ function start() {
     lane: 1, x: lanes[1], cd: 0, dodge: 0, hit: 0, time: 0,
     combo: 0, kills: 0, perfect: 0, upgrades: 0, spirits: 0, spiritPurchases: {},
     power: 1, haste: 1, guard: 1, focus: 1, mastery: 0, specialLevel: 1, specialFx: 0,
-    blockAge: 99, shieldLock: 0, block: false,
+    blockAge: 99, shieldLock: 0, block: false, blend: null, blendUnlocked: false, blendCooldown: 0,
     enemies: [], shots: [], fx: [], texts: [],
     spawnLeft: 0, spawnTimer: 0, breakTimer: -1, waveText: 0
   };
@@ -190,8 +176,12 @@ function act(a) {
     g.cd = e.cd*g.haste;
     g.shots.push({ kind: 'player', element: chosen, x: g.x, y: py-32, tx: t.x, ty: t.y, target: t, life: 0, duration: chosen === 'lightning'?.12: .20 });
     fx(g.x, py-32, e.color, 6);
-    tone({ fire: 240, water: 440, earth: 130, lightning: 620 }[chosen], .07);
+    audio.spell([chosen], 'cast');
     return
+  }
+  if (a === 'blend') {
+    castBlend(g);
+    return;
   }
   if (a === 'special' && g.charge >= 100 && g.enemies.length && !g.block) {
     const level = g.specialLevel;
@@ -215,9 +205,40 @@ function act(a) {
     }
     g.shots = g.shots.filter(s => s.kind !== 'enemy');
     fx(g.x, py, e.color, 45);
-    tone(100, .35, 'triangle');
+    audio.spell([chosen], 'special');
     say(`${special.name} unleashed! Incoming attacks cleared.`);
   }
+}
+
+function castBlend(g) {
+  const blend = BLENDS[g.blend];
+  if (!blend || g.blendCooldown > 0 || g.block) return;
+  const primary = target();
+  if (!primary) return;
+
+  const victims = blendVictims(blend, g.enemies, primary);
+  g.blendCooldown = BLEND_COOLDOWN;
+  recordBlend(g, blend, victims);
+  for (const enemy of victims) {
+    hurt(enemy, blendDamage(blend, enemy, enemy === primary), chosen);
+    if (blend.burn) enemy.burn = Math.max(enemy.burn || 0, blend.burn);
+    if (blend.slow) enemy.slow = Math.max(enemy.slow || 0, blend.slow);
+    if (blend.delay) {
+      enemy.wind = 0;
+      enemy.timer = Math.max(enemy.timer, blend.delay);
+    }
+  }
+  if (blend.shield) {
+    g.shield = Math.min(100, g.shield + blend.shield);
+    g.shieldLock = 0;
+  }
+  if (blend.clear) {
+    g.shots = g.shots.filter(shot => shot.kind !== 'enemy' || (blend.clear === 'lane' && shot.lane !== g.lane));
+  }
+  fx(g.x, py, E[blend.elements[0]].color, 20);
+  fx(g.x, py, E[blend.elements[1]].color, 20);
+  audio.spell(blend.elements, 'blend');
+  say(`${blend.name} unleashed!`);
 }
 
 function blockOn(id) {
@@ -241,6 +262,7 @@ function impact(s) {
     if (!g.enemies.includes(s.target)) return;
     let t = s.target;
     hurt(t, e.damage*g.power, s.element);
+    audio.spell([s.element], 'impact');
     gainCharge(8);
     if (chosen === 'fire') t.burn = 2.2+g.mastery*.5;
     if (chosen === 'water') t.slow = 2.4+g.mastery*.7;
@@ -294,6 +316,7 @@ function update(dt) {
   g.hit = Math.max(0, g.hit-dt);
   g.waveText = Math.max(0, g.waveText-dt);
   g.specialFx = Math.max(0, (g.specialFx || 0)-dt);
+  g.blendCooldown = Math.max(0, g.blendCooldown - dt);
   g.x += (lanes[g.lane]-g.x)*Math.min(1, dt*15);
   g.blockAge += dt;
   g.shieldLock = Math.max(0, g.shieldLock-dt);
@@ -381,6 +404,7 @@ function update(dt) {
 function openSpiritShop(betweenWaves = false) {
   if (state !== 'play') return;
   shopBetweenWaves = betweenWaves;
+  if (betweenWaves && game.wave >= BLEND_WAVE) game.blendUnlocked = true;
   state = 'upgrade';
   held.clear();
   blocks.clear();
@@ -392,7 +416,9 @@ function openSpiritShop(betweenWaves = false) {
   $('shopBrowse').scrollTop = 0;
   showShopStats(false);
   $('upgradeIntro').textContent = betweenWaves
-    ? `Wave ${game.wave} cleared. Spend Spirits or save them for later.`
+    ? game.wave === BLEND_WAVE && !game.blend
+      ? 'Wave 15 cleared. Choose a second element to unlock a hybrid spell, or decide later.'
+      : `Wave ${game.wave} cleared. Spend Spirits or save them for later.`
     : 'Combat paused. Buy upgrades or save your Spirits.';
   $('leaveShop').textContent = betweenWaves ? 'Next wave' : 'Resume combat';
   renderSpiritShop();
@@ -404,6 +430,24 @@ function renderSpiritShop(focusId) {
   setText($('shopBalance'), `${game.spirits} Spirits`);
   const area = $('upgrades');
   area.replaceChildren();
+  if (game.blendUnlocked && !game.blend) {
+    for (const [id, blend] of blendOptions(chosen)) {
+      const partner = blend.elements.find(element => element !== chosen);
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.blend = id;
+      button.style.setProperty('--blend-color', E[partner].color);
+      button.innerHTML = `<strong>${blend.name} · +${E[partner].name}</strong><small>${blend.description}</small><span class="shop-card-meta">Free blend · once per run</span>`;
+      button.onclick = () => {
+        if (state !== 'upgrade' || !selectBlend(game, chosen, id)) return;
+        setText($('upgradeIntro'), `${blend.name} unlocked. Use E, Blend, or raise both hands during combat.`);
+        renderSpiritShop();
+        hud();
+        tone(550, .18);
+      };
+      area.append(button);
+    }
+  }
   for (const offer of spiritOffers(game, chosen)) {
     const button = document.createElement('button');
     button.dataset.upgrade = offer.id;
@@ -438,6 +482,8 @@ function renderRunStats() {
   setText($('statsShieldDrain'), `${Math.round(game.guard * 100)}%`);
   setText($('statsMastery'), game.mastery);
   setText($('statsSpecial'), `${special.name} · Lv. ${game.specialLevel}`);
+  $('statsBlendRow').hidden = !game.blend;
+  if (game.blend) setText($('statsBlend'), BLENDS[game.blend].name);
 }
 
 function showShopStats(show) {
@@ -481,6 +527,8 @@ const combatButtons = [...document.querySelectorAll('[data-action]')];
 const shieldLabel = $('block').querySelector('small');
 
 const specialLabel = $('special').querySelector('small');
+const blendButton = $('blend');
+const blendLabel = blendButton.querySelector('small');
 
 function setText(node, value) {
   const text = String(value);
@@ -511,6 +559,14 @@ function hud() {
   setText($('specialName'), g.specialLevel === 1 ? 'Special' : `Special · Lv. ${g.specialLevel}`);
   const specialName = SPECIALS[chosen][g.specialLevel - 1].name;
   if (specialButton.title !== specialName) specialButton.title = specialName;
+  const blend = BLENDS[g.blend];
+  blendButton.hidden = !blend;
+  blendButton.disabled = state !== 'play' || !blend || g.blendCooldown > 0;
+  blendButton.parentElement.classList.toggle('has-blend', Boolean(blend));
+  if (blend) {
+    if (blendButton.title !== blend.name) blendButton.title = blend.name;
+    setText(blendLabel, g.blendCooldown > 0 ? `${Math.ceil(g.blendCooldown)}s` : 'E · Ready');
+  }
   $('block').classList.toggle('active', g.block);
   setText(shieldLabel, g.shieldLock > 0 ? 'Recovering': `${Math.floor(g.shield)}% · Hold S`);
   setText(specialLabel, g.charge >= 100 ? 'Q · Ready': 'Q · '+Math.floor(g.charge)+'%')
@@ -584,6 +640,8 @@ function menu() {
   $('healthBar').style.width = '100%';
   $('chargeBar').style.width = '0%';
   $('special').disabled = true;
+  blendButton.hidden = true;
+  blendButton.parentElement.classList.remove('has-blend');
   $('block').querySelector('small').textContent = 'Hold S';
   say('Choose an element to begin.');
   document.querySelector('[data-element="'+chosen+'"]').focus()
@@ -596,7 +654,7 @@ $('pause').onclick = pause;
 $('retry').onclick = () => state === 'paused' ? pause(): start();
 $('choose').onclick = menu;
 
-const keymap = { a: 'left', arrowleft: 'left', d: 'right', arrowright: 'right', ' ': 'cast', s: 'block', arrowdown: 'block', q: 'special' };
+const keymap = { a: 'left', arrowleft: 'left', d: 'right', arrowright: 'right', ' ': 'cast', s: 'block', arrowdown: 'block', q: 'special', e: 'blend' };
 
 addEventListener('keydown', ev => {
   let k = ev.key.toLowerCase();

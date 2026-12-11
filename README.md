@@ -30,6 +30,19 @@ Standard blessings start at 8–12 Spirits, and repeat purchases cost 3 more eac
 | Earth | Faultline | Monolith Rise |
 | Lightning | Thunderfall | Tempest Conduit |
 
+## Elemental blends
+
+After clearing wave 15, the Spirit Shop offers three compatible second elements. Pick one free blend per run, or save the choice for a later shop visit. Cast your hybrid with **E**, the **Blend** button, or by holding both hands overhead during combat. Blends have a 12-second cooldown and leave your special charge intact. Turn on **Sound** for distinct synthesized cast, impact, special, and hybrid effects.
+
+| Elements | Hybrid spell |
+|---|---|
+| Fire + Water | Steam Nova |
+| Fire + Earth | Magma Bastion |
+| Fire + Lightning | Plasma Chain |
+| Water + Earth | Glacier Wall |
+| Water + Lightning | Tempest Surge |
+| Earth + Lightning | Thunderquake |
+
 ## Graphics
 
 3D loads by default on WebGL 2-capable browsers. Use **Graphics** to choose Classic 2D, quality, reduced motion, and camera shake. A failed download, unavailable WebGL 2, or context loss falls back to 2D during the current match. Select 3D again to retry. Reduced motion keeps combat cues and disables camera shake even if the shake checkbox remains checked.

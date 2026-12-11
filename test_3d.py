@@ -228,9 +228,48 @@ def motion(browser, base, errors):
     page.wait_for_timeout(650)
     set_pose(page, 'confirm')
     wait_game(page, "state === 'play'")
+    page.evaluate("""() => {
+      const {game} = inspectGame();
+      game.blend = 'steam';
+      game.enemies.push({lane: 1, x: 480, y: 150, hp: 300, max: 300, type: 'caster',
+        wind: 0, timer: 90, targets: [], slow: 0, burn: 0, flash: 0});
+    }""")
+    set_pose(page, 'neutral')
+    page.wait_for_timeout(650)
+    set_pose(page, 'confirm')
+    wait_game(page, 'game.blendCooldown > 0')
     wait_renderer(page, '3d')
     page.context.close()
     print('Synthetic camera calibration, 3D step-to-dodge, casting and shielding, tracking-loss pause, and gesture resume passed.', flush=True)
+
+
+def blends(browser, base, errors):
+    context = browser.new_context(viewport={'width':1080,'height':720})
+    configure(context)
+    page = context.new_page()
+    page.on('pageerror', lambda error: errors.append(str(error)))
+    page.goto(base)
+    wait_renderer(page, '3d')
+    inspect(page)
+    for blend_id in ('steam', 'magma', 'plasma', 'glacier', 'tempest', 'quake'):
+        page.evaluate("""async id => {
+          const {playerActions, getGameState} = await import('/src/game.js');
+          const {BLENDS} = await import('/src/blends.js');
+          playerActions.select(BLENDS[id].elements[0]);
+          playerActions.start();
+          const {game} = getGameState();
+          const enemies = [0,1,2].map(lane => ({lane, x: 300 + lane * 180, y: 150, hp: 500,
+            max: 500, type: 'caster', wind: 0, timer: 90, targets: [], slow: 0, burn: 0, flash: 0}));
+          Object.assign(game, {wave: 16, blend: id, blendUnlocked: true, spawnLeft: 0, enemies, waveText: 0});
+        }""", blend_id)
+        expect(page.locator('#blend')).to_be_enabled()
+        page.keyboard.press('e')
+        wait_game(page, 'game.blendCooldown > 0 && game.specialFx > 0')
+        wait_game(page, 'game.specialFx < .85 && game.specialFx > 0')
+        wait_renderer(page, '3d')
+        save(page, f'blend-{blend_id}')
+    context.close()
+    print('All six hybrid spells rendered in 3D.', flush=True)
 
 
 def main():
@@ -243,9 +282,11 @@ def main():
             motion(browser, base, errors)
         elif os.environ.get('ARENA_CAPTURE_ONLY'):
             combat(browser, base, errors)
+            blends(browser, base, errors)
         else:
             failures(browser, base)
             combat(browser, base, errors)
+            blends(browser, base, errors)
             motion(browser, base, errors)
         assert not errors, errors
         browser.close()

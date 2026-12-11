@@ -1,4 +1,5 @@
 import { specialWorld } from '../presentation.js';
+import { PALETTES } from './art.js';
 
 export function createSpecialWorld(T, scene, art, key, edge) {
   const colors = { sky: scene.background.clone(), fog: scene.fog.color.clone(), key: key.color.clone(), edge: edge.color.clone() };
@@ -56,8 +57,11 @@ export function createSpecialWorld(T, scene, art, key, edge) {
     const active = strength > 0;
     floor.visible = active;
     rim.visible = active && world.level > 1;
-    storm.visible = active && world.element === 'lightning' && world.level === 3;
-    for (const batch of Object.values(byElement)) batch.visible = false;
+    storm.visible = active && world.level === 3 && (world.elements?.includes('lightning') ?? world.element === 'lightning');
+    for (const batch of Object.values(byElement)) {
+      batch.visible = false;
+      batch.count = 0;
+    }
 
     scene.background.copy(colors.sky);
     scene.fog.color.copy(colors.fog);
@@ -78,27 +82,31 @@ export function createSpecialWorld(T, scene, art, key, edge) {
     arcs.opacity = strength * .91;
 
     if (world.level === 1) return;
-    const batch = byElement[world.element];
     const count = world.level === 3 ? (quality === 0 ? 12 : 18) : 8;
     const rise = Math.min(1, strength * 1.8);
-    batch.visible = true;
-    batch.count = count;
-    batch.material.color.set(world.colors.accent);
-    batch.material.opacity = strength * .8;
     for (let i = 0; i < count; i++) {
+      const element = world.elements?.[i % world.elements.length] ?? world.element;
+      const batch = byElement[element];
+      if (!batch.visible) {
+        batch.visible = true;
+        batch.material.color.set(world.elements ? PALETTES[element].light : world.colors.accent);
+        batch.material.opacity = strength * .8;
+      }
       // Keep elevated scenery to the sides and behind the enemies.
       const angle = .97 + i / (count - 1) * 4.34;
       const radius = 13.7 + (i % 3) * .75;
       const height = (world.level === 3 ? 2.35 : 1.35) * rise * (1 + (i % 4) * .28);
       const drift = reduced ? 0 : Math.sin(world.time * 2.6 + i * 1.7) * .19;
-      const wide = world.element === 'earth' ? .82 : .48;
+      const wide = element === 'earth' ? .82 : .48;
       transform.position.set(Math.sin(angle) * radius, height * .70 + drift, Math.cos(angle) * radius);
       transform.rotation.set(.18 + drift * .3, angle, .19 * (i % 2 ? -1 : 1));
       transform.scale.set(wide, height, wide);
       transform.updateMatrix();
-      batch.setMatrixAt(i, transform.matrix);
+      batch.setMatrixAt(batch.count++, transform.matrix);
     }
-    batch.instanceMatrix.needsUpdate = true;
+    for (const batch of Object.values(byElement)) {
+      if (batch.visible) batch.instanceMatrix.needsUpdate = true;
+    }
   }
 
   return { update };
