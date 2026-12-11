@@ -1,6 +1,7 @@
-import { recordBlend, recordChain, recordSpecial } from './presentation.js';
+import { recordBlend, recordBuddyAttack, recordChain, recordSpecial } from './presentation.js';
 import { createGameAudio } from './audio.js';
 import { BLENDS, BLEND_WAVE, BLEND_COOLDOWN, blendDamage, blendOptions, blendVictims, selectBlend } from './blends.js';
+import { BUDDIES, BUDDY_WAVE, buddyTargets, chooseBuddy } from './buddies.js';
 import { $, clamp, lanes, playerY as py } from './shared.js';
 import { E, D, SPECIALS, buyWithSpirits, enemySpirits, spiritOffers, waveSpirits } from './rules.js';
 let chosen = 'fire', state = 'menu', game = null, held = new Set(), blocks = new Set();
@@ -72,6 +73,7 @@ function start() {
     combo: 0, kills: 0, perfect: 0, upgrades: 0, spirits: 0, spiritPurchases: {},
     power: 1, haste: 1, guard: 1, focus: 1, mastery: 0, specialLevel: 1, specialFx: 0,
     blockAge: 99, shieldLock: 0, block: false, blend: null, blendUnlocked: false, blendCooldown: 0,
+    buddy: null, buddyUnlocked: false, buddyTimer: 0,
     enemies: [], shots: [], fx: [], texts: [],
     spawnLeft: 0, spawnTimer: 0, breakTimer: -1, waveText: 0
   };
@@ -256,12 +258,36 @@ function blockOff(id) {
   if (game && !blocks.size) game.block = false
 }
 
+function advanceBuddy(g, dt) {
+  const buddy = BUDDIES[g.buddy];
+  if (!buddy || !g.enemies.length) return;
+  g.buddyTimer = Math.max(0, g.buddyTimer - dt);
+  if (g.buddyTimer > 0) return;
+  const primary = target();
+  const victims = buddyTargets(buddy, g.enemies, primary);
+  g.buddyTimer = buddy.interval;
+  recordBuddyAttack(g, primary, victims);
+  for (const enemy of victims) {
+    hurt(enemy, buddy.damage, buddy.element);
+    if (buddy.burn) enemy.burn = Math.max(enemy.burn, buddy.burn);
+    if (buddy.slow) enemy.slow = Math.max(enemy.slow, buddy.slow);
+    if (buddy.delay) {
+      enemy.wind = 0;
+      enemy.timer = Math.max(enemy.timer, buddy.delay);
+    }
+  }
+  audio.spell([buddy.element], 'spirit');
+  say(`${buddy.name} used ${buddy.attack}!`);
+}
+
 function impact(s) {
   let g = game, e = E[chosen];
+  const buddy = BUDDIES[g.buddy];
   if (s.kind === 'player') {
     if (!g.enemies.includes(s.target)) return;
     let t = s.target;
-    hurt(t, e.damage*g.power, s.element);
+    const power = g.power * (buddy?.spellPower ?? 1);
+    hurt(t, e.damage * power, s.element);
     audio.spell([s.element], 'impact');
     gainCharge(8);
     if (chosen === 'fire') t.burn = 2.2+g.mastery*.5;
@@ -269,7 +295,7 @@ function impact(s) {
     if (chosen === 'lightning') {
       for (const other of g.enemies.filter(x => x !== t).slice(0, g.mastery >= 2 ? 2: 1)) {
         recordChain(g, t, other);
-        hurt(other, (7+g.mastery*3)*g.power, 'lightning');
+        hurt(other, (7+g.mastery*3)*power, 'lightning');
       }
     }
     return
@@ -280,7 +306,7 @@ function impact(s) {
     float(g.x, py-55, 'DODGE +20', '#a5e8ff');
     return
   }
-  let d = Math.ceil(s.damage*D[difficulty].damage);
+  const d = Math.ceil(s.damage * D[difficulty].damage) * (buddy?.damageTaken ?? 1);
   if (g.block && g.shield > 0) {
     if (g.blockAge <= .26) {
       g.perfect++;
@@ -299,10 +325,11 @@ function impact(s) {
     float(g.x, py-55, 'BLOCK', '#9fe5ff');
     fx(g.x, py-30, e.color, 15)
   } else {
-    g.hp = Math.max(0, g.hp-d);
+    const taken = Math.ceil(d);
+    g.hp = Math.max(0, g.hp-taken);
     g.combo = 0;
     g.hit = .25;
-    float(g.x, py-55, '−'+d, '#ff8797');
+    float(g.x, py-55, '−'+taken, '#ff8797');
     fx(g.x, py-30, '#ff8797', 16);
     tone(95, .15, 'triangle')
   }
@@ -321,7 +348,8 @@ function update(dt) {
   g.blockAge += dt;
   g.shieldLock = Math.max(0, g.shieldLock-dt);
   g.block = blocks.size > 0 && g.shield > 0 && g.shieldLock <= 0;
-  g.shield = clamp(g.shield+(g.block ? -27*g.guard: blocks.size ? 0: 22)*dt, 0, 100);
+  const shieldRecovery = 22 * (BUDDIES[g.buddy]?.shieldRecovery ?? 1);
+  g.shield = clamp(g.shield+(g.block ? -27*g.guard: blocks.size ? 0: shieldRecovery)*dt, 0, 100);
   if (g.block && g.shield === 0) {
     g.shieldLock = 1.6;
     g.block = false
@@ -363,6 +391,7 @@ function update(dt) {
   let finished = g.shots.filter(s => s.life >= s.duration);
   g.shots = g.shots.filter(s => s.life < s.duration);
   for (const s of finished) impact(s);
+  if (g.hp > 0) advanceBuddy(g, dt);
   for (const p of g.fx) {
     p.x += p.vx*dt;
     p.y += p.vy*dt;
@@ -405,6 +434,7 @@ function openSpiritShop(betweenWaves = false) {
   if (state !== 'play') return;
   shopBetweenWaves = betweenWaves;
   if (betweenWaves && game.wave >= BLEND_WAVE) game.blendUnlocked = true;
+  if (betweenWaves && game.wave >= BUDDY_WAVE) game.buddyUnlocked = true;
   state = 'upgrade';
   held.clear();
   blocks.clear();
@@ -415,11 +445,17 @@ function openSpiritShop(betweenWaves = false) {
   panel.scrollTop = 0;
   $('shopBrowse').scrollTop = 0;
   showShopStats(false);
-  $('upgradeIntro').textContent = betweenWaves
-    ? game.wave === BLEND_WAVE && !game.blend
-      ? 'Wave 15 cleared. Choose a second element to unlock a hybrid spell, or decide later.'
-      : `Wave ${game.wave} cleared. Spend Spirits or save them for later.`
-    : 'Combat paused. Buy upgrades or save your Spirits.';
+  let intro = 'Combat paused. Buy upgrades or save your Spirits.';
+  if (betweenWaves) {
+    intro = `Wave ${game.wave} cleared. Spend Spirits or save them for later.`;
+    if (game.wave === BLEND_WAVE && !game.blend) {
+      intro = `Wave ${BLEND_WAVE} cleared. Choose a second element to unlock a hybrid spell, or decide later.`;
+    }
+    if (game.wave === BUDDY_WAVE && !game.buddy) {
+      intro = `Wave ${BUDDY_WAVE} cleared. Choose one spirit buddy for this run, or decide later.`;
+    }
+  }
+  setText($('upgradeIntro'), intro);
   $('leaveShop').textContent = betweenWaves ? 'Next wave' : 'Resume combat';
   renderSpiritShop();
   hud();
@@ -430,6 +466,23 @@ function renderSpiritShop(focusId) {
   setText($('shopBalance'), `${game.spirits} Spirits`);
   const area = $('upgrades');
   area.replaceChildren();
+  if (game.buddyUnlocked && !game.buddy) {
+    for (const [id, buddy] of Object.entries(BUDDIES)) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.buddy = id;
+      button.style.setProperty('--buddy-color', buddy.color);
+      button.innerHTML = `<strong><span aria-hidden="true">${buddy.glyph}</span> ${buddy.name}</strong><small>${buddy.passive}</small><small><b>${buddy.attack}</b> · ${buddy.description}</small><span class="shop-card-meta">Free companion · attacks every ${buddy.interval}s</span>`;
+      button.onclick = () => {
+        if (state !== 'upgrade' || !chooseBuddy(game, id)) return;
+        setText($('upgradeIntro'), `${buddy.name} joined you. ${buddy.attack} triggers automatically in combat.`);
+        renderSpiritShop();
+        hud();
+        tone(550, .18);
+      };
+      area.append(button);
+    }
+  }
   if (game.blendUnlocked && !game.blend) {
     for (const [id, blend] of blendOptions(chosen)) {
       const partner = blend.elements.find(element => element !== chosen);
@@ -469,6 +522,7 @@ function renderSpiritShop(focusId) {
 function renderRunStats() {
   const element = E[chosen];
   const special = SPECIALS[chosen][game.specialLevel - 1];
+  const buddy = BUDDIES[game.buddy];
   setText($('statsWave'), shopBetweenWaves ? `${game.wave} cleared` : game.wave);
   setText($('statsScore'), game.score.toLocaleString());
   setText($('statsKills'), game.kills);
@@ -476,7 +530,7 @@ function renderRunStats() {
   setText($('statsUpgrades'), game.upgrades);
   setText($('statsHealth'), `${Math.ceil(game.hp)} / ${game.maxHp}`);
   setText($('statsShield'), `${Math.floor(game.shield)}%`);
-  setText($('statsDamage'), Number((element.damage * game.power).toFixed(1)));
+  setText($('statsDamage'), Number((element.damage * game.power * (buddy?.spellPower ?? 1)).toFixed(1)));
   setText($('statsCooldown'), `${(element.cd * game.haste).toFixed(2)}s`);
   setText($('statsChargeGain'), `${Math.round(game.focus * 100)}%`);
   setText($('statsShieldDrain'), `${Math.round(game.guard * 100)}%`);
@@ -484,6 +538,8 @@ function renderRunStats() {
   setText($('statsSpecial'), `${special.name} · Lv. ${game.specialLevel}`);
   $('statsBlendRow').hidden = !game.blend;
   if (game.blend) setText($('statsBlend'), BLENDS[game.blend].name);
+  $('statsBuddyRow').hidden = !buddy;
+  if (buddy) setText($('statsBuddy'), `${buddy.name} · ${buddy.passive} · ${buddy.attack} every ${buddy.interval}s`);
 }
 
 function showShopStats(show) {
@@ -552,7 +608,9 @@ function hud() {
   setText($('upgradeCount'), g.upgrades);
   setText($('spiritCount'), g.spirits);
   $('spiritShop').disabled = state !== 'play';
-  setText($('status'), g.bossWave ? 'Guardian encounter': g.breakTimer > 0 ? 'Wave complete': `${g.spawnLeft+g.enemies.length} enemies remaining`);
+  const buddy = BUDDIES[g.buddy];
+  const status = g.bossWave ? 'Guardian encounter' : g.breakTimer > 0 ? 'Wave complete' : `${g.spawnLeft+g.enemies.length} enemies remaining`;
+  setText($('status'), buddy ? `${status} · ${buddy.name}` : status);
   for (const b of combatButtons) b.disabled = state !== 'play';
   const specialButton = $('special');
   specialButton.disabled = state !== 'play' || g.charge < 100;

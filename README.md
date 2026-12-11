@@ -32,7 +32,7 @@ Standard blessings start at 8–12 Spirits, and repeat purchases cost 3 more eac
 
 ## Elemental blends
 
-After clearing wave 15, the Spirit Shop offers three compatible second elements. Pick one free blend per run, or save the choice for a later shop visit. Cast your hybrid with **E**, the **Blend** button, or by holding both hands overhead during combat. Blends have a 12-second cooldown and leave your special charge intact. Turn on **Sound** for distinct synthesized cast, impact, special, and hybrid effects.
+After clearing wave 10, the Spirit Shop offers three compatible second elements. Pick one free blend per run, or save the choice for a later shop visit. Cast your hybrid with **E**, the **Blend** button, or by holding both hands overhead during combat. Blends have a 12-second cooldown and leave your special charge intact. Turn on **Sound** for distinct synthesized cast, impact, special, and hybrid effects.
 
 | Elements | Hybrid spell |
 |---|---|
@@ -42,6 +42,16 @@ After clearing wave 15, the Spirit Shop offers three compatible second elements.
 | Water + Earth | Glacier Wall |
 | Water + Lightning | Tempest Surge |
 | Earth + Lightning | Thunderquake |
+
+## Spirit buddies
+
+Defeat the wave-15 Guardian to choose one free spirit buddy in the Spirit Shop. You can make the choice on a later visit. The buddy stays for the run and attacks automatically while enemies are present. Check **View stats** in the shop to see your buddy and its passive.
+
+| Buddy | Passive | Automatic attack |
+| --- | --- | --- |
+| Cinderfox | +15% basic spell damage | **Ember Pounce** claws and burns the most threatening enemy every 8 seconds. |
+| Moonjelly | +30% shield regeneration | **Moon Tide** hits and slows every enemy every 11 seconds. |
+| Thornback | 18% less health damage from enemy attacks | **Runestone Crash** erupts in the target and adjacent lanes and interrupts windups every 12 seconds. |
 
 ## Graphics
 

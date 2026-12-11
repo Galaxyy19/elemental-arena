@@ -10,6 +10,19 @@ export function recordChain(game, from, to) {
 
 export const chainEvents = game => arcs.get(game) ?? [];
 
+const buddyAttacks = new WeakMap();
+
+export function recordBuddyAttack(game, primary, victims) {
+  buddyAttacks.set(game, {
+    id: game.buddy, time: game.time, duration: 1.15, x: game.x,
+    primary: { x: primary.x, y: primary.y }, targets: victims.map(({ x, y }) => ({ x, y }))
+  });
+}
+
+export function buddyAttack(game) {
+  const event = buddyAttacks.get(game);
+  return event && game.time - event.time < event.duration ? event : undefined;
+}
 
 // One snapshot per cast keeps the effect anchored even if the player dodges
 // or the impact removes every enemy before the next render.

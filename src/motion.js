@@ -278,7 +278,7 @@ export function createMotionControls(actions, getGameState) {
     if (state === 'menu') actions.select(buttons[menuIndex].dataset.element);
     buttons.forEach((button, index) => button.classList.toggle('motion-selected', index === menuIndex));
     const selected = buttons[menuIndex];
-    if (state === 'upgrade' && (selected.dataset.upgrade || selected.dataset.blend)) {
+    if (state === 'upgrade' && $('upgrades').contains(selected)) {
       selected.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
     feedback('Selected: ' + selected.innerText.replace(/\n/g, ' '));

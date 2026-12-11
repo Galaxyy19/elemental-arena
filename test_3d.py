@@ -244,9 +244,22 @@ def motion(browser, base, errors):
     page.wait_for_timeout(650)
     set_pose(page, 'confirm')
     wait_game(page, 'game.blendCooldown > 0')
+    set_pose(page, 'neutral')
+    page.evaluate("""() => {
+      const {game} = inspectGame();
+      Object.assign(game, {wave: 15, bossWave: true, spawnLeft: 0, breakTimer: .001, enemies: [], shots: []});
+    }""")
+    expect(page.locator('#upgrade')).to_be_visible()
+    page.wait_for_timeout(650)
+    set_pose(page, 'right')
+    expect(page.locator('[data-buddy=cinderfox]')).to_have_class('motion-selected', timeout=12000)
+    set_pose(page, 'neutral')
+    page.wait_for_timeout(650)
+    set_pose(page, 'confirm')
+    wait_game(page, "state === 'upgrade' && game.buddy === 'cinderfox'")
     wait_renderer(page, '3d')
     page.context.close()
-    print('Synthetic camera calibration, 3D step-to-dodge, casting and shielding, tracking-loss pause, and gesture resume passed.', flush=True)
+    print('Synthetic calibration, 3D step-to-dodge, casting, shielding, tracking-loss pause, resume, and buddy selection passed.', flush=True)
 
 
 def blends(browser, base, errors):
@@ -266,7 +279,7 @@ def blends(browser, base, errors):
           const {game} = getGameState();
           const enemies = [0,1,2].map(lane => ({lane, x: 300 + lane * 180, y: 150, hp: 500,
             max: 500, type: 'caster', wind: 0, timer: 90, targets: [], slow: 0, burn: 0, flash: 0}));
-          Object.assign(game, {wave: 16, blend: id, blendUnlocked: true, spawnLeft: 0, enemies, waveText: 0});
+          Object.assign(game, {wave: 11, blend: id, blendUnlocked: true, spawnLeft: 0, enemies, waveText: 0});
         }""", blend_id)
         expect(page.locator('#blend')).to_be_enabled()
         page.keyboard.press('e')
@@ -276,6 +289,46 @@ def blends(browser, base, errors):
         save(page, f'blend-{blend_id}')
     context.close()
     print('All six hybrid spells rendered in 3D.', flush=True)
+
+
+def spirit_buddies(browser, base, errors):
+    context = browser.new_context(viewport={'width': 844, 'height': 390}, device_scale_factor=1)
+    configure(context)
+    page = context.new_page()
+    page.on('pageerror', lambda error: errors.append(str(error)))
+    page.goto(base)
+    wait_renderer(page, '3d')
+    inspect(page)
+    for id in ('cinderfox', 'moonjelly', 'thornback'):
+        page.evaluate("""async id => {
+          const {playerActions, getGameState} = await import('/src/game.js');
+          const {BUDDIES, chooseBuddy} = await import('/src/buddies.js');
+          const {buddyAttack} = await import('/src/presentation.js');
+          window.inspectAttack = buddyAttack;
+          playerActions.select(BUDDIES[id].element);
+          playerActions.start();
+          const {game} = getGameState();
+          const enemies = [0,1,2].map(lane => ({lane, x: 300 + lane * 180, y: 150, hp: 300,
+            max: 300, type: 'caster', wind: 0, timer: 90, targets: [], slow: 0, burn: 0, flash: 0}));
+          Object.assign(game, {wave: 16, buddyUnlocked: true, spawnLeft: 0, enemies, waveText: 0});
+          chooseBuddy(game, id);
+          game.buddyTimer = .26;
+        }""", id)
+        wait_game(page, f"window.inspectAttack(game)?.id === '{id}'")
+        wait_game(page, "game.time >= window.inspectAttack(game).time + .22")
+        expect(page.locator('#arena3d')).to_have_attribute('data-textures', '3')
+        wait_renderer(page, '3d')
+        save(page, f'buddy-{id}')
+    page.locator('.graphics summary').click()
+    page.locator('#rendererChoice').select_option('2d')
+    wait_renderer(page, '2d')
+    wait_game(page, "game.buddy === 'thornback'")
+    page.locator('#rendererChoice').select_option('3d')
+    wait_renderer(page, '3d')
+    wait_game(page, "game.buddy === 'thornback'")
+    expect(page.locator('#arena3d')).to_have_attribute('data-textures', '3')
+    context.close()
+    print('All three spirit buddy attacks rendered in 3D, with the choice preserved through renderer switches.', flush=True)
 
 
 def main():
@@ -289,10 +342,12 @@ def main():
         elif os.environ.get('ARENA_CAPTURE_ONLY'):
             combat(browser, base, errors)
             blends(browser, base, errors)
+            spirit_buddies(browser, base, errors)
         else:
             failures(browser, base)
             combat(browser, base, errors)
             blends(browser, base, errors)
+            spirit_buddies(browser, base, errors)
             motion(browser, base, errors)
         assert not errors, errors
         browser.close()

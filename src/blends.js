@@ -1,4 +1,4 @@
-export const BLEND_WAVE = 15;
+export const BLEND_WAVE = 10;
 export const BLEND_COOLDOWN = 12;
 
 export const BLENDS = {
