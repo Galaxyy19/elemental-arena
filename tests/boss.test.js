@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { BOSS_BUDGET, BOSS_DIFFICULTIES, BOSS_FORMS, awakeningZoom, beginAwakening, bossAppearance,
+import { BOSS_BUDGET, BOSS_DIFFICULTIES, BOSS_FORMS, beginAwakening, bossAppearance,
   bossWarnings, makeColossus, tickColossus } from '../src/boss.js';
+import { awakeningShot, bossAtmosphere } from '../src/boss-cinematic.js';
 
 const normal = BOSS_DIFFICULTIES.normal;
 
@@ -57,13 +58,40 @@ test('66% and 33% each clamp burst damage and reveal the next look during their 
     assert.equal(boss.hp, boss.max * form.threshold);
     assert.equal(boss.wind, 0);
     assert.equal(bossAppearance(game), index);
-    assert.equal(awakeningZoom(shift), 0);
+    assert.equal(awakeningShot(shift), null);
     shift.elapsed = shift.duration * .60;
     assert.equal(bossAppearance(game), index + 1);
-    assert.equal(awakeningZoom(shift), 1);
+    assert.ok(awakeningShot(shift).push > .9);
     assert.equal(beginAwakening(boss), null);
     assert.equal(tickColossus(boss, 1, 1, normal).move, form.attack);
   }
+});
+
+test('both cinematics sustain the close-up, replace the sky, and return to the gameplay camera', () => {
+  const boss = makeColossus();
+  const game = { mode: 'boss', enemies: [boss] };
+  for (const phase of [2, 3]) {
+    boss.hp = boss.max * BOSS_FORMS[phase - 1].threshold;
+    const shift = beginAwakening(boss);
+    game.bossAwakening = shift;
+    assert.ok(shift.duration >= 2);
+    assert.deepEqual(bossAtmosphere(game), { from: phase - 1, to: phase, mix: 0, pulse: null });
+    shift.elapsed = shift.duration * .23;
+    const opening = awakeningShot(shift);
+    assert.ok(phase === 2 ? opening.side < 0 && opening.height < -1 : opening.side > 0);
+    assert.ok(bossAtmosphere(game).mix > 0 && bossAtmosphere(game).mix < 1);
+    shift.elapsed = shift.duration * .58;
+    const reveal = bossAtmosphere(game);
+    assert.ok(awakeningShot(shift).push > .9);
+    assert.equal(reveal.mix, 1);
+    assert.ok(reveal.pulse > 0 && reveal.pulse < 1);
+    shift.elapsed = shift.duration;
+    assert.equal(awakeningShot(shift), null);
+    game.bossAwakening = null;
+    assert.deepEqual(bossAtmosphere(game), { from: phase, to: phase, mix: 1, pulse: null });
+  }
+  assert.equal(bossAtmosphere({ mode: 'boss', enemies: [makeColossus()] }).to, 1);
+  assert.equal(bossAtmosphere({ mode: 'waves' }), null);
 });
 
 test('the new moves lock distinct patterns and difficulty settings scale health, telegraphs and pace', () => {

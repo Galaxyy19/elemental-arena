@@ -7,7 +7,7 @@ A three-lane elemental survival game with optional camera motion controls and in
 - **Waves** is the survival run. Choose an element and earn Spirits as you clear waves.
 - **Boss Battle** is a duel with the **Rift Colossus**. Choose an element and difficulty, then spend up to **150 Spirits** on the normal blessings, special ranks, and companion ranks. You can also pick one free blend and one free spirit buddy. **View stats** shows the build, **Reset build** restores the budget, and **Fight boss** starts the duel. **Rematch** reuses the build after the fight, and **Edit build** lets you adjust it.
 
-The Rift Colossus powers up at **66%** and **33%** health. A short cutscene reveals each new form and gives you time to prepare. Combat stops during the reveal, incoming attacks clear, and large hits land at the next health threshold. Enable **Reduced motion** in Graphics to keep the camera steady during both reveals.
+The Rift Colossus powers up at **66%** and **33%** health. The first transformation takes four seconds as the camera drops low and pushes in beneath a molten sun. The second takes just over four seconds as the camera sweeps around the levitating boss under a violet eclipse. Each sky stays through its combat phase. Combat stops during both reveals, incoming attacks clear, and large hits land at the next health threshold. Enable **Reduced motion** in Graphics to keep the camera steady and suppress moving atmospheric effects while retaining the new skies.
 
 | Health | Form | New attack |
 |---|---|---|

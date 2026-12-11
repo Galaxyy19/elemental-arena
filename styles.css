@@ -197,14 +197,14 @@ canvas {
 #bossWarning:empty { display: none; }
 .boss-cinematic:not([hidden]) {
   display: grid;
-  gap: 3px;
+  gap: 2px;
   position: absolute;
   z-index: 3;
-  inset: auto 8px 16% 8px;
+  inset: auto 8px 10% 8px;
   margin: auto;
   width: fit-content;
   max-width: 90%;
-  padding: 8px 17px;
+  padding: 6px 13px;
   color: #fff3db;
   background: #131320eb;
   border: 1px solid #c98c50;
@@ -215,7 +215,7 @@ canvas {
 }
 .boss-cinematic[data-form="3"] { color: #eee9ff; border-color: #a292ff; box-shadow: 0 0 28px #553abb80; }
 .boss-cinematic span { color: #dad3dd; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; font-weight: 700; }
-.boss-cinematic strong { font-size: clamp(19px, 4vw, 36px); line-height: 1; }
+.boss-cinematic strong { font-size: clamp(19px, 3.3vw, 30px); line-height: 1; }
 .boss-cinematic small { color: #ede3f4; font-size: 12px; font-weight: 650; }
 #buildSetup:not([hidden]) {
   border-bottom: 1px solid #465671;

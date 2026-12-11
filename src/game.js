@@ -419,6 +419,7 @@ function update(dt) {
     const { phase, duration } = g.bossAwakening;
     g.bossAwakening.elapsed += dt;
     if (g.bossAwakening.elapsed >= duration) {
+      g.bossSceneTime = (g.bossSceneTime ?? 0) + duration;
       g.bossAwakening = null;
       const attack = BOSS_MOVES[BOSS_FORMS[phase - 1].attack];
       say(`${attack.name} · ${attack.cue}`);
