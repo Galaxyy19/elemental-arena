@@ -47,7 +47,10 @@ def enemy_health(browser, base, errors):
       game.waveText = 0;
     }""")
     labels = page.locator('.combat-label.enemy:not([hidden])')
-    expect(labels.locator('.enemy-percent')).to_have_text(['100%', '64%', '18%'])
+    page.wait_for_function("""() => [...document.querySelectorAll('.combat-label.enemy:not([hidden])')]
+      .map(node => node.style.getPropertyValue('--enemy-hp')).join(',') === '100%,64%,18%'""")
+    expect(labels.locator('.enemy-track')).to_have_count(3)
+    expect(labels.locator('.enemy-percent')).to_have_count(0)
     expect(labels.nth(2)).to_have_class('combat-label enemy enemy-low')
     for width, height in [(320, 568), (390, 844), (568, 320), (844, 390)]:
         page.set_viewport_size({'width': width, 'height': height})
@@ -63,7 +66,8 @@ def enemy_health(browser, base, errors):
             check_landscape_layout(page)
         save(page, f'enemy-health-{width}')
     page.evaluate('() => { inspectGame().game.enemies[1].hp = .1; }')
-    expect(labels.nth(1).locator('.enemy-percent')).to_have_text('1%')
+    page.wait_for_function("""() => document.querySelectorAll('.combat-label.enemy')[1]
+      .style.getPropertyValue('--enemy-hp') === '1%'""")
     context.close()
     print('Enemy health labels stayed visible and separate at four phone sizes.', flush=True)
 

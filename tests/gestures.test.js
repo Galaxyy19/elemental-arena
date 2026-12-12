@@ -91,9 +91,9 @@ test('cast and shield start promptly without accepting one-frame gestures', () =
   assert.equal(tracker.observe('cast', 163), null);
   assert.equal(tracker.observe('uncertain', 196), null);
   assert.equal(tracker.observe('cast', 229), null);
-  assert.equal(tracker.observe('cast', 262), 'cast');
+  assert.equal(tracker.observe('cast', 247), 'cast');
   assert.equal(tracker.observe('block', 295), null);
-  assert.equal(tracker.observe('block', 328), 'block');
+  assert.equal(tracker.observe('block', 313), 'block');
 });
 
 test('occluded wrists cannot trigger cast or count as a neutral stance', () => {

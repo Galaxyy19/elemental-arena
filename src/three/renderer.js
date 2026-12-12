@@ -40,13 +40,11 @@ function labelLayer(T, container) {
     label.className = 'combat-label enemy';
     const title = document.createElement('span');
     title.className = 'enemy-name';
-    const health = document.createElement('span');
-    health.className = 'enemy-percent';
     const track = document.createElement('span');
     track.className = 'enemy-track';
-    label.append(title, health, track);
+    label.append(title, track);
     container.append(label);
-    return { label, title, health };
+    return { label, title };
   });
   const numbers = Array.from({ length: 24 }, () => {
     const element = document.createElement('div');
@@ -62,11 +60,10 @@ function labelLayer(T, container) {
     label.style.opacity = opacity;
   }
   return {
+    size(nextWidth, nextHeight) { width = nextWidth; height = nextHeight; },
     sync(snapshot, camera) {
-      width = container.clientWidth;
-      height = container.clientHeight;
       const game = snapshot.state === 'play' && !snapshot.game?.bossAwakening ? snapshot.game : null;
-      enemies.forEach(({ label, title, health }, i) => {
+      enemies.forEach(({ label, title }, i) => {
         const enemy = game?.enemies[i];
         if (!enemy || enemy.type === 'colossus') { label.hidden = true; return; }
         const name = ENEMY_NAMES[enemy.type];
@@ -75,8 +72,7 @@ function labelLayer(T, container) {
         label.dataset.danger = String(enemy.wind > 0);
         const value = healthPercent(enemy);
         const percent = `${value}%`;
-        if (health.textContent !== percent) {
-          health.textContent = percent;
+        if (label.style.getPropertyValue('--enemy-hp') !== percent) {
           label.style.setProperty('--enemy-hp', percent);
           label.classList.toggle('enemy-low', value <= 25);
         }
@@ -148,6 +144,7 @@ export function createThreeRenderer(T, canvas, labels) {
     let resize = true, tier = -1, autoTier = 1, requestedQuality, sampleTime, frameCount = 0;
     let budget = 0, aspect = 2, scale = 1, nextRender = 0, trackingBudget = false;
     let lastRender = -Infinity, previousRender, measured = 0, yieldToTracking = false;
+    let lastTrackingScale = -Infinity;
     observer = new ResizeObserver(() => { resize = true; });
     observer.observe(canvas);
 
@@ -218,6 +215,7 @@ export function createThreeRenderer(T, canvas, labels) {
       aspect = width / height;
       camera.aspect = aspect;
       camera.updateProjectionMatrix();
+      overlay.size(width, height);
       const cap = Math.sqrt(TARGET_PIXELS[currentTier] / (width * height));
       renderer.setPixelRatio(Math.min(devicePixelRatio, INITIAL_DPR[currentTier], cap) * scale * (trackingBudget ? .79 : 1));
       renderer.setSize(width, height, false);
@@ -335,7 +333,8 @@ export function createThreeRenderer(T, canvas, labels) {
         || (snapshot.state === 'end' && time / 1000 - endTime > .53);
       const reserveFrame = prioritizeTracking && yieldToTracking;
       yieldToTracking = false;
-      if (!changed && !resize && (reserveFrame || staticView || (cap30 && time - lastRender < 30) || time < nextRender)) return;
+      if (!changed && (reserveFrame || (!resize && (staticView || (cap30 && time - lastRender < 30) || time < nextRender)))) return;
+      const workStarted = performance.now();
       lastRender = time;
       if (resize) size(tier);
       const seconds = time / 1000;
@@ -378,7 +377,13 @@ export function createThreeRenderer(T, canvas, labels) {
       nextRender = cpu > 22 ? performance.now() + Math.min(52, cpu * .85) : 0;
       // A late animation callback can already be past nextRender. Leave a
       // separate callback for camera inference when Auto detects contention.
-      yieldToTracking = prioritizeTracking && (cpu > 22 || budget > 27);
+      const frameWork = performance.now() - workStarted;
+      yieldToTracking = prioritizeTracking && (frameWork > 20 || (budget > 34 && frameWork > 9));
+      if (prioritizeTracking && frameWork > 23 && scale > .58 && time - lastTrackingScale >= 300) {
+        scale = Math.max(.58, scale * .82);
+        lastTrackingScale = time;
+        resize = true;
+      }
       measured = previousRender === undefined ? cpu : measured * .94 + cpu * .06;
       if (previousRender === undefined || time - previousRender >= 500) {
         previousRender = time;

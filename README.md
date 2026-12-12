@@ -97,7 +97,7 @@ Camera is opt-in, video only. The game has no frame upload or recording code. It
 - Allow camera access in Safari website settings; if denied, re-enable and retry.
 - If tracking is slow, close other tabs and apps; use good lighting and the default Lite model. Sensitivity controls gesture thresholds, not camera quality.
 - If a step moves you the wrong way, toggle Mirror controls and recalibrate.
-- The Motion Lab preview marks all three combat zones and highlights your current one. Step into another zone to change lanes. Stepping back into Center moves you to the middle lane. Return to neutral between special and menu gestures. Keep both wrists and elbows visible for arm gestures. Start with Casual difficulty.
+- The Motion Lab preview marks all three combat zones and highlights your current one. Two matching camera samples move you straight to the new lane. Stepping back into Center moves you to the middle lane. A held casting pose repeats the spell when its cooldown ends. Return to neutral between special and menu gestures. Keep both wrists and elbows visible for arm gestures. Start with Casual difficulty.
 - Motion-held shield releases promptly when tracking is interrupted. A sustained loss of tracking pauses the match. Return into view, hold a neutral stance briefly, then raise hands or tap Resume.
 
 ## Development

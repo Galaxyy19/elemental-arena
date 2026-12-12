@@ -1,5 +1,4 @@
 import { recordBlend, recordBossImpact, recordBuddyAttack, recordChain, recordSpecial } from './presentation.js';
-import { healthPercent } from './combat-display.js';
 import { createGameAudio } from './audio.js';
 import { BLENDS, BLEND_WAVE, BLEND_COOLDOWN, blendDamage, blendOptions, blendVictims, selectBlend } from './blends.js';
 import { BUDDIES, BUDDY_WAVE, buddyAttackSummary, buddyProfile, buddyTargets, chooseBuddy } from './buddies.js';
@@ -11,6 +10,8 @@ let chosen = 'fire', state = 'mode', game = null, held = new Set(), blocks = new
 let shopBetweenWaves = false;
 let bossLoadout;
 let best = 0, difficulty = 'normal', soundOn = false;
+let motionHoldUntil = 0;
+const MOTION_HOLD_MS = 150;
 const audio = createGameAudio();
 const { tone } = audio;
 
@@ -237,16 +238,23 @@ function awaken(enemy) {
   return true;
 }
 
+function moveToLane(next) {
+  if (next === game.lane) return;
+  game.lane = next;
+  // Changing direction can redirect an existing dodge without refreshing its protection.
+  if (game.dodge <= 0) game.dodge = .27;
+  fx(game.x, py, '#a7c8ff', 7);
+}
+
+function selectMotionLane(lane) {
+  if (state === 'play' && !game.bossAwakening && Number.isInteger(lane) && lane >= 0 && lane < lanes.length) moveToLane(lane);
+}
+
 function act(a) {
   if (state !== 'play' || game.bossAwakening) return;
   let g = game, e = E[chosen];
   if (a === 'left' || a === 'right') {
-    let next = clamp(g.lane+(a === 'left' ? -1: 1), 0, 2);
-    if (next !== g.lane && g.dodge <= 0) {
-      g.lane = next;
-      g.dodge = .27;
-      fx(g.x, py, '#a7c8ff', 7)
-    }
+    if (g.dodge <= 0) moveToLane(clamp(g.lane + (a === 'left' ? -1 : 1), 0, 2));
     return
   }
   if (a === 'cast' && g.cd <= 0 && !g.block) {
@@ -333,6 +341,20 @@ function blockOn(id) {
 function blockOff(id) {
   blocks.delete(id);
   if (game && !blocks.size) game.block = false
+}
+
+function holdMotion(action) {
+  if (state !== 'play' || game.bossAwakening) return;
+  motionHoldUntil = performance.now() + MOTION_HOLD_MS;
+  if (action === 'block') blockOn('motion');
+  else if (!held.has('motion')) {
+    held.add('motion');
+    act('cast');
+  }
+}
+
+function releaseMotionCast() {
+  held.delete('motion');
 }
 
 function advanceBuddy(g, dt) {
@@ -442,6 +464,10 @@ function update(dt) {
   g.x += (lanes[g.lane]-g.x)*Math.min(1, dt*15);
   g.blockAge += dt;
   g.shieldLock = Math.max(0, g.shieldLock-dt);
+  if ((held.has('motion') || blocks.has('motion')) && performance.now() >= motionHoldUntil) {
+    releaseMotionCast();
+    blockOff('motion');
+  }
   g.block = blocks.size > 0 && g.shield > 0 && g.shieldLock <= 0;
   const shieldRecovery = 22 * (buddyProfile(g)?.shieldRecovery ?? 1);
   g.shield = clamp(g.shield+(g.block ? -27*g.guard: blocks.size ? 0: shieldRecovery)*dt, 0, 100);
@@ -778,7 +804,6 @@ function hud() {
     setText($('bossPhase'), `Phase ${boss.phase} · ${phase}`);
     setText($('bossWarning'), callout ? `${callout.name} · ${callout.cue}` : '');
     if ($('bossHealth').value !== 100 * boss.hp / boss.max) $('bossHealth').value = 100 * boss.hp / boss.max;
-    setText($('bossPercent'), `${healthPercent(boss)}%`);
   }
   setText($('hp'), Math.ceil(g.hp)+'/'+g.maxHp);
   setWidth($('healthBar'), 100*g.hp/g.maxHp+'%');
@@ -1012,6 +1037,6 @@ export function getGameState() {
   return { state, chosen, game };
 }
 
-export const playerActions = { act, blockOn, blockOff, pause, start, retry, select };
+export const playerActions = { act, blockOn, blockOff, holdMotion, releaseMotionCast, selectMotionLane, pause, start, retry, select };
 
 export { update };

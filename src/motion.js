@@ -18,6 +18,8 @@ const NAMES = {
 const BODY_LINKS = [[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28]];
 const BODY_POINTS = [11,12,13,14,15,16,23,24,25,26,27,28];
 const DIAGNOSTIC_POINTS = [11,12,13,14,15,16,23,24];
+const STALE_VIDEO_MS = 150;
+const MAX_SAMPLE_GAP_MS = 220;
 
 function cameraError(error) {
   switch (error?.name) {
@@ -45,7 +47,7 @@ export function createMotionControls(actions, getGameState) {
   let model = DEFAULT_MODEL, trainingMissingAt = -Infinity;
   let inferencePacer;
   const usesVideoFrameCallback = typeof video.requestVideoFrameCallback === 'function';
-  let baseline, lastSeen, lastFrame, lastInfer, lastBlockSeen, lastState, menuIndex;
+  let baseline, lastSeen, lastFrame, lastFrameAt, lastBlockSeen, lastState, menuIndex;
   let lost, recoveryFrames, fps, fpsSince, fpsCount, laneGuideColumns;
 
   function badge(text) {
@@ -84,6 +86,7 @@ export function createMotionControls(actions, getGameState) {
     tracker.reset();
     laneTracker.reset();
     delete laneGuide.dataset.lane;
+    actions.releaseMotionCast();
     actions.blockOff('motion');
   }
 
@@ -156,7 +159,7 @@ export function createMotionControls(actions, getGameState) {
     running = true;
     detector = null;
     lastFrame = -1;
-    lastInfer = fps = fpsCount = 0;
+    fps = fpsCount = 0;
     inferencePacer = createInferencePacer();
     controls();
     badge('Requesting camera');
@@ -191,12 +194,12 @@ export function createMotionControls(actions, getGameState) {
       if (id !== session) return;
       detector = loaded;
       startCalibration();
-      fpsSince = lastInfer = performance.now();
+      fpsSince = lastFrameAt = performance.now();
       if (usesVideoFrameCallback) {
-        function onVideoFrame() {
+        function onVideoFrame(_time, metadata) {
           if (id !== session) return;
           videoFrameHandle = video.requestVideoFrameCallback(onVideoFrame);
-          sampleFrame();
+          sampleFrame(metadata?.mediaTime ?? video.currentTime);
         }
         videoFrameHandle = video.requestVideoFrameCallback(onVideoFrame);
       }
@@ -241,27 +244,29 @@ export function createMotionControls(actions, getGameState) {
     return [...offers, $('viewStats'), $('leaveShop')];
   }
 
-  function dispatch(gesture, time, { state, chosen, game }) {
-    if (lastState !== state) {
-      lastState = state;
-      menuIndex = 0;
-      resetGestures();
-      panel.ownerDocument.querySelectorAll('.motion-selected').forEach(button => button.classList.remove('motion-selected'));
-    }
-    const accepted = tracker.observe(gesture, time);
+  function syncState(state) {
+    if (lastState === state) return;
+    lastState = state;
+    menuIndex = 0;
+    resetGestures();
+    panel.ownerDocument.querySelectorAll('.motion-selected').forEach(button => button.classList.remove('motion-selected'));
+  }
+
+  function dispatch(gesture, accepted, time, { state, chosen, game }) {
+    if (gesture !== 'cast') actions.releaseMotionCast();
     if (gesture !== 'block' && time - lastBlockSeen >= 70) actions.blockOff('motion');
     if (!accepted) return;
     if (accepted !== 'block') actions.blockOff('motion');
     if (accepted !== 'neutral') lab.record(accepted, time);
 
     if (state === 'play') {
-      if (accepted === 'block') actions.blockOn('motion');
+      if (accepted === 'block' || accepted === 'cast') actions.holdMotion(accepted);
       else if (accepted === 'special') {
         if (game.charge < 100) feedback('Special needs 100% charge');
         actions.act(accepted);
       } else if (accepted === 'confirm' && game.blend) {
         actions.act('blend');
-      } else if (accepted === 'cast') actions.act(accepted);
+      }
       return;
     }
     if (accepted === 'confirm') {
@@ -315,8 +320,8 @@ export function createMotionControls(actions, getGameState) {
     showLaneGuide(bounds, reading === null ? null : laneTracker.lane);
     const target = laneTracker.target;
     if (state !== 'play' || !tracker.ready || target === null || reading !== target) return;
-    if (target !== game.lane && game.dodge <= 0) actions.act(target < game.lane ? 'left' : 'right');
-    if (target === game.lane) laneTracker.clearTarget();
+    if (target !== game.lane) actions.selectMotionLane(target);
+    laneTracker.clearTarget();
   }
 
   function missingPose(time) {
@@ -333,12 +338,13 @@ export function createMotionControls(actions, getGameState) {
     recoveryFrames = 0;
     tracker.reset();
     laneTracker.interrupt();
+    actions.releaseMotionCast();
     delete laneGuide.dataset.lane;
     if (!baseline) {
       calibration.reset();
       progress(0);
     }
-    if (time - lastSeen >= 150) resetGestures();
+    if (time - lastSeen >= STALE_VIDEO_MS) resetGestures();
     if (time - lastSeen >= 500) {
       badge('Player not found');
       feedback('Step into view · shoulders and hips');
@@ -364,7 +370,7 @@ export function createMotionControls(actions, getGameState) {
       missingPose(time);
       return;
     }
-    if (time - lastSeen >= 150) resetGestures();
+    if (time - lastSeen >= MAX_SAMPLE_GAP_MS) resetGestures();
     lastSeen = time;
     if (lost) {
       if (++recoveryFrames < 4) return;
@@ -408,35 +414,41 @@ export function createMotionControls(actions, getGameState) {
       return;
     }
     const level = Number(sensitivity.value);
+    syncState(snapshot.state);
     const gesture = classify(body, baseline, level, tracker.active, snapshot.state !== 'play');
     if (gesture === 'block') lastBlockSeen = time;
     badge('Tracking · ' + fps + ' fps');
     feedback(gesture === 'confirm' && snapshot.state === 'play' && snapshot.game.blend
       ? 'BLEND · hands overhead' : NAMES[gesture]);
-    dispatch(gesture, time, snapshot);
+    const accepted = tracker.observe(gesture, time);
     trackLane(body, aspect, cameraLaneBounds(baseline, aspect, level), time, snapshot);
+    dispatch(gesture, accepted, time, snapshot);
   }
 
-  function watchStream(time) {
+  function watchStream() {
     if (!running || !detector || !stream) return;
     frameHandle = requestAnimationFrame(watchStream);
     if (document.hidden) return;
     // Older browsers use the video clock. A separate watchdog also covers
     // streams that stop delivering frame callbacks entirely.
-    if (!usesVideoFrameCallback && video.currentTime !== lastFrame && sampleFrame()) {
-      lastFrame = video.currentTime;
+    if (!usesVideoFrameCallback) sampleFrame(video.currentTime);
+    const now = performance.now();
+    const stalePose = now - lastSeen;
+    if (stalePose >= MAX_SAMPLE_GAP_MS || (stalePose >= STALE_VIDEO_MS && now - lastFrameAt >= STALE_VIDEO_MS)) {
+      missingPose(now);
     }
-    if (time - lastInfer >= 150 && time - lastSeen >= 150) missingPose(time);
   }
 
-  function sampleFrame() {
-    if (document.hidden || video.readyState < 2 || !video.videoHeight) return false;
+  function sampleFrame(videoTime) {
+    if (document.hidden || video.readyState < 2 || !video.videoHeight || lastFrame === videoTime) return;
     const time = performance.now();
-    if (!inferencePacer.begin(time)) return false;
-    lastInfer = time;
+    lastFrame = videoTime;
+    lastFrameAt = time;
+    if (!inferencePacer.begin(time)) return;
     try {
       const result = detector.detectForVideo(video, time);
-      const cost = performance.now() - time;
+      const received = performance.now();
+      const cost = received - time;
       inferencePacer.finish(cost);
       const pose = result.landmarks?.[0];
       fpsCount++;
@@ -445,17 +457,16 @@ export function createMotionControls(actions, getGameState) {
         fpsCount = 0;
         fpsSince = time;
       }
-      const trainingConfidence = accept(pose, result.worldLandmarks?.[0], time);
+      const trainingConfidence = accept(pose, result.worldLandmarks?.[0], received);
       const confidence = trainingConfidence ?? (lab.diagnostics ? Math.min(...DIAGNOSTIC_POINTS.map(index => {
         const point = pose?.[index];
         return visible(pose, index, 0) ? Math.min(point.visibility ?? 1, point.presence ?? 1) : 0;
       })) : 0);
-      lab.metrics(cost, fps, confidence, time);
+      lab.metrics(cost, fps, confidence, received);
       if (!panel.hidden) draw(pose);
     } catch {
       stop('Tracking stopped unexpectedly. Re-enable camera or use touch controls.');
     }
-    return true;
   }
 
   function updateMirror() {
@@ -519,5 +530,5 @@ export function createMotionControls(actions, getGameState) {
   addEventListener('pagehide', () => stop());
   updateMirror();
   controls();
-  return () => running;
+  return () => running && !!detector;
 }

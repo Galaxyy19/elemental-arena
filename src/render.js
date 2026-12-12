@@ -8,10 +8,11 @@ import { paintBossSky } from './boss-sky.js';
 import { bossImpacts, buddyAttack, specialEvent, specialWorld } from './presentation.js';
 
 export function createCanvasRenderer(canvas) {
-  const ctx = canvas.getContext('2d');
+  let ctx = canvas.getContext('2d');
   const { width: W, height: H } = canvas;
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-  const skies = new Map();
+  const arenas = new Map();
+  let lastState, lastGame, lastTime, lastChoice, lastReduced;
   function ellipse(x, y, rx, ry, fill, stroke) {
     ctx.beginPath();
     ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI*2);
@@ -54,24 +55,14 @@ export function createCanvasRenderer(canvas) {
     ellipse(x, y, r, r, c);
     ellipse(x-2, y-2, r*.45, r*.45, '#fff6da')
   }
-  function sky(phase, opacity) {
-    if (phase < 2 || opacity <= 0) return;
-    if (!skies.has(phase)) skies.set(phase, paintBossSky(phase));
-    ctx.globalAlpha = opacity;
-    ctx.drawImage(skies.get(phase), 0, 182, 1024, 242, 0, 0, W, 196);
-    ctx.globalAlpha = 1;
-  }
-  function arena(world) {
+  function paintArena(phase) {
     let bg = ctx.createLinearGradient(0, 0, 0, H);
     bg.addColorStop(0, '#141a30');
     bg.addColorStop(.5, '#414052');
     bg.addColorStop(1, '#131a29');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, W, H);
-    if (world) {
-      if (world.from !== world.to && world.mix < 1) sky(world.from, 1);
-      sky(world.to, world.mix);
-    }
+    if (phase > 1) ctx.drawImage(paintBossSky(phase), 0, 182, 1024, 242, 0, 0, W, 196);
     for (let i = 0; i < 11; i++) {
       let x = i*104-35;
       poly([[x-60, 180], [x+28, 35+(i%3)*25], [x+100, 180]], i%2 ? '#262b42': '#303448')
@@ -113,6 +104,31 @@ export function createCanvasRenderer(canvas) {
       let x = lanes[i];
       line(x, 163, x, 402, '#c2d5f323', 2);
       ellipse(x, py+16, 42, 13, '#151d2c99', '#b9c8e04a')
+    }
+  }
+  function arenaLayer(phase) {
+    if (!arenas.has(phase)) {
+      const layer = document.createElement('canvas');
+      layer.width = W;
+      layer.height = H;
+      const onscreen = ctx;
+      ctx = layer.getContext('2d');
+      try { paintArena(phase); }
+      finally { ctx = onscreen; }
+      arenas.set(phase, layer);
+    }
+    return arenas.get(phase);
+  }
+  function arena(world) {
+    if (!world || world.mix >= 1 || world.from === world.to) {
+      ctx.drawImage(arenaLayer(world?.to ?? 1), 0, 0);
+      return;
+    }
+    ctx.drawImage(arenaLayer(world.from), 0, 0);
+    if (world.mix > 0) {
+      ctx.globalAlpha = world.mix;
+      ctx.drawImage(arenaLayer(world.to), 0, 0);
+      ctx.globalAlpha = 1;
     }
   }
   function character(x, y, c, enemy = false, heavy = false, flash = false, element) {
@@ -583,14 +599,13 @@ export function createCanvasRenderer(canvas) {
       const percent = healthPercent(a);
       const barY = Math.max(55, a.y - (a.type === 'guardian' ? 102 : 83));
       ctx.fillStyle = '#101415f5';
-      ctx.fillRect(a.x - 62, barY - 36, 124, 51);
-      label(`${percent}%`, a.x, barY - 3, '#fff8e9', 31);
-      if (a.wind > 0) label('!', a.x + 48, barY - 14, '#ffcf9c', 22);
+      ctx.fillRect(a.x - 62, barY - 4, 124, 27);
+      if (a.wind > 0) label('!', a.x, barY - 8, '#ffcf9c', 22);
       ctx.fillStyle = '#5b5253';
-      ctx.fillRect(a.x - 54, barY + 2, 108, 8);
+      ctx.fillRect(a.x - 54, barY + 2, 108, 15);
       ctx.fillStyle = percent <= 25 ? '#ffbf71' : '#ff8f91';
-      ctx.fillRect(a.x - 54, barY + 2, 1.08 * percent, 8);
-      if (a.slow > 0 && a.wind <= 0) label('SLOWED', a.x, barY - 33, '#a5e9ff', 15);
+      ctx.fillRect(a.x - 54, barY + 2, 1.08 * percent, 15);
+      if (a.slow > 0 && a.wind <= 0) label('SLOWED', a.x, barY - 11, '#a5e9ff', 15);
     }
     for (const s of g.shots) {
       let p = clamp(s.life/s.duration, 0, 1), x = s.x+(s.tx-s.x)*p, y = s.y+(s.ty-s.y)*p, px = s.x+(s.tx-s.x)*Math.max(0, p-.17), pyy = s.y+(s.ty-s.y)*Math.max(0, p-.17);
@@ -643,7 +658,16 @@ export function createCanvasRenderer(canvas) {
     if (g.breakTimer > 0) label('WAVE CLEARED', 480, 235, '#8ff0bb', 29);
   }
   function render(_time, snapshot, settings) {
+    if (snapshot.state === 'mode') return;
     const reduced = settings?.reduced ?? reducedMotion.matches;
+    const { state, game, chosen } = snapshot;
+    const still = state === 'paused' || state === 'upgrade' || state === 'end';
+    if (still && game === lastGame && game?.time === lastTime && state === lastState && chosen === lastChoice && reduced === lastReduced) return;
+    lastState = state;
+    lastGame = game;
+    lastTime = game?.time;
+    lastChoice = chosen;
+    lastReduced = reduced;
     const shot = reduced ? null : awakeningShot(snapshot.game?.bossAwakening);
     if (shot) {
       ctx.save();
