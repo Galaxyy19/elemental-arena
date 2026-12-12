@@ -17,7 +17,7 @@ function frame(time) {
   try {
     if (versus.state) {
       versus.update(elapsed);
-      renderer.render(time, { state: 'versus', versus: versus.state }, false);
+      renderer.render(time, { state: 'versus', versus: versus.state }, versus.cameraActive);
     } else {
       if (getGameState().state === 'play') update(Math.min(.05, elapsed));
       renderer.render(time, getGameState(), motion.active());

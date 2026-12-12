@@ -62,15 +62,12 @@ export function createRendererManager() {
   function show(mode, message = '') {
     singleMode = mode;
     singleMessage = message;
-    if (versus) {
-      mode = '2d';
-      message = 'Local Versus uses Classic 2D.';
-    }
+
     stage.dataset.renderer = mode;
     canvas.hidden = mode === '2d';
     canvas2d.hidden = mode === '3d';
     labels.hidden = mode === '2d';
-    $('graphicsSummary').textContent = versus ? '· 2D Versus' : mode === '3d' ? '· 3D' : '· 2D';
+    $('graphicsSummary').textContent = `${mode === '3d' ? '· 3D' : '· 2D'}${versus ? ' Versus' : ''}`;
     $('graphicsStatus').textContent = message;
   }
 
@@ -206,7 +203,6 @@ export function createRendererManager() {
       const duel = Boolean(snapshot.versus);
       if (duel !== versus) {
         versus = duel;
-        select.disabled = duel;
         show(singleMode, singleMessage);
       }
       menuArt(time, snapshot.state === 'mode', settings.reduced, snapshot.chosen);
@@ -214,10 +210,6 @@ export function createRendererManager() {
       edgeFeedback(time, snapshot);
       comboFeedback(snapshot);
       bannerFeedback(snapshot);
-      if (duel) {
-        fallback.render(time, snapshot, settings);
-        return;
-      }
       try {
         active.render(time, snapshot, settings, motionActive);
       } catch (error) {

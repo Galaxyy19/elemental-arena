@@ -4,6 +4,8 @@ import { BOSS_FORMS, BOSS_MOVES, bossWarnings } from '../boss.js';
 import { LANE_X, PLAYER_Z, worldX, worldZ } from './colosseum.js';
 import { bossImpacts, buddyAttack, chainEvents, recentImpacts, recentMoments, specialEvent } from '../presentation.js';
 import { createSpellSeals } from './spell-seals.js';
+import { DUEL_Z, TEAM } from './duel.js';
+import { lanes } from '../shared.js';
 
 export function createEffects(T, scene, art) {
   const { geo, flat, own } = art;
@@ -58,6 +60,8 @@ export function createEffects(T, scene, art) {
   const glowMat = flat(0xffffff, { transparent: true, opacity: .42, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide });
   const floorGlow = pool(geo.halo, glowMat, 28);
   const floorCore = pool(geo.disc, glowMat, 20);
+  // Local Versus: a team-coloured ward disc in front of each guarding fighter.
+  const wards = pool(geo.disc, glowMat, 4);
   const hits = pool(geo.gem, vivid, 90);
   const hitFlames = pool(geo.wedge, vivid, 40);
   const auraMotes = pool(geo.gem, afterglow, 18);
@@ -980,7 +984,102 @@ export function createEffects(T, scene, art) {
     attribute.needsUpdate = true;
   }
 
-  function sync(game, chosen, quality, reduced, finale, shatter, bossZ) {
+  // Local Versus: lane warnings, element projectiles, guards, statuses and team rings.
+  const duelTrail = { p1: [], p2: [] };
+  function duelDraw(match, quality, reduced) {
+    const t = match.time;
+    for (const shot of match.shots) {
+      const p = Math.min(1, shot.life / shot.duration);
+      const palette = PALETTES[shot.element];
+      const tint = palette.light;
+      const fromZ = DUEL_Z[shot.ownerId], toZ = DUEL_Z[shot.targetId];
+      const toward = Math.sign(fromZ - toZ);
+      // Warning strips on every lane the spell covers, brightening as it closes in.
+      for (let lane = 0; lane < 3; lane++) {
+        if (!(shot.laneMask & (1 << lane))) continue;
+        const lx = worldX(lanes[lane]);
+        add(floorCore, lx, .04, toZ + toward * 1.1, .8 + p * .25, .01, 1.5 + p * .6, tint);
+        const r = 1.25 - p * .4;
+        add(rings, lx, .1, toZ, r, r * .78, .25 + p * .75, p > .7 ? 0xffffff : tint, -Math.PI / 2);
+      }
+      const x0 = worldX(shot.fromX), x1 = worldX(lanes[shot.lane]);
+      const x = x0 + (x1 - x0) * p, z = fromZ + (toZ - fromZ) * p;
+      const y = 1.35 + Math.sin(p * Math.PI) * (shot.special ? .9 : .55);
+      const size = shot.special ? 1.6 : 1;
+      add(floorCore, x, .035, z, .5 * size, .01, .5 * size, tint);
+      if (shot.element === 'fire') {
+        add(sparks, x, y, z, .3 * size, .3 * size, .3 * size, 0xfff0b0, t * 9, t * 7);
+        add(sparks, x, y, z, .48 * size, .48 * size, .48 * size, palette.trim);
+        const trail = reduced ? 2 : [3, 5, 7][quality];
+        for (let i = 1; i <= trail; i++) {
+          const back = i * .045;
+          add(flames, x, y + .05, z + toward * back * Math.abs(toZ - fromZ), (.22 - i * .02) * size, (.42 - i * .03) * size, (.22 - i * .02) * size,
+            i % 2 ? 0xff7a2e : 0xffc35c, toward * 1.4, 0, 0);
+        }
+      } else if (shot.element === 'water') {
+        add(shards, x, y, z, .17 * size, .55 * size, .17 * size, 0xe9ffff, -toward * 1.57, 0, 0);
+        add(shards, x, y, z, .28 * size, .34 * size, .28 * size, tint, t * 4, t * 3, 0);
+        if (!reduced) for (let i = 1; i <= [2, 3, 4][quality]; i++) {
+          add(vapor, x, y, z + toward * i * .35, .22 + i * .06, .18, .22 + i * .06, 0xc9f4ff);
+        }
+      } else if (shot.element === 'earth') {
+        const spin = reduced ? 0 : shot.life * 9;
+        add(stones, x, y, z, .42 * size, .38 * size, .4 * size, palette.metal, spin, spin * .7, 0);
+        add(shards, x, y + .05, z, .12 * size, .28 * size, .12 * size, tint, spin, 0, .5);
+        if (!reduced) add(stones, x - .25, y - .1, z + toward * .4, .14, .12, .14, 0x8b8a6a, spin * 2, 0, 0);
+      } else {
+        bolt(x0, 1.45, fromZ, x, y, z, t, shot.special ? .55 : .32);
+        add(sparks, x, y, z, .22 * size, .22 * size, .22 * size, 0xffffff);
+        add(shards, x, y, z, .05, .5 * size, .05, tint, 0, 0, t * 20);
+      }
+    }
+    for (const player of match.players) {
+      const x = worldX(player.x), z = DUEL_Z[player.id];
+      const tint = PALETTES[player.element].light;
+      const facing = player.id === 'p1' ? -1 : 1;
+      add(rings, x, .08, z, 1.05, .8, .9, TEAM[player.id], -Math.PI / 2);
+      add(floorCore, x, .03, z, .9, .01, .7, TEAM[player.id]);
+      status({ burn: player.burn, slow: player.slow, type: 'warrior' }, x, z, t, reduced);
+      if (player.block) {
+        // The ward faces the opponent, team-coloured, with a bright rim.
+        add(wards, x, 1.3, z + facing * .85, 1.05, .02, 1.25, TEAM[player.id], Math.PI / 2);
+        add(rings, x, 1.3, z + facing * .87, 1.05, 1.25, .9, 0xffffff);
+      }
+      if (player.feedback === 'Perfect block' && player.feedbackTime > .4) {
+        const p = 1 - (player.feedbackTime - .4) / .25;
+        add(rings, x, 1.3, z + facing * .9, 1 + p * 1.6, 1 + p * 1.6, (1 - p) * .9 + .05, 0xfff0c4);
+      }
+      if (player.charge >= 100) {
+        const pulse = reduced ? .6 : .5 + .5 * Math.sin(t * 5.2);
+        add(heroGlow, x, .07, z, 1.25 + pulse * .12, (1.25 + pulse * .12) * .77, 1, tint, -Math.PI / 2);
+      }
+      if (player.castFlash > 0 && !reduced) {
+        const p = 1 - player.castFlash / (player.castKind === 'special' ? .32 : .16);
+        add(rings, x, 1.4, z + facing * .5, .4 + p * .9, .4 + p * .9, (1 - p) * .8 + .05, tint);
+      }
+      if (player.hit > 0) {
+        const p = 1 - player.hit / .23;
+        for (let i = 0; i < (reduced ? 3 : 7); i++) {
+          const a = i / 7 * Math.PI * 2;
+          add(sparks, x + Math.cos(a) * p * 1.2, 1.3 + Math.sin(a) * p * 1, z, .09, .09, .09, i % 2 ? 0xffffff : 0xff8a7a);
+        }
+      }
+      // Afterimages while a dodge is active.
+      const trail = duelTrail[player.id];
+      if (!trail.length || t - trail[trail.length - 1].time >= .018) trail.push({ x, time: t });
+      if (trail.length > 8) trail.shift();
+      if (reduced || player.dodge <= 0) continue;
+      const strength = player.dodge / .22;
+      for (let i = 1; i <= [2, 3, 4][quality]; i++) {
+        const sample = trail[trail.length - 1 - i];
+        if (!sample || t - sample.time > .16 || Math.abs(sample.x - x) < .12) continue;
+        const fade = strength * (1 - i / 5);
+        add(ghosts, sample.x, .98, z, .34 * fade + .08, .92 * fade + .2, .24, tint);
+      }
+    }
+  }
+
+  function sync(game, chosen, quality, reduced, finale, shatter, bossZ, duel) {
     for (const pool of pools) pool.count = 0;
     for (const { batch } of groups) batch.count = 0;
     seals.begin();
@@ -1017,6 +1116,7 @@ export function createEffects(T, scene, art) {
           worldZ(fx.y), size, size * 1.5, size, fx.color, time * 5 + i);
       }
     }
+    if (duel) duelDraw(duel, quality, reduced);
     if (finale >= 0) finaleDraw(finale, shatter, bossZ, quality, reduced);
     bolts.visible = segments > 0;
     lightning.setDrawRange(0, segments * 2);

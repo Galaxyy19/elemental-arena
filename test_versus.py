@@ -110,7 +110,9 @@ def mobile_duel(browser, base, errors):
         open_game(page, base)
         wait_renderer(page, '3d')
         page.locator('#versusMode').tap()
-        wait_renderer(page, '2d')
+        # Versus keeps the selected renderer: the duel plays in 3D with two opposed warriors.
+        wait_renderer(page, '3d')
+        expect(page.locator('#graphicsSummary')).to_have_text('· 3D Versus')
         ready(page)
         expect(page.locator('#versusOverlay')).to_be_hidden(timeout=12000)
         for width, height in ((844, 390), (568, 320), (390, 844), (320, 568)):
@@ -132,7 +134,19 @@ def mobile_duel(browser, base, errors):
         expect(health(page, 2)).not_to_have_text('100')
         page.locator('[data-player=p2] [data-versus-action=cast]').tap()
         expect(health(page, 1)).not_to_have_text('100')
+        expect(page.locator('.duel-tag[data-player=p1]')).to_be_visible()
+        expect(page.locator('.duel-tag[data-player=p2]')).to_be_visible()
+        page.wait_for_function("Number(document.querySelector('#arena3d').dataset.drawCalls) > 0")
+        # The Classic 2D fallback still runs the duel, and 3D comes back mid-match.
         page.locator('#versusPause').tap()
+        page.locator('.graphics summary').tap()
+        page.locator('#rendererChoice').select_option('2d')
+        wait_renderer(page, '2d')
+        expect(page.locator('.duel-tag[data-player=p1]')).to_be_hidden()
+        page.locator('#rendererChoice').select_option('3d')
+        wait_renderer(page, '3d')
+        expect(page.locator('#graphicsSummary')).to_have_text('· 3D Versus')
+        page.locator('.graphics summary').tap()
         page.locator('#versusBack').tap()
         wait_renderer(page, '3d')
         page.locator('#bossMode').tap()
@@ -140,7 +154,7 @@ def mobile_duel(browser, base, errors):
         page.locator('#leaveShop').tap()
         expect(page.locator('#bossHud')).to_be_visible()
         wait_renderer(page, '3d')
-    print('Both touch players, four mobile viewports, Classic 2D fallback and return to the 3D Boss Battle passed.', flush=True)
+    print('Both touch players in a 3D duel, four mobile viewports, switching to Classic 2D and back mid-match, and return to the 3D Boss Battle passed.', flush=True)
 
 
 def camera_isolation(browser, base, errors):
