@@ -362,7 +362,11 @@ button.skill-row:disabled { opacity: 1; }
 
 /* Screen-edge feedback: a red flash on hits, a heartbeat at low health, and an
    element-coloured rim when the special is ready. Values come from renderer-manager.js. */
-#combatVignette { position: absolute; inset: 0; pointer-events: none; --hurt: 0; --ready: 0; }
+#combatVignette {
+  position: absolute; inset: 0; pointer-events: none; --hurt: 0; --ready: 0;
+  /* A soft, permanent lens vignette draws the eye to the arena centre. */
+  background: radial-gradient(ellipse 80% 75% at 50% 48%, transparent 62%, #05080e59 100%);
+}
 #combatVignette::before, #combatVignette::after { content: ""; position: absolute; inset: 0; }
 #combatVignette::before {
   background: radial-gradient(ellipse 75% 70% at 50% 52%, transparent 48%, #ff2238e6 112%);
@@ -412,3 +416,34 @@ button.skill-row:disabled { opacity: 1; }
 @media (prefers-reduced-motion: reduce) {
   #comboMeter.bump, #waveBanner.enter, #waveBanner.enter strong { animation: none; }
 }
+
+/* Results card: outcome-tinted backdrop, a record badge and staggered stat tiles. */
+#end[data-outcome="victory"] { background: radial-gradient(ellipse at 50% 35%, #4a3a1599, #09101be6 70%); }
+#end[data-outcome="defeat"] { background: radial-gradient(ellipse at 50% 35%, #4a151d8c, #09101be6 70%); }
+#end[data-outcome="victory"] h2 { color: #ffe2a0; text-shadow: 0 0 26px #ffb84d66; }
+#end[data-outcome="defeat"] h2 { color: #ffd6d6; }
+#end:not([hidden]) .panel { animation: end-rise .5s cubic-bezier(.2, 1.2, .4, 1); }
+.panel .new-best {
+  display: inline-block; margin: 0 auto 6px; padding: 3px 12px; border-radius: 999px;
+  background: linear-gradient(90deg, #ffcf6b, #ff9b4a); color: #2a1606; font-weight: 900;
+  letter-spacing: .14em; text-transform: uppercase; font-size: 12px;
+  box-shadow: 0 0 18px #ffb34d88;
+}
+.panel .new-best[hidden] { display: none; }
+.end-stats {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+  margin: 4px auto 16px; max-width: 460px;
+}
+.end-stats:not(:has(> :nth-child(5))) { grid-template-columns: repeat(4, 1fr); max-width: 520px; }
+@media (max-width: 520px) { .end-stats:not(:has(> :nth-child(5))) { grid-template-columns: repeat(2, 1fr); } }
+.end-stat {
+  display: grid; gap: 2px; padding: 9px 8px; border-radius: 10px;
+  background: #ffffff0d; border: 1px solid #ffffff1a;
+  animation: end-tile .4s ease-out both; animation-delay: calc(.15s + var(--i) * .07s);
+}
+.end-stat span { font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: #9aa6b8; }
+.end-stat strong { font-size: clamp(17px, 2.6vw, 24px); color: #f4efe4; font-variant-numeric: tabular-nums; }
+@keyframes end-rise { from { transform: translateY(18px) scale(.97); opacity: 0; } }
+@keyframes end-tile { from { transform: translateY(8px); opacity: 0; } }
+.stage[data-reduced] #end .panel, .stage[data-reduced] .end-stat { animation: none; }
+@media (prefers-reduced-motion: reduce) { #end .panel, .end-stat { animation: none !important; } }

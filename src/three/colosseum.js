@@ -76,6 +76,31 @@ export function buildColosseum(T, art, scene, onBackdropReady) {
   }), 0, 15.7, -55, 222, 89, 1);
   sky.renderOrder = -10;
   const skyTint = new T.Color(0xfff7f1);
+  const nightTint = new T.Color(0x4a5f96);
+
+  // Night sky: stars over the painted backdrop and a moon with a soft halo.
+  const starPositions = [];
+  for (let i = 0; i < 260; i++) {
+    const r = Math.sin(i * 12.9898) * 43758.5453, u = r - Math.floor(r);
+    const q = Math.sin(i * 78.233) * 12345.678, v = q - Math.floor(q);
+    starPositions.push(-105 + u * 210, 12 + v * 24, -54.4);
+  }
+  const starGeometry = own(new T.BufferGeometry());
+  starGeometry.setAttribute('position', new T.Float32BufferAttribute(starPositions, 3));
+  const starMaterial = own(new T.PointsMaterial({
+    color: 0xe8eeff, size: 1.6, sizeAttenuation: false, transparent: true, opacity: 0, depthWrite: false, fog: false
+  }));
+  const stars = new T.Points(starGeometry, starMaterial);
+  stars.renderOrder = -9;
+  stars.visible = false;
+  scene.add(stars);
+  const moonGlow = mesh(scene, geo.disc, flat(0x9fb6ff, { transparent: true, opacity: 0, depthWrite: false, fog: false, blending: T.AdditiveBlending }),
+    -32, 15.8, -54.2, 7, .01, 7);
+  moonGlow.rotation.x = Math.PI / 2;
+  const moon = mesh(scene, geo.disc, flat(0xf4f1e6, { transparent: true, opacity: 0, depthWrite: false, fog: false }),
+    -32, 15.8, -54.1, 2.2, .01, 2.2);
+  moon.rotation.x = Math.PI / 2;
+  moonGlow.renderOrder = moon.renderOrder = -9;
 
   place(geo.disc, dark, 0, -.86, 0, 22, .8, 22);
   place(geo.disc, foundation, 0, -.35, 0, 13.33, .62, 13.33);
@@ -335,11 +360,16 @@ export function buildColosseum(T, art, scene, onBackdropReady) {
 
   return {
     backdrop: sky.material.map.image,
-    animate(t, quality, reduced, excitement = 0) {
+    animate(t, quality, reduced, excitement = 0, night = 0) {
       crowd.animate(t, quality, reduced, excitement);
-      // Special casts tint the haze above the distant rocks as well as the arena.
-      sky.material.color.copy(scene.background).multiplyScalar(3.8).lerp(skyTint, .76);
-      fire.emissiveIntensity = .62 + Math.sin(t * 1.9) * .19 + excitement * .7;
+      // Special casts tint the haze above the distant rocks as well as the arena; night cools it.
+      sky.material.color.copy(scene.background).multiplyScalar(3.8).lerp(skyTint, .76).lerp(nightTint, night * .85);
+      const starsOut = Math.max(0, (night - .25) / .65);
+      stars.visible = moon.visible = moonGlow.visible = starsOut > 0;
+      starMaterial.opacity = starsOut * (reduced ? .85 : .7 + .15 * Math.sin(t * 1.7));
+      moon.material.opacity = starsOut;
+      moonGlow.material.opacity = starsOut * .22;
+      fire.emissiveIntensity = .62 + Math.sin(t * 1.9) * .19 + excitement * .7 + night * .55;
       water.emissiveIntensity = .46 + Math.sin(t * 1.15) * .16;
       for (const { rock, phase } of floating) {
         rock.position.y = 1.95 + Math.sin(t * .7 + phase) * .35;

@@ -120,7 +120,8 @@ export function createThreeRenderer(T, canvas, labels) {
     const scene = new T.Scene();
     scene.background = new T.Color(0x293d54);
     scene.fog = new T.FogExp2(0x394d65, .029);
-    scene.add(new T.HemisphereLight(0xd4e6ff, 0x655365, 1.52));
+    const hemi = new T.HemisphereLight(0xd4e6ff, 0x655365, 1.52);
+    scene.add(hemi);
     const key = new T.DirectionalLight(0xffdfba, 2.68);
     key.position.set(-9, 16, 10);
     scene.add(key);
@@ -151,6 +152,13 @@ export function createThreeRenderer(T, canvas, labels) {
     let lastRender = -Infinity, previousRender, measured = 0, yieldToTracking = false;
     let lastTrackingScale = -Infinity;
     let excitement = 0, lastExcite;
+    let night = 0, nightGame;
+
+    // Waves run from sunset into night: wave 1 is dusk, full night by about wave 23.
+    function nightTarget(game) {
+      if (!game || game.mode === 'boss') return 0;
+      return Math.min(1, Math.max(0, (game.wave - 1) / 22)) * .9;
+    }
 
     // How loudly the stands react: wave clears, specials, wins and big kills.
     function crowdTarget(game, state) {
@@ -393,6 +401,15 @@ export function createThreeRenderer(T, canvas, labels) {
       previousGame = snapshot.game;
       previousState = snapshot.state;
       const activeTime = snapshot.game ? snapshot.game.time : seconds;
+      const step = lastExcite === undefined ? 0 : Math.min(.1, seconds - lastExcite);
+      lastExcite = seconds;
+      // Ease toward the wave's time of day during the break; snap on a new run or menu.
+      const targetNight = nightTarget(snapshot.game);
+      if (nightGame !== snapshot.game) { nightGame = snapshot.game; night = targetNight; }
+      else night += (targetNight - night) * Math.min(1, step * .8);
+      specialWorld.setNight(night);
+      hemi.intensity = 1.52 - night * .5;
+      key.intensity = 2.68 - night * .95;
       specialWorld.update(snapshot.game, tier, settings.reduced);
       const world = bossAtmosphere(snapshot.game);
       if (world) {
@@ -400,10 +417,8 @@ export function createThreeRenderer(T, canvas, labels) {
         bossWorld.update(world, activeTime + bossSceneTime + (bossAwakening?.elapsed ?? 0),
           tier, settings.reduced, boss ? worldZ(boss.y) : 0);
       } else bossWorld.update(null);
-      const step = lastExcite === undefined ? 0 : Math.min(.1, seconds - lastExcite);
-      lastExcite = seconds;
       excitement += (crowdTarget(snapshot.game, snapshot.state) - excitement) * Math.min(1, step * 4);
-      arena.animate(settings.reduced ? 0 : activeTime, tier, settings.reduced, excitement);
+      arena.animate(settings.reduced ? 0 : activeTime, tier, settings.reduced, excitement, night);
       syncPlayer(seconds, snapshot, settings);
       syncEnemies(snapshot.game, !settings.reduced, snapshot.game?.won ? seconds - endTime : 0);
       rigs.begin();
