@@ -6,6 +6,7 @@ import { BOSS_FORMS, BOSS_MOVES, bossAppearance, bossWarnings } from './boss.js'
 import { BOSS_SKIES, awakeningShot, bossAtmosphere } from './boss-cinematic.js';
 import { paintBossSky } from './boss-sky.js';
 import { bossImpacts, buddyAttack, recentImpacts, recentMoments, specialEvent, specialWorld } from './presentation.js';
+import { createVersusPainter } from './versus-render.js';
 
 export function createCanvasRenderer(canvas) {
   let ctx = canvas.getContext('2d');
@@ -55,7 +56,7 @@ export function createCanvasRenderer(canvas) {
     ellipse(x, y, r, r, c);
     ellipse(x-2, y-2, r*.45, r*.45, '#fff6da')
   }
-  function paintArena(phase) {
+  function paintArena(phase, versus) {
     let bg = ctx.createLinearGradient(0, 0, 0, H);
     bg.addColorStop(0, '#141a30');
     bg.addColorStop(.5, '#414052');
@@ -100,24 +101,26 @@ export function createCanvasRenderer(canvas) {
       ellipse(x, y, 44, 12, colors[i]+'18', colors[i]+'99');
       line(x-23, y, x+23, y, colors[i]+'99', 2)
     }
+    if (versus) return;
     for (let i = 0; i < 3; i++) {
       let x = lanes[i];
       line(x, 163, x, 402, '#c2d5f323', 2);
       ellipse(x, py+16, 42, 13, '#151d2c99', '#b9c8e04a')
     }
   }
-  function arenaLayer(phase) {
-    if (!arenas.has(phase)) {
+  function arenaLayer(phase, versus = false) {
+    const key = versus ? 'versus' : phase;
+    if (!arenas.has(key)) {
       const layer = document.createElement('canvas');
       layer.width = W;
       layer.height = H;
       const onscreen = ctx;
       ctx = layer.getContext('2d');
-      try { paintArena(phase); }
+      try { paintArena(phase, versus); }
       finally { ctx = onscreen; }
-      arenas.set(phase, layer);
+      arenas.set(key, layer);
     }
-    return arenas.get(phase);
+    return arenas.get(key);
   }
   function arena(world) {
     if (!world || world.mix >= 1 || world.from === world.to) {
@@ -762,9 +765,22 @@ export function createCanvasRenderer(canvas) {
     }
     // Combo meter and wave title cards are shared page overlays (renderer-manager.js).
   }
-  function render(_time, snapshot, settings) {
+  const drawVersus = createVersusPainter(ctx, {
+    arena: () => ctx.drawImage(arenaLayer(1, true), 0, 0), ellipse, line, label, orb, character, lightningPath
+  });
+
+  function render(time, snapshot, settings) {
+    if (!snapshot.versus && lastState === 'versus') {
+      arenas.delete('versus');
+      lastState = undefined;
+    }
     if (snapshot.state === 'mode') return;
     const reduced = settings?.reduced ?? reducedMotion.matches;
+    if (snapshot.versus) {
+      lastState = 'versus';
+      drawVersus(time, snapshot.versus, reduced);
+      return;
+    }
     const { state, game, chosen } = snapshot;
     const still = state === 'paused' || state === 'upgrade' || state === 'end';
     if (still && game === lastGame && game?.time === lastTime && state === lastState && chosen === lastChoice && reduced === lastReduced) return;

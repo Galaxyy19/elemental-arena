@@ -1,4 +1,14 @@
-# v0.4 Chromium captures
+# Elemental Arena captures
+
+## Local Versus
+
+`npm run test:versus` captures the shared Classic 2D arena in Chromium. The same-element duel shows both players casting at once. Player 2's Cast binding has been changed to Z for that capture.
+
+![Two Fire players exchange projectiles in Local Versus](versus-duel.jpg)
+
+[Ready screen](versus-setup.jpg) · [Landscape touch controls](versus-landscape.jpg) · [Portrait touch controls](versus-portrait.jpg)
+
+## v0.4 Three.js captures
 
 These screenshots are from the running Three.js scene in headless Chromium with software WebGL. The combat captures use a controlled test encounter containing a Caster, Charger and Guardian so the lane cues and elemental effects are easy to compare.
 

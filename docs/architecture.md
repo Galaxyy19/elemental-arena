@@ -1,4 +1,4 @@
-# v0.4 renderer architecture and roadmap
+# Renderer architecture and roadmap
 
 `main.js` advances the existing simulation and hands the current snapshot to the renderer manager. Renderers read the same run, enemy, projectile, cooldown, guard, and damage state. The 3D view projects the original three lanes into world space. Camera shake and rig movement affect presentation only. Wave clear supplies the victory pose because Survival has no final victory state.
 
@@ -24,6 +24,8 @@ The boss simulation clamps damage at the 66% and 33% thresholds and begins an aw
 - `rules.js` owns Waves Spirit rewards and exposes current skill ranks, caps, and offers for the shop. The chart presents the same purchases used in Boss Battle, where builds start with 150 Spirits.
 
 Active combat retains projectile order as it compacts live projectiles, particles, and damage text in place. Expired projectiles resolve only after they have been removed from the live list, so a boss awakening can still cancel the remaining impacts on that tick. The shared title and combo animations change transform and opacity without synchronously measuring layout.
+
+Local Versus shares the frame loop and Canvas arena. The renderer manager parks the single-player 3D view during a duel and restores the saved renderer on exit. Versus accepts a two-player state snapshot and draws both fighters by player ID. See the [multiplayer architecture](multiplayer.md).
 
 ## Next milestones
 

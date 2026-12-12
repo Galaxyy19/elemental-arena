@@ -1,0 +1,165 @@
+#versusMode { --mode-tint: #c2b2fd; }
+.versus-symbol::before, .versus-symbol::after {
+  content: '';
+  grid-area: 1 / 1;
+  width: 16px;
+  height: 2px;
+  background: currentColor;
+  transform: rotate(45deg);
+}
+.versus-symbol::after { transform: rotate(-45deg); }
+
+.game-screen[data-versus] > :is(.hud, .runbar, .controls, .hint),
+main:has(.game-screen[data-versus]) > .details,
+:is(.versus-hud, .versus-controls, .versus-outcome-actions, #versusPause, #motionToggle)[hidden] { display: none; }
+
+[data-player="p1"] { --team: #8ee6ee; }
+[data-player="p2"] { --team: #ff9db9; }
+
+.versus-hud {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: stretch;
+  gap: 5px;
+  margin-bottom: 5px;
+}
+.versus-player-hud, .versus-clock {
+  padding: 6px 9px;
+  background: #1a2129;
+  border: 1px solid #3b4853;
+  border-radius: 8px;
+}
+.versus-player-hud { border-top: 2px solid var(--team); }
+.versus-player-name {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 1px 8px;
+  font-size: 12px;
+}
+.versus-player-name strong { color: var(--team); }
+.versus-player-name span { color: #d6dce4; }
+.versus-player-name small { margin-inline-start: auto; font-variant-numeric: tabular-nums; color: #fff2dc; }
+.versus-meter {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 3px;
+  min-height: 12px;
+  font-size: 9px;
+  color: #d2d8e0;
+}
+.versus-meter b { color: #f5f1e8; font-variant-numeric: tabular-nums; }
+.versus-meter progress {
+  width: 100%;
+  height: 5px;
+  appearance: none;
+  border: 0;
+  border-radius: 3px;
+  overflow: hidden;
+  background: #3a4555;
+  color: var(--team);
+}
+.versus-meter progress::-webkit-progress-bar { background: #3a4555; }
+.versus-meter progress::-webkit-progress-value { background: currentColor; }
+.versus-meter progress::-moz-progress-bar { background: currentColor; }
+.versus-meter.shield progress { color: #aec7f9; }
+.versus-meter.charge progress { color: #cfb480; }
+.versus-player-hud[data-charged] .charge progress { color: #ffe1a1; }
+.versus-clock {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  color: #e8c990;
+  font-size: 10px;
+}
+.versus-clock strong { font-size: clamp(16px, 4vw, 24px); color: #fff4db; font-variant-numeric: tabular-nums; }
+
+.versus-setup, .versus-overlay { background: #131821d4; }
+.versus-panel {
+  color: #f8f4e9;
+  width: min(560px, 100%);
+  margin-block: auto;
+  padding: 12px;
+  background: #19212be8;
+  border: 1px solid #52606e;
+  border-radius: 9px;
+}
+.versus-panel h2 { margin: 0; font-size: clamp(20px, 4vw, 32px); line-height: 1.12; }
+.versus-panel p { margin: 4px 0 8px; color: #cbd4dd; font-size: 12px; }
+.versus-panel button, .versus-panel select { min-height: 44px; font-size: 13px; }
+.versus-picks, .versus-key-rows, .versus-controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.versus-pick {
+  padding: 7px;
+  border: 1px solid #3b4853;
+  border-inline-start: 3px solid var(--team);
+  border-radius: 5px;
+}
+.versus-pick label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px;
+  color: var(--team);
+  font-size: 13px;
+}
+.versus-ready { width: 100%; margin-top: 4px; }
+.versus-ready[aria-pressed="true"] { border-color: var(--team); color: var(--team); }
+#versusBindings { margin: 5px 0; }
+#versusBindings summary { padding: 7px 0; color: #d3dce5; font-size: 13px; cursor: pointer; }
+.versus-key-group { display: grid; gap: 3px; }
+.versus-binding-actions { display: flex; justify-content: space-between; align-items: center; gap: 5px; }
+.versus-binding-actions p { margin: 0; }
+.versus-round-card { width: min(430px, 100%); text-align: center; }
+.versus-overlay[data-passive] { pointer-events: none; background: transparent; }
+.versus-overlay[data-passive] .versus-round-card { width: fit-content; min-width: 120px; padding: 8px 20px; }
+.versus-outcome-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; }
+
+.versus-controls { margin-top: 5px; }
+.versus-control-group {
+  min-width: 0;
+  padding: 4px 5px;
+  border-radius: 7px;
+  border: 1px solid #394651;
+  background: #151d26;
+}
+.versus-control-group > strong { display: block; margin-bottom: 3px; color: var(--team); font-size: 11px; }
+.versus-action-keys { display: grid; grid-template-columns: repeat(5, minmax(44px, 1fr)); gap: 3px; }
+.versus-action-keys button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 2px;
+  font-size: clamp(10px, 1.9vw, 13px);
+  touch-action: none;
+  user-select: none;
+}
+.versus-action-keys kbd { display: block; color: #c5d1da; font-size: 10px; }
+.versus-action-keys button.active { border-color: var(--team); color: var(--team); background: #2d3e4b; }
+
+@media (max-width: 600px) and (orientation: portrait) {
+  .game-screen[data-versus] .stage > #arena {
+    height: clamp(200px, min(43svh, 92vw), 400px);
+    object-fit: cover;
+  }
+}
+@media (max-width: 525px) and (orientation: portrait) {
+  .versus-controls { grid-template-columns: 1fr; }
+  .versus-player-hud, .versus-clock { padding: 4px; }
+  .versus-player-name { gap: 1px 4px; font-size: 11px; }
+  .versus-meter { grid-template-columns: 34px minmax(0, 1fr) auto; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .game-screen[data-versus] { grid-template-rows: auto auto minmax(142px, 1fr) auto; }
+  .game-screen[data-versus] #arena { object-fit: fill; }
+  .versus-hud { grid-column: 1 / -1; grid-row: 2; margin: 0; }
+  .versus-controls { grid-column: 1 / -1; grid-row: 4; margin: 0; }
+  .versus-player-hud, .versus-clock { padding-block: 2px; }
+  .versus-panel { padding: 8px; }
+  .versus-setup .versus-panel h2 { font-size: 20px; }
+  .versus-setup .versus-panel p { margin: 3px 0 5px; }
+}

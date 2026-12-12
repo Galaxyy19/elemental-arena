@@ -578,5 +578,13 @@ export function createMotionControls(actions, getGameState) {
   addEventListener('pagehide', () => stop());
   updateMirror();
   controls();
-  return () => running && !!detector;
+  return {
+    active: () => running && !!detector,
+    suspend() {
+      if (running) stop('Camera disabled in Local Versus. Re-enable it in a single-player mode.');
+      showTraining(false);
+      panel.hidden = true;
+      controls();
+    }
+  };
 }

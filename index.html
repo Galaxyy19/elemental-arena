@@ -4,10 +4,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#111415">
-<title>Elemental Arena | The 3D Update / v0.4</title>
+<title>Elemental Arena | Local Versus / v0.5.0</title>
 <link rel="stylesheet" href="./styles.css">
 <link rel="stylesheet" href="./interface.css">
 <link rel="stylesheet" href="./opening.css">
+<link rel="stylesheet" href="./versus.css">
 </head>
 <body>
 <dialog id="opening" aria-labelledby="openingTitle">
@@ -31,6 +32,7 @@
 <button id="motionToggle" aria-controls="motionPanel" aria-expanded="false">Motion</button>
 <button id="sound" aria-pressed="false">Sound off</button>
 <button id="pause" disabled aria-label="Pause game">Pause</button>
+<button id="versusPause" type="button" hidden>Pause</button>
 </div>
 </header>
 <details class="graphics">
@@ -43,6 +45,14 @@
 <p id="graphicsStatus" role="status"></p>
 </div>
 </details>
+<section id="versusHud" class="versus-hud" aria-label="Versus scoreboard" hidden>
+<div id="versusPlayer1" class="versus-player-hud"></div>
+<div class="versus-clock">
+<span id="versusRound">Round 1</span>
+<strong id="versusClock" aria-label="Round time remaining">1:30</strong>
+</div>
+<div id="versusPlayer2" class="versus-player-hud"></div>
+</section>
 <section class="hud" aria-label="Combat statistics">
 <div class="stat">
 <label>Vitality</label>
@@ -119,6 +129,10 @@
 <button type="button" id="bossMode">
 <span class="mode-symbol boss-symbol" aria-hidden="true"></span>
 <span class="mode-card-label"><strong>Boss Battle</strong><small>Spend 150 Spirits and duel the Rift Colossus.</small></span>
+</button>
+<button type="button" id="versusMode">
+<span class="mode-symbol versus-symbol" aria-hidden="true"></span>
+<span class="mode-card-label"><strong>Versus</strong><small>Local 1v1 · keyboard or touch</small></span>
 </button>
 </div>
 </div>
@@ -257,7 +271,36 @@
 <button id="editBuild" type="button" hidden>Edit build</button>
 </div>
 </div>
+<section id="versusSetup" class="overlay versus-setup" aria-labelledby="versusTitle" hidden>
+<div class="versus-panel">
+<h2 id="versusTitle">Local Versus</h2>
+<p id="versusRules"></p>
+<div id="versusPicks" class="versus-picks"></div>
+<details id="versusBindings">
+<summary>Keyboard bindings</summary>
+<div id="versusKeyRows" class="versus-key-rows"></div>
+<div class="versus-binding-actions">
+<p id="versusKeyStatus" role="status"></p>
+<button id="versusDefaultKeys" type="button">Reset keys</button>
 </div>
+</details>
+<button id="versusSetupBack" type="button">Main menu</button>
+</div>
+</section>
+<section id="versusOverlay" class="overlay versus-overlay" aria-label="Versus round status" hidden>
+<div class="versus-panel versus-round-card">
+<h2 id="versusMessage" role="status"></h2>
+<p id="versusDetail"></p>
+<div id="versusOutcomeActions" class="versus-outcome-actions" hidden>
+<button id="versusResume" class="primary" type="button" hidden>Resume</button>
+<button id="versusRematch" class="primary" type="button" hidden>Rematch</button>
+<button id="versusEdit" type="button" hidden>Change elements</button>
+<button id="versusBack" type="button">Main menu</button>
+</div>
+</div>
+</section>
+</div>
+<section id="versusControls" class="versus-controls" aria-label="Two-player combat controls" hidden></section>
 <div class="controls" aria-label="Combat controls">
 <button data-action="left" aria-label="Dodge left">← Left<small>A / ←</small>
 </button>

@@ -1,6 +1,6 @@
-# Elemental Arena — v0.4: The 3D Update
+# Elemental Arena v0.5.0 — Local Versus
 
-A three-lane elemental survival game with optional camera motion controls and interchangeable Three.js and Canvas 2D graphics. Publish the repository root with `index.html`, its stylesheets, `src/`, and `assets/` together. No build step. The existing local high score storage keys are unchanged.
+A three-lane elemental combat game with optional camera motion controls and interchangeable Three.js and Canvas 2D graphics. Publish the repository root with `index.html`, its stylesheets, `src/`, and `assets/` together. No build step. The existing local high score storage keys are unchanged.
 
 The 3D Colosseum features layered, weathered armor, carved stone archways, and a painted mountain backdrop. Take a closer look at the four warriors on the element selection screen.
 
@@ -10,6 +10,7 @@ The game opens with a 4.2-second Colosseum title sequence. Select **Skip intro**
 
 - **Waves** is the survival run. Choose an element and earn Spirits as you clear waves.
 - **Boss Battle** is a duel with the **Rift Colossus**. Choose an element and difficulty, then spend up to **150 Spirits** on the normal blessings, special ranks, and companion ranks. You can also pick one free blend and one free spirit buddy. **View stats** shows the build, **Reset build** restores the budget, and **Fight boss** starts the duel. **Rematch** reuses the build after the fight, and **Edit build** lets you adjust it.
+- **Versus** is a two-player duel on one screen using keyboard or touch. Choose elements and confirm independently. Either player can pick any element.
 
 The Rift Colossus powers up at **66%** and **33%** health. The first transformation takes four seconds as the camera drops low and pushes in beneath a molten sun. The second takes just over four seconds as the camera sweeps around the levitating boss under a violet eclipse. Each sky stays through its combat phase. Combat stops during both reveals, incoming attacks clear, and large hits land at the next health threshold. Enable **Reduced motion** in Graphics to keep the camera steady and suppress moving atmospheric effects while retaining the new skies.
 
@@ -19,6 +20,23 @@ The Rift Colossus powers up at **66%** and **33%** health. The first transformat
 | 33% | **Void Incarnate** gains a silver mask, a violet halo, and serrated wings. | **Void Crossfire** strikes both outer lanes, then the center. |
 
 Each power-up shortens recovery and makes attacks stronger. The Colossus can't be interrupted mid-windup, and stuns and delays take at most one second off its recovery. After any interrupt, an enemy resists further interrupts for five seconds. Dodge Rift Cleave into the unmarked lane, move between the staggered Meteor Crown impacts, and shield when Singularity marks all three lanes. Choose **Easy**, **Normal**, or **Hard** in the boss build screen. Difficulty scales boss health, damage, and attack timing. Waves has a separate difficulty setting and high scores.
+
+## Local Versus
+
+Choose **Versus**, select an element for each player, and press both **Ready** buttons. A three-second countdown starts each round. The first player to win two rounds wins the match. Each round lasts 90 seconds of active play. A knockout wins the round, or the higher health percentage wins when time expires. A double knockout or exact tie replays the round.
+
+| Action | Player 1 | Player 2 |
+| --- | --- | --- |
+| Move between lanes | A / D | ← / → |
+| Cast, hold to repeat | F | L |
+| Hold shield | S | ↓ |
+| Special | Q | P |
+
+Use **Keyboard bindings** in the setup screen to change any binding. Each key belongs to one action and player. Touch buttons work independently for both players. Escape pauses or resumes, and losing focus pauses and releases both players' inputs.
+
+Attacks mark their target lanes before impact. Step into a clear lane or shield just before impact for a perfect block. Release shield to recover energy. Basic casts, clean hits, dodges, and blocks build charge independently. Fire burns, Water slows, Earth restores some shield on its special, and Lightning strikes quickly. Each round resets health, shield, and charge.
+
+Versus uses Classic 2D. Waves and Boss Battle use the saved graphics setting. Entering Versus stops the single-player camera. Shared-camera play, 3D duels, and custom PvP builds are future work. See the [multiplayer architecture and roadmap](docs/multiplayer.md) and [Versus screenshots](docs/screenshots/README.md#local-versus).
 
 ## Play on iPhone
 1. Open the HTTPS GitHub Pages site in Safari. Use **Graphics → Auto** for the first match. If the view stutters, try **Low** or **Classic 2D**. The match and controls carry over.
@@ -120,6 +138,8 @@ Run `python -m http.server 8000` from the project root and visit `http://localho
 Switching cameras, enabling or stopping motion during combat, and changing calibration pause the match. When a camera or model fails, use the pause menu to continue with touch or keyboard. To resume with motion, wait for tracking, stand neutral, then raise both hands. A confirmed neutral stance is also required after tracking recovery before combat gestures can fire.
 
 ## Tests
+
+- Run `npm run test:versus` for a full keyboard duel, input remapping, pause and replay, two touch players, mobile layouts, and return to Waves and 3D Boss Battle. Set `VERSUS_CAPTURES` to save screenshots.
 
 - `npm test` runs the landmark, calibration, and gesture timing tests with Node 22+.
 - Install Python Playwright with `python -m pip install playwright`, then run `python -m playwright install chromium` and `npm run test:browser`. Set `CHROMIUM_EXECUTABLE` to use a system Chromium binary.
