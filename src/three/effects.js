@@ -56,8 +56,10 @@ export function createEffects(T, scene, art) {
   const hits = pool(geo.gem, vivid, 90);
   const hitFlames = pool(geo.wedge, vivid, 40);
   const auraMotes = pool(geo.gem, afterglow, 18);
+  const statusFlames = pool(geo.wedge, vivid, 40);
+  const frost = pool(geo.gem, vivid, 60);
   const pools = [sparks, stones, shards, rings, marks, flames, vapor, wisps, riftHalos, riftBlades, pips, heroGlow, ghosts, debris, prints,
-    floorGlow, floorCore, hits, hitFlames, auraMotes];
+    floorGlow, floorCore, hits, hitFlames, auraMotes, statusFlames, frost];
   const steps = [];
   let lastStep = -Infinity;
   const heroTrail = Array.from({ length: 8 }, () => ({ x: 0, time: -Infinity }));
@@ -332,19 +334,56 @@ export function createEffects(T, scene, art) {
     }
   }
 
+  // Burning enemies are wreathed in flame; slowed enemies are frozen into an ice shell.
+  function status(enemy, x, z, t, reduced) {
+    const big = enemy.type === 'guardian' ? 1.45 : enemy.type === 'heavy' ? 1.2 : enemy.type === 'colossus' ? 2.2 : 1;
+    if (enemy.burn > 0) {
+      const heat = Math.min(1, enemy.burn / .6);
+      add(floorCore, x, .045, z, .9 * big * heat, .01, .7 * big * heat, 0xff6a1f);
+      const tongues = reduced ? 4 : 8;
+      for (let i = 0; i < tongues; i++) {
+        // Tongues sit on the camera-facing half so the body never hides them.
+        const a = (i / (tongues - 1) - .5) * 2.6;
+        const flicker = reduced ? .8 : .7 + .3 * Math.sin(t * 19 + i * 2.3);
+        const h = (.6 + (i % 3) * .2) * flicker * heat * big;
+        const y = (.25 + (i % 3) * .5) * big;
+        add(statusFlames, x + Math.sin(a) * .5 * big, y + h / 2, z + Math.cos(a) * .42 * big,
+          .2 * big * heat, h, .2 * big * heat, i % 2 ? 0xff6a1f : 0xffb347, 0, a, Math.sin(a) * -.25);
+      }
+      for (let i = 0; i < (reduced ? 2 : 5); i++) {
+        const fraction = (t * 1.4 + i * .21) % 1;
+        const a = i * 2.4 + t * 3;
+        add(sparks, x + Math.sin(a) * .5 * big, .4 + fraction * 2.2 * big, z + Math.cos(a) * .4 * big,
+          .06, .12, .06, fraction < .5 ? 0xffd27a : 0xff6a1f, fraction * 2, a);
+      }
+    }
+    if (enemy.slow > 0) {
+      const chill = Math.min(1, enemy.slow / .6);
+      add(floorCore, x, .05, z, 1.05 * big * chill, .01, .8 * big * chill, 0x9ae8ff);
+      add(rings, x, .1, z, .95 * big, .72 * big, .5, 0xd8f7ff, -Math.PI / 2);
+      // Crystals lean outward from the feet, growing as the slow takes hold.
+      const n = reduced ? 6 : 11;
+      for (let i = 0; i < n; i++) {
+        const a = i / n * Math.PI * 2 + .4;
+        const h = (.55 + (i % 3) * .25) * chill * big;
+        const lean = .5 + (i % 2) * .25;
+        add(frost, x + Math.sin(a) * .48 * big, h * .4, z + Math.cos(a) * .4 * big + .1,
+          .17 * big, h, .15 * big, i % 3 ? 0xaeefff : 0xf2fdff, Math.cos(a) * lean, a, -Math.sin(a) * lean);
+      }
+      if (!reduced) for (let i = 0; i < 3; i++) {
+        const fraction = (t * .5 + i / 3) % 1;
+        add(frost, x + Math.sin(t + i * 2) * .5, 2 * big - fraction * 1.8 * big, z + Math.cos(t * .7 + i) * .4,
+          .045, .045, .045, 0xffffff, t * 2 + i, i, 0);
+      }
+    }
+  }
+
   function aura(game, chosen, reduced) {
     const t = game.time;
     for (const enemy of game.enemies) {
       const x = worldX(enemy.x), z = worldZ(enemy.y);
       if (enemy.flash > 0) add(rings, x, .19, z, .68, .68, .4, 0xffd495, -Math.PI / 2);
-      for (let i = 0; i < (reduced ? 2 : 5); i++) {
-        if (!enemy.burn && !enemy.slow) break;
-        const a = i * 2.4 + t * 6;
-        const fraction = (t * 2.6 + i * .23) % 1;
-        const burn = enemy.burn > 0;
-        add(burn ? sparks : shards, x + Math.sin(a) * .54, .13 + fraction * (burn ? 1.76 : .62),
-          z + Math.cos(a) * .49, .10, .19, .11, burn ? 0xff7835 : 0x9cefff, fraction * 2, a);
-      }
+      status(enemy, x, z, t, reduced);
     }
     const px = worldX(game.x);
     if (game.block && chosen === 'lightning' && !reduced) {

@@ -655,6 +655,14 @@ export function createCanvasRenderer(canvas) {
       character(480, py, e.color, false, false, false, chosen);
       return
     }
+    // Waves fall from sunset into night, matching the 3D arena.
+    const night = g.mode === 'boss' ? 0 : Math.min(1, Math.max(0, (g.wave - 1) / 22)) * .9;
+    if (night > 0) {
+      ctx.globalAlpha = night * .6;
+      ctx.fillStyle = '#0b1430';
+      ctx.fillRect(0, 0, W, H);
+      ctx.globalAlpha = 1;
+    }
     drawSpecialWorld(g, reduced);
     if (world) bossStage(g, reduced, world);
     for (const a of g.enemies) {

@@ -21,6 +21,7 @@ export function createRendererManager() {
   const combo = $('comboMeter'), comboCount = $('comboCount');
   const banner = $('waveBanner');
   let shownCombo = 0, bannerKey = '', bannerOpacity = '';
+  let stageReduced;
   let active = fallback;
   let canvas = $('arena3d');
   let request = 0;
@@ -174,6 +175,7 @@ export function createRendererManager() {
   return {
     render(time, snapshot, motionActive) {
       menuArt(time, snapshot.state === 'mode', settings.reduced, snapshot.chosen);
+      if (stageReduced !== settings.reduced) stage.toggleAttribute('data-reduced', stageReduced = settings.reduced);
       edgeFeedback(time, snapshot);
       comboFeedback(snapshot);
       bannerFeedback(snapshot);

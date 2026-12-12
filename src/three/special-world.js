@@ -3,6 +3,12 @@ import { PALETTES } from './art.js';
 
 export function createSpecialWorld(T, scene, art, key, edge) {
   const colors = { sky: scene.background.clone(), fog: scene.fog.color.clone(), key: key.color.clone(), edge: edge.color.clone() };
+  // Day colours and the night they fade toward as waves climb (see setNight).
+  const day = Object.fromEntries(Object.entries(colors).map(([name, color]) => [name, color.clone()]));
+  const night = { sky: new T.Color(0x0d1628), fog: new T.Color(0x18233c), key: new T.Color(0x9db4ff), edge: new T.Color(0x6f8dff) };
+  function setNight(amount) {
+    for (const name of Object.keys(colors)) colors[name].copy(day[name]).lerp(night[name], amount);
+  }
   const tone = new T.Color();
   const transform = new T.Object3D();
   const { own, flat, geo } = art;
@@ -109,5 +115,5 @@ export function createSpecialWorld(T, scene, art, key, edge) {
     }
   }
 
-  return { update };
+  return { update, setNight };
 }

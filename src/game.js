@@ -219,6 +219,7 @@ function hurt(e, d, kind = chosen, quiet = false) {
     recordMoment(g, 'kill', e.x, e.y, e.type);
     audio.kill(e.type);
     g.combo++;
+    g.bestCombo = Math.max(g.bestCombo ?? 0, g.combo);
     if ([5, 10, 20, 30, 50].includes(g.combo)) audio.combo(g.combo);
     g.kills++;
     if (g.mode === 'boss') g.shots = g.shots.filter(shot => shot.kind !== 'enemy');
@@ -876,6 +877,7 @@ function finish(won = false) {
   game.block = false;
   game.won = won;
   const boss = game.mode === 'boss';
+  const record = !boss && game.score > best && game.score > 0;
   if (!boss && game.score > best) {
     best = game.score;
     try {
@@ -886,9 +888,28 @@ function finish(won = false) {
   }
   $('pause').disabled = true;
   $('endLabel').textContent = boss ? 'Boss Battle' : 'Arena report';
-  $('endTitle').textContent = boss ? (won ? 'Rift Colossus defeated' : 'The Colossus wins') : 'Battle complete';
-  const run = boss ? BOSS_DIFFICULTIES[game.bossDifficulty].name : `${game.score.toLocaleString()} points · Wave ${game.wave} · ${game.kills} defeated`;
-  $('result').textContent = `${run} · ${Math.floor(game.time)}s · ${game.perfect} perfect blocks`;
+  $('endTitle').textContent = boss ? (won ? 'Rift Colossus defeated' : 'The Colossus wins') : `Fallen at wave ${game.wave}`;
+  // The tiles carry the numbers; the line under the title names the run.
+  const level = boss ? BOSS_DIFFICULTIES[game.bossDifficulty].name : $('difficulty').selectedOptions[0]?.textContent ?? difficulty;
+  $('result').textContent = `${E[chosen].name} · ${level}${record ? '' : best ? ` · Best ${best.toLocaleString()}` : ''}`;
+  $('end').dataset.outcome = won ? 'victory' : 'defeat';
+  $('newBest').hidden = !record;
+  // Results tiles, revealed one after another by CSS.
+  const minutes = Math.floor(game.time / 60), seconds = Math.floor(game.time % 60);
+  const tiles = boss
+    ? [['Time', `${minutes}:${String(seconds).padStart(2, '0')}`], ['Perfect blocks', game.perfect],
+      ['Best combo', game.bestCombo ?? 0], ['Health left', Math.max(0, Math.round(game.hp))]]
+    : [['Score', game.score.toLocaleString()], ['Wave', game.wave], ['Defeated', game.kills],
+      ['Best combo', game.bestCombo ?? 0], ['Perfect blocks', game.perfect], ['Time', `${minutes}:${String(seconds).padStart(2, '0')}`]];
+  $('endStats').replaceChildren(...tiles.map(([label, value], i) => {
+    const tile = document.createElement('div');
+    tile.className = 'end-stat';
+    tile.style.setProperty('--i', i);
+    tile.innerHTML = '<span></span><strong></strong>';
+    tile.firstChild.textContent = label;
+    tile.lastChild.textContent = value;
+    return tile;
+  }));
   $('retry').textContent = boss ? 'Rematch' : 'Play again';
   $('choose').textContent = boss ? 'Main menu' : 'Choose element';
   $('choose').hidden = false;
