@@ -145,9 +145,9 @@ export function createRendererManager() {
   function bannerFeedback({ state, game }) {
     let card = null;
     if (game && state === 'play' && !game.bossAwakening) {
-      if (game.mode === 'boss' && game.time < 2.2) {
+      if (game.mode === 'boss' && game.time < 1.5) {
         card = { key: `boss:${game.bossDifficulty}`, kind: 'guardian', kicker: 'Boss battle', title: 'Rift Colossus',
-          detail: `${BOSS_DIFFICULTIES[game.bossDifficulty].name} · Watch the marked lanes`, fade: (2.2 - game.time) * 1.5 };
+          detail: `${BOSS_DIFFICULTIES[game.bossDifficulty].name} · Watch the marked lanes`, fade: (1.5 - game.time) * 2.4 };
       } else if (game.breakTimer > 0) {
         card = { key: `clear:${game.wave}`, kind: 'clear', kicker: `Wave ${game.wave}`, title: 'Cleared',
           detail: `+12 health · +${waveSpirits} Spirits`, fade: game.breakTimer * 2.2 };

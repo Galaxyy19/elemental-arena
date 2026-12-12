@@ -447,3 +447,37 @@ button.skill-row:disabled { opacity: 1; }
 @keyframes end-tile { from { transform: translateY(8px); opacity: 0; } }
 .stage[data-reduced] #end .panel, .stage[data-reduced] .end-stat { animation: none; }
 @media (prefers-reduced-motion: reduce) { #end .panel, .end-stat { animation: none !important; } }
+
+/* Boss health: phase-coloured fill, a trailing damage segment and phase threshold ticks. */
+.boss-bar { position: relative; height: 10px; border-radius: 5px; background: #0b0912; box-shadow: inset 0 0 0 1px #ffffff1f; overflow: hidden; }
+.boss-bar progress {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  appearance: none; -webkit-appearance: none; border: 0; background: transparent;
+}
+.boss-bar progress::-webkit-progress-bar { background: transparent; }
+.boss-bar progress::-webkit-progress-value { background: var(--boss-fill, linear-gradient(90deg, #ff6fae, #ffb0d4)); border-radius: 5px; transition: width .12s; }
+.boss-bar progress::-moz-progress-bar { background: var(--boss-fill, linear-gradient(90deg, #ff6fae, #ffb0d4)); border-radius: 5px; }
+.boss-bar-trail {
+  position: absolute; left: 0; top: 0; bottom: 0; width: 100%; border-radius: 5px;
+  background: #fff3e0d9; transition: width .45s ease-in .35s;
+}
+.boss-bar-tick { position: absolute; top: -1px; bottom: -1px; width: 2px; margin-left: -1px; background: #f6e9ffcc; box-shadow: 0 0 4px #000; }
+#bossHud[data-phase="2"] { --boss-fill: linear-gradient(90deg, #ff6a1f, #ffc067); border-color: #b9774a; }
+#bossHud[data-phase="3"] { --boss-fill: linear-gradient(90deg, #7d5cff, #d6c6ff); border-color: #8473c9; }
+#bossHud[data-phase="2"] .boss-hud-heading span { color: #ffc888; }
+#bossHud[data-phase="3"] .boss-hud-heading span { color: #cdbfff; }
+.stage[data-reduced] .boss-bar-trail { transition: none; }
+@media (prefers-reduced-motion: reduce) { .boss-bar-trail { transition: none; } }
+
+/* Boss victory: hold the results card until the finale has played. */
+.stage[data-renderer="3d"] #end[data-mode="boss"][data-outcome="victory"]:not([hidden]) { animation: end-wait 3.1s both; }
+.stage[data-renderer="3d"][data-reduced] #end[data-mode="boss"][data-outcome="victory"]:not([hidden]) { animation-duration: 1.4s; }
+@keyframes end-wait { 0%, 82% { opacity: 0; pointer-events: none; } 100% { opacity: 1; pointer-events: auto; } }
+
+/* Small stages (phone portrait): keep title cards compact so lanes stay readable. */
+@media (max-width: 620px) {
+  #waveBanner { padding: 4px 14px; gap: 0; top: 50%; }
+  #waveBanner strong { font-size: 18px; white-space: nowrap; letter-spacing: .02em; }
+  #waveBanner small { font-size: 9px; letter-spacing: .2em; }
+  #waveBanner span { display: none; }
+}

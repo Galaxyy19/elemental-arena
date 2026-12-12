@@ -84,7 +84,11 @@
 <div id="waveBanner" aria-hidden="true" hidden><small id="waveBannerKicker"></small><strong id="waveBannerTitle"></strong><span id="waveBannerDetail"></span></div>
 <section id="bossHud" class="boss-hud" aria-label="Rift Colossus status" hidden>
 <div class="boss-hud-heading"><strong>Rift Colossus</strong><span id="bossPhase"></span></div>
+<div class="boss-bar">
+<span id="bossHealthTrail" class="boss-bar-trail" aria-hidden="true"></span>
 <progress id="bossHealth" aria-label="Boss health" value="100" max="100"></progress>
+<span class="boss-bar-tick" style="left:66%" aria-hidden="true"></span><span class="boss-bar-tick" style="left:33%" aria-hidden="true"></span>
+</div>
 <div id="bossWarning" role="status"></div>
 </section>
 <div id="bossCinematic" class="boss-cinematic" role="status" hidden>
