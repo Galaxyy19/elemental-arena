@@ -8,7 +8,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 from test_3d import configure, wait_renderer
-from test_motion import serve
+from test_motion import open_game, serve
 
 CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21'
 SAMPLE = 'https://storage.googleapis.com/mediapipe-assets/pose.jpg'
@@ -149,7 +149,7 @@ def main():
                     settings = json.dumps({'mode': mode, 'quality': 'low', 'reduced': False})
                     page.add_init_script(f'localStorage.setItem("elementalArenaGraphics", JSON.stringify({settings}))')
                     try:
-                        page.goto(base)
+                        open_game(page, base)
                         wait_renderer(page, mode)
                         result = page.evaluate(MEASURE, {'model': model, 'seconds': args.seconds, 'effects': args.effects})
                     except Exception as error:

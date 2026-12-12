@@ -23,20 +23,20 @@ test('a run can choose one of three buddies after its own unlock milestone', () 
 
 test('all buddies use the Spirit wallet and cap at level 3, with stronger passives and shorter intervals', () => {
   for (const [id, passive] of [['cinderfox', 'spellPower'], ['moonjelly', 'shieldRecovery'], ['thornback', 'damageTaken']]) {
-    const game = { buddyUnlocked: true, spirits: 19, spiritPurchases: {}, upgrades: 0, specialLevel: 1 };
+    const game = { buddyUnlocked: true, spirits: 29, spiritPurchases: {}, upgrades: 0, specialLevel: 1 };
     const buy = () => buyWithSpirits(game, 'fire', 'buddy');
     assert.equal(buy(), false);
     assert.equal(chooseBuddy(game, id), true);
     const first = buddyProfile(game);
-    assert.equal(spiritOffers(game, 'fire')[0].cost, 20);
+    assert.equal(spiritOffers(game, 'fire')[0].cost, 30);
     assert.equal(buy(), false);
-    assert.equal(game.spirits, 19);
-    game.spirits = 65;
+    assert.equal(game.spirits, 29);
+    game.spirits = 90;
     game.buddyTimer = first.interval;
     assert.equal(buy(), true);
     assert.equal(game.buddyLevel, 2);
-    assert.equal(game.spirits, 45);
-    assert.equal(spiritOffers(game, 'fire')[0].cost, 45);
+    assert.equal(game.spirits, 60);
+    assert.equal(spiritOffers(game, 'fire')[0].cost, 60);
     const second = buddyProfile(game);
     assert.equal(game.buddyTimer, second.interval);
     game.buddyTimer = .5;

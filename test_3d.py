@@ -7,7 +7,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
-from test_motion import check_landscape_layout, enter_waves, motion_page, serve, set_pose, wait_calibrated, wait_game
+from test_motion import check_landscape_layout, enter_waves, motion_page, open_game, serve, set_pose, wait_calibrated, wait_game
 
 THREE = 'https://unpkg.com/three@0.170.0/build/three.module.min.js'
 LOCAL_THREE = os.environ.get('THREE_MODULE_PATH')
@@ -34,7 +34,7 @@ def enemy_health(browser, base, errors):
     configure(context)
     page = context.new_page()
     page.on('pageerror', lambda error: errors.append(str(error)))
-    page.goto(base)
+    open_game(page, base)
     wait_renderer(page, '3d')
     enter_waves(page)
     inspect(page)
@@ -87,7 +87,7 @@ def ambience_pacing(browser, base):
     with browser.new_context() as context:
         configure(context)
         page = context.new_page()
-        page.goto(base)
+        open_game(page, base)
         result = page.evaluate("""async () => {
           const {THREE_URL} = await import('/src/renderer-manager.js');
           const [T, {createCrowd}] = await Promise.all([import(THREE_URL), import('/src/three/crowd.js')]);
@@ -141,7 +141,7 @@ def combat(browser, base, errors):
     page = context.new_page()
     page.on('pageerror', lambda error: errors.append(str(error)))
     with page.expect_response(BACKDROP) as matte:
-        page.goto(base)
+        open_game(page, base)
     assert matte.value.ok and matte.value.headers.get('content-type') == 'image/webp'
     wait_renderer(page, '3d')
     expect(page.locator('#arena3d')).to_have_attribute('data-textures', str(BASE_TEXTURES))
@@ -280,7 +280,7 @@ def failures(browser, base):
       };
     })()""")
     page = context.new_page()
-    page.goto(base)
+    open_game(page, base)
     wait_renderer(page, '2d')
     expect(page.locator('#graphicsStatus')).to_contain_text('could not start', timeout=20000)
     enter_waves(page)
@@ -292,7 +292,7 @@ def failures(browser, base):
     context = browser.new_context()
     context.route(THREE, lambda route: route.abort())
     page = context.new_page()
-    page.goto(base)
+    open_game(page, base)
     expect(page.locator('#graphicsStatus')).to_contain_text('could not start', timeout=20000)
     wait_renderer(page, '2d')
     context.close()
@@ -304,7 +304,7 @@ def failures(browser, base):
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
     with page.expect_response(BACKDROP) as matte:
-        page.goto(base)
+        open_game(page, base)
     assert matte.value.status == 404
     wait_renderer(page, '3d')
     expect(page.locator('#arena3d')).to_have_attribute('data-textures', str(BASE_TEXTURES))
@@ -367,7 +367,7 @@ def motion(browser, base, errors):
     set_pose(page, 'neutral')
     page.evaluate("""() => {
       const {game} = inspectGame();
-      Object.assign(game, {wave: 15, bossWave: true, spirits: 20, spawnLeft: 0,
+      Object.assign(game, {wave: 15, bossWave: true, spirits: 30, spawnLeft: 0,
         breakTimer: .001, enemies: [], shots: []});
     }""")
     expect(page.locator('#upgrade')).to_be_visible()
@@ -393,7 +393,7 @@ def blends(browser, base, errors):
     configure(context)
     page = context.new_page()
     page.on('pageerror', lambda error: errors.append(str(error)))
-    page.goto(base)
+    open_game(page, base)
     wait_renderer(page, '3d')
     inspect(page)
     for blend_id in ('steam', 'magma', 'plasma', 'glacier', 'tempest', 'quake'):
@@ -422,7 +422,7 @@ def spirit_buddies(browser, base, errors):
     configure(context)
     page = context.new_page()
     page.on('pageerror', lambda error: errors.append(str(error)))
-    page.goto(base)
+    open_game(page, base)
     wait_renderer(page, '3d')
     inspect(page)
     for id in ('cinderfox', 'moonjelly', 'thornback'):
@@ -462,7 +462,7 @@ def boss_battle(browser, base, errors):
     configure(context)
     page = context.new_page()
     page.on('pageerror', lambda error: errors.append(str(error)))
-    page.goto(base)
+    open_game(page, base)
     wait_renderer(page, '3d')
     inspect(page)
     save(page, 'main-menu')

@@ -2,15 +2,31 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spiritOffers, spiritSkills, buyWithSpirits, enemySpirits, waveSpirits } from '../src/rules.js';
 import { recordSpecial, specialEvent, specialWorld } from '../src/presentation.js';
+import { skillReadout } from '../src/shop-display.js';
+
+test('shop previews use the same purchase effects without changing the run', () => {
+  const game = { spirits: 150, spiritPurchases: {}, upgrades: 0, specialLevel: 1, mastery: 2,
+    hp: 55, maxHp: 100, power: 1, haste: 1, focus: 1, guard: 1, buddy: 'cinderfox', buddyLevel: 1, buddyTimer: 5 };
+  const before = structuredClone(game);
+  const read = (element, id) => skillReadout(game, element, spiritSkills(game, element).find(skill => skill.id === id));
+  assert.equal(read('lightning', 'mastery').effect, '10.3 chain damage · 1 follow-up target → 12.6 chain damage · 2 follow-up targets');
+  assert.equal(read('fire', 'vital').effect, 'Heals 25 now');
+  assert.equal(read('fire', 'buddy').next, '64 damage / 7s');
+  assert.equal(read('fire', 'power').next, '33.1 damage');
+  assert.deepEqual(game, before);
+  const projected = read('water', 'special').next;
+  assert.equal(buyWithSpirits(game, 'water', 'special'), true);
+  assert.equal(read('water', 'special').current, projected);
+});
 
 test('Spirits can be saved, spent on multiple purchases, and cannot go negative', () => {
-  const game = { spirits: 27, spiritPurchases: {}, upgrades: 0, specialLevel: 1 };
+  const game = { spirits: 35, spiritPurchases: {}, upgrades: 0, specialLevel: 1 };
   assert.equal(buyWithSpirits(game, 'fire', 'special'), true);
   assert.equal(game.spirits, 7);
   assert.equal(game.specialLevel, 2);
   assert.equal(buyWithSpirits(game, 'fire', 'special'), false);
   assert.equal(buyWithSpirits(game, 'fire', 'power'), false);
-  game.spirits += 51;
+  game.spirits += 66;
   game.power = 1;
   assert.equal(buyWithSpirits(game, 'fire', 'power'), true);
   assert.equal(spiritOffers(game, 'fire').find(item => item.id === 'power').cost, 11);
