@@ -54,8 +54,9 @@ function labelLayer(T, container) {
   });
   function project(label, camera, x, y, z, opacity, scale = 1) {
     point.set(x, y, z).project(camera);
-    label.hidden = point.z < -1 || point.z > 1 || Math.abs(point.x) > 1.02 || Math.abs(point.y) > 1.02;
-    if (label.hidden) return;
+    const hidden = point.z < -1 || point.z > 1 || Math.abs(point.x) > 1.02 || Math.abs(point.y) > 1.02;
+    if (label.hidden !== hidden) label.hidden = hidden;
+    if (hidden) return;
     label.style.transform = `translate3d(${(point.x * .5 + .5) * width}px,${(.5 - point.y * .5) * height}px,0) translate(-50%,-50%)`
       + (scale === 1 ? '' : ` scale(${scale.toFixed(2)})`);
     label.style.opacity = opacity;
@@ -66,11 +67,15 @@ function labelLayer(T, container) {
       const game = snapshot.state === 'play' && !snapshot.game?.bossAwakening ? snapshot.game : null;
       enemies.forEach(({ label, title }, i) => {
         const enemy = game?.enemies[i];
-        if (!enemy || enemy.type === 'colossus') { label.hidden = true; return; }
+        if (!enemy || enemy.type === 'colossus') {
+          if (!label.hidden) label.hidden = true;
+          return;
+        }
         const name = ENEMY_NAMES[enemy.type];
         const text = enemy.wind > 0 ? `! ${name}` : name;
         if (title.textContent !== text) title.textContent = text;
-        label.dataset.danger = String(enemy.wind > 0);
+        const danger = String(enemy.wind > 0);
+        if (label.dataset.danger !== danger) label.dataset.danger = danger;
         const value = healthPercent(enemy);
         const percent = `${value}%`;
         if (label.style.getPropertyValue('--enemy-hp') !== percent) {
@@ -81,7 +86,10 @@ function labelLayer(T, container) {
       });
       numbers.forEach((label, i) => {
         const text = game?.texts[game.texts.length - 1 - i];
-        if (!text) { label.hidden = true; return; }
+        if (!text) {
+          if (!label.hidden) label.hidden = true;
+          return;
+        }
         const contents = String(text.t);
         if (label.textContent !== contents) label.textContent = contents;
         label.style.color = text.c;
@@ -255,8 +263,8 @@ export function createThreeRenderer(T, canvas, labels) {
       camera.updateProjectionMatrix();
       overlay.size(width, height);
       const cap = Math.sqrt(TARGET_PIXELS[currentTier] / (width * height));
-      renderer.setPixelRatio(Math.min(devicePixelRatio, INITIAL_DPR[currentTier], cap) * scale * (trackingBudget ? .79 : 1));
-      renderer.setSize(width, height, false);
+      const ratio = Math.min(devicePixelRatio, INITIAL_DPR[currentTier], cap) * scale * (trackingBudget ? .79 : 1);
+      renderer.setDrawingBufferSize(width, height, ratio);
       resize = false;
     }
 
@@ -440,8 +448,7 @@ export function createThreeRenderer(T, canvas, labels) {
       for (const actor of enemies.values()) rigs.add(actor.root);
       buddies.sync(snapshot.game, rigs, settings.reduced);
       rigs.end();
-      effects.sync(snapshot.game, snapshot.chosen, tier, settings.reduced);
-      if (finale >= 0) effects.finale(finale, SHATTER, lastBossZ, tier, settings.reduced);
+      effects.sync(snapshot.game, snapshot.chosen, tier, settings.reduced, finale, SHATTER, lastBossZ);
       aim(activeTime, snapshot, settings);
       overlay.sync(snapshot, camera);
       const started = performance.now();

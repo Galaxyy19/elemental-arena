@@ -5,6 +5,9 @@ import { waveSpirits } from './rules.js';
 import { BOSS_DIFFICULTIES } from './boss.js';
 
 export const THREE_URL = 'https://unpkg.com/three@0.170.0/build/three.module.min.js';
+const COMBO_POP = [{ transform: 'scale(1.35)' }, { transform: 'scale(1)' }];
+const BANNER_POP = [{ transform: 'translate(-50%, -50%) scaleX(.2)' }, { transform: 'translate(-50%, -50%) scaleX(1)' }];
+const BANNER_TITLE = [{ transform: 'scaleX(1.25)', opacity: 0 }, { transform: 'scaleX(1)', opacity: 1 }];
 
 export function createRendererManager() {
   const canvas2d = $('arena');
@@ -20,7 +23,10 @@ export function createRendererManager() {
   let vignetteHurt = '0', vignetteReady = '0';
   const combo = $('comboMeter'), comboCount = $('comboCount');
   const banner = $('waveBanner');
+  const bannerTitle = $('waveBannerTitle');
   let shownCombo = 0, bannerKey = '', bannerOpacity = '';
+  let comboPop, bannerPop, titlePop;
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   let stageReduced;
   let active = fallback;
   let canvas = $('arena3d');
@@ -35,7 +41,7 @@ export function createRendererManager() {
   function read() {
     const defaults = {
       mode: '3d', quality: 'auto',
-      reduced: matchMedia('(prefers-reduced-motion: reduce)').matches, shake: true
+      reduced: reducedMotion.matches, shake: true
     };
     try {
       const saved = JSON.parse(localStorage.getItem('elementalArenaGraphics')) ?? {};
@@ -122,21 +128,28 @@ export function createRendererManager() {
     if (nextReady !== vignetteReady) vignette.style.setProperty('--ready', vignetteReady = nextReady);
   }
 
-  function restart(node, className) {
-    node.classList.remove(className);
-    if (settings.reduced) return;
-    void node.offsetWidth;
-    node.classList.add(className);
+  function canAnimateFeedback() {
+    return !settings.reduced && !reducedMotion.matches;
+  }
+
+  function animateFeedback(previous, node, frames, duration, easing) {
+    previous?.cancel();
+    return node.animate?.(frames, { duration, easing });
   }
 
   function comboFeedback({ state, game }) {
     const value = game && (state === 'play' || state === 'paused') && !game.bossAwakening ? game.combo : 0;
-    combo.hidden = value < 2;
+    const hidden = value < 2;
+    if (hidden !== combo.hidden) combo.hidden = hidden;
+    if (comboPop && (hidden || !canAnimateFeedback())) {
+      comboPop.cancel();
+      comboPop = undefined;
+    }
     if (value === shownCombo) return;
     if (value >= 2) {
       comboCount.textContent = `${value}×`;
       combo.dataset.tier = value >= 20 ? 4 : value >= 10 ? 3 : value >= 5 ? 2 : 1;
-      if (value > shownCombo) restart(combo, 'bump');
+      if (value > shownCombo && canAnimateFeedback()) comboPop = animateFeedback(comboPop, combo, COMBO_POP, 220, 'ease-out');
     }
     shownCombo = value;
   }
@@ -158,15 +171,24 @@ export function createRendererManager() {
           fade: (game.waveText - .9) * 2.2 };
       }
     }
-    banner.hidden = !card;
+    if (banner.hidden !== !card) banner.hidden = !card;
+    const animate = card && canAnimateFeedback();
+    if (bannerPop && !animate) {
+      bannerPop.cancel();
+      titlePop?.cancel();
+      bannerPop = titlePop = undefined;
+    }
     if (!card) { bannerKey = ''; return; }
     if (card.key !== bannerKey) {
       bannerKey = card.key;
       banner.dataset.kind = card.kind;
       $('waveBannerKicker').textContent = card.kicker;
-      $('waveBannerTitle').textContent = card.title;
+      bannerTitle.textContent = card.title;
       $('waveBannerDetail').textContent = card.detail;
-      restart(banner, 'enter');
+      if (animate) {
+        bannerPop = animateFeedback(bannerPop, banner, BANNER_POP, 450, 'cubic-bezier(.2, 1.4, .4, 1)');
+        titlePop = animateFeedback(titlePop, bannerTitle, BANNER_TITLE, 550, 'ease-out');
+      }
     }
     const opacity = Math.min(1, Math.max(0, card.fade)).toFixed(2);
     if (opacity !== bannerOpacity) banner.style.setProperty('--banner', bannerOpacity = opacity);

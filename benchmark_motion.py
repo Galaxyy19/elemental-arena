@@ -14,10 +14,11 @@ CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21'
 SAMPLE = 'https://storage.googleapis.com/mediapipe-assets/pose.jpg'
 MODELS = ('lite', 'full', 'heavy')
 
-MEASURE = """async ({model, seconds}) => {
+MEASURE = """async ({model, seconds, effects}) => {
   const {loadPoseDetector} = await import('/src/motion-models.js');
   const {createInferencePacer} = await import('/src/motion-timing.js');
   const {playerActions, getGameState} = await import('/src/game.js');
+  const {recordImpact, recordMoment, recordSpecial} = await import('/src/presentation.js');
   const fixture = new Image();
   fixture.src = '/benchmark-pose.jpg';
   await fixture.decode();
@@ -39,8 +40,10 @@ MEASURE = """async ({model, seconds}) => {
   game.enemies = [0,1,2].map(lane => ({lane, x: 300 + lane * 180, y: 150, hp: 300, max: 300,
     type: 'caster', wind: 0, timer: 120, targets: [], slow: 0, burn: 0, flash: 0}));
   const detector = model === 'none' ? null : await loadPoseDetector(model);
-  const costs = [], hostIntervals = [];
+  const costs = [], hostIntervals = [], drawCalls = [], triangles = [];
   let samplesWithPose = 0, samplesWithWorld = 0, lastFrame, lastInput = -Infinity;
+  let lastEffects = -Infinity;
+  const canvas = document.querySelector('#arena3d');
   const pacer = createInferencePacer();
   const percentile = (list, q) => {
     if (!list.length) return null;
@@ -63,6 +66,21 @@ MEASURE = """async ({model, seconds}) => {
           if (lastFrame !== undefined) hostIntervals.push(time - lastFrame);
           lastFrame = time;
           if (time - started >= seconds * 1000) return resolve();
+          if (!canvas.hidden && canvas.dataset.drawCalls) {
+            drawCalls.push(Number(canvas.dataset.drawCalls));
+            triangles.push(Number(canvas.dataset.triangles));
+          }
+          if (effects && game.time - lastEffects >= .24) {
+            lastEffects = game.time;
+            for (const enemy of game.enemies) {
+              enemy.burn = 1;
+              enemy.slow = 1;
+              recordImpact(game, 'fire', enemy.x, enemy.y);
+              recordImpact(game, 'water', enemy.x, enemy.y);
+            }
+            recordMoment(game, 'kill', game.enemies[0].x, game.enemies[0].y, 'guardian');
+            recordSpecial(game, 'fire', 3, game.enemies);
+          }
           if (detector && time - lastInput >= 33 && pacer.begin(time)) {
             fill(time);
             lastInput = time;
@@ -80,13 +98,13 @@ MEASURE = """async ({model, seconds}) => {
       requestAnimationFrame(tick);
     });
     const elapsed = (performance.now() - started) / 1000;
-    const canvas = document.querySelector('#arena3d');
     return { samples: costs.length, samplesWithPose, samplesWithWorld,
       inferenceFps: Number((costs.length / elapsed).toFixed(1)),
       inferenceP50Ms: percentile(costs, .5), inferenceP95Ms: percentile(costs, .95),
       hostFps: Number((hostIntervals.length / elapsed).toFixed(1)),
       hostIntervalP95Ms: percentile(hostIntervals, .95),
       drawingBuffer: canvas.hidden ? null : canvas.dataset.buffer ?? null,
+      drawCallsP50: percentile(drawCalls, .5), trianglesP50: percentile(triangles, .5),
       submitMs: canvas.hidden ? null : canvas.dataset.submitMs ?? null };
   } finally { detector?.close(); }
 }"""
@@ -112,11 +130,13 @@ def main():
     parser.add_argument('--assets', type=Path, help=f'Cache with vision_bundle.mjs, wasm/, lite/full/heavy.task, and pose.jpg ({SAMPLE})')
     parser.add_argument('--seconds', type=float, default=7)
     parser.add_argument('--mode', choices=['both', '2d', '3d'], default='both')
+    parser.add_argument('--effects', action='store_true', help='Sustain simultaneous special, impact, burn and frost effects during the match')
     args = parser.parse_args()
     with serve() as base, sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=os.environ.get('CHROMIUM_EXECUTABLE'),
             args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
-        print(json.dumps({'chromium': browser.version, 'viewport': '844×390 DPR 1', 'seconds': args.seconds}), flush=True)
+        print(json.dumps({'chromium': browser.version, 'viewport': '844×390 DPR 1', 'seconds': args.seconds,
+                          'effects': args.effects}), flush=True)
         for mode in ('2d', '3d') if args.mode == 'both' else (args.mode,):
             for model in ('none', *MODELS):
                 with browser.new_context(viewport={'width': 844, 'height': 390}, device_scale_factor=1) as context:
@@ -131,7 +151,7 @@ def main():
                     try:
                         page.goto(base)
                         wait_renderer(page, mode)
-                        result = page.evaluate(MEASURE, {'model': model, 'seconds': args.seconds})
+                        result = page.evaluate(MEASURE, {'model': model, 'seconds': args.seconds, 'effects': args.effects})
                     except Exception as error:
                         result = {'error': str(error)}
                     print(json.dumps({'mode': mode, 'model': model, **result}), flush=True)

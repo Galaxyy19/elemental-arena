@@ -83,6 +83,58 @@ def save(page, name):
         page.screenshot(path=folder / f'{name}.png', animations='disabled')
 
 
+def ambience_pacing(browser, base):
+    with browser.new_context() as context:
+        configure(context)
+        page = context.new_page()
+        page.goto(base)
+        result = page.evaluate("""async () => {
+          const {THREE_URL} = await import('/src/renderer-manager.js');
+          const [T, {createCrowd}] = await Promise.all([import(THREE_URL), import('/src/three/crowd.js')]);
+          const scene = new T.Scene(), geometry = new T.BoxGeometry(), meshes = [];
+          const art = {
+            geo: {cap: geometry, facet: geometry, limb: geometry, wedge: geometry},
+            own: mesh => { meshes.push(mesh); return mesh; },
+            material: () => new T.MeshStandardMaterial(),
+            flat: () => new T.MeshBasicMaterial()
+          };
+          try {
+            const crowd = createCrowd(T, art, scene, [0, 1, 2, 3].map(x => ({x, y: 2, z: -2, a: 1})), [{x: 0, y: 3, z: -2}]);
+            const snapshot = () => meshes.map(mesh => [mesh.count, mesh.instanceMatrix.version]);
+            crowd.animate(0, 0, false, .5);
+            const low = snapshot();
+            crowd.animate(1 / 60, 0, false, .5);
+            const nextFrame = snapshot();
+            crowd.animate(.1, 0, false, .5);
+            const nextBeat = snapshot();
+            crowd.animate(.11, 2, false, .5);
+            const high = snapshot();
+            crowd.animate(0, 2, true, .5);
+            const reduced = snapshot();
+            crowd.animate(0, 2, true, .51);
+            const steadyReduced = snapshot();
+            crowd.animate(0, 2, true, .8);
+            const reducedFlare = snapshot();
+            crowd.animate(1, 2, false, .5);
+            const beforeReplay = snapshot();
+            crowd.animate(0, 2, false, .5);
+            return {low, nextFrame, nextBeat, high, reduced, steadyReduced, reducedFlare, beforeReplay, replay: snapshot()};
+          } finally {
+            for (const mesh of meshes) { mesh.material.dispose(); mesh.dispose(); }
+            geometry.dispose();
+          }
+        }""")
+    assert result['low'] == [[2, 1], [2, 1], [0, 0], [2, 1]], result
+    assert result['nextFrame'] == result['low'], result
+    assert result['nextBeat'] == [[2, 2], [2, 2], [0, 0], [2, 2]], result
+    assert result['high'] == [[4, 3], [4, 3], [8, 1], [2, 3]], result
+    assert result['reduced'] == result['steadyReduced'], result
+    assert result['reducedFlare'][:3] == result['reduced'][:3], result
+    assert result['reducedFlare'][3][1] == result['reduced'][3][1] + 1, result
+    assert all(after[1] == before[1] + 1 for before, after in zip(result['beforeReplay'], result['replay'])), result
+    print('Crowd batches honor quality changes, reduced motion and the replay clock.', flush=True)
+
+
 def combat(browser, base, errors):
     context = browser.new_context(viewport={'width': 1440, 'height': 900}, device_scale_factor=1)
     configure(context)
@@ -486,6 +538,7 @@ def main():
             boss_battle(browser, base, errors)
         else:
             failures(browser, base)
+            ambience_pacing(browser, base)
             enemy_health(browser, base, errors)
             combat(browser, base, errors)
             blends(browser, base, errors)

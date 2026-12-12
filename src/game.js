@@ -12,6 +12,7 @@ let bossLoadout;
 let best = 0, difficulty = 'normal', soundOn = false;
 let motionHoldUntil = 0;
 const MOTION_HOLD_MS = 150;
+const finishedShots = [];
 const audio = createGameAudio();
 const { tone } = audio;
 
@@ -508,7 +509,8 @@ function update(dt) {
       g.spawnTimer = .75
     }
   }
-  for (const t of [...g.enemies]) {
+  // Defeated enemies are removed by replacing the array, so this iterator remains stable.
+  for (const t of g.enemies) {
     t.flash = Math.max(0, t.flash-dt);
     t.slow = Math.max(0, t.slow-dt);
     t.stunGuard = Math.max(0, (t.stunGuard || 0)-dt);
@@ -546,27 +548,41 @@ function update(dt) {
       }
     }
   }
-  for (const s of g.shots) s.life += dt;
-  let finished = g.shots.filter(s => s.life >= s.duration);
-  g.shots = g.shots.filter(s => s.life < s.duration);
-  for (const s of finished) {
-    if (s.attack !== 'colossus' || g.enemies.length) impact(s);
-    if (g.bossAwakening) { hud(); return; }
+  let activeShots = 0;
+  for (const s of g.shots) {
+    s.life += dt;
+    if (s.life >= s.duration) finishedShots.push(s);
+    else if (s.life < s.duration) g.shots[activeShots++] = s;
   }
+  // Keep impact order and detach all finished shots before damage can change the run.
+  g.shots.length = activeShots;
+  try {
+    for (const s of finishedShots) {
+      if (s.attack !== 'colossus' || g.enemies.length) impact(s);
+      if (g.bossAwakening) break;
+    }
+  } finally {
+    finishedShots.length = 0;
+  }
+  if (g.bossAwakening) { hud(); return; }
   if (g.hp > 0) advanceBuddy(g, dt);
   if (g.bossAwakening) { hud(); return; }
+  let liveEffects = 0;
   for (const p of g.fx) {
     p.x += p.vx*dt;
     p.y += p.vy*dt;
     p.vy += 50*dt;
-    p.life -= dt
+    p.life -= dt;
+    if (p.life > 0) g.fx[liveEffects++] = p;
   }
-  g.fx = g.fx.filter(p => p.life > 0);
+  g.fx.length = liveEffects;
+  let liveTexts = 0;
   for (const t of g.texts) {
     t.y -= 32*dt;
-    t.life -= dt
+    t.life -= dt;
+    if (t.life > 0) g.texts[liveTexts++] = t;
   }
-  g.texts = g.texts.filter(t => t.life > 0);
+  g.texts.length = liveTexts;
   if (g.hp <= 0) {
     finish();
     return
@@ -792,12 +808,12 @@ function leaveSpiritShop() {
 
 // Avoid rewriting text and querying the controls on every animation frame.
 
-const combatButtons = [...document.querySelectorAll('[data-action]')];
-
-const shieldLabel = $('block').querySelector('small');
-
-const specialLabel = $('special').querySelector('small');
+const specialButton = $('special');
 const blendButton = $('blend');
+const combatButtons = [...document.querySelectorAll('[data-action]')];
+const primaryButtons = combatButtons.filter(button => button !== specialButton && button !== blendButton);
+const shieldLabel = $('block').querySelector('small');
+const specialLabel = specialButton.querySelector('small');
 const blendLabel = blendButton.querySelector('small');
 
 function setText(node, value) {
@@ -807,6 +823,14 @@ function setText(node, value) {
 
 function setWidth(node, value) {
   if (node.style.width !== value) node.style.width = value;
+}
+
+function setDisabled(button, disabled) {
+  if (button.disabled !== disabled) button.disabled = disabled;
+}
+
+function setHidden(node, hidden) {
+  if (node.hidden !== hidden) node.hidden = hidden;
 }
 
 function musicLevel(g) {
@@ -824,16 +848,16 @@ function hud() {
   const bossMode = g.mode === 'boss';
   const awakening = g.bossAwakening;
   const scene = $('bossCinematic');
-  scene.hidden = !awakening || state !== 'play';
+  setHidden(scene, !awakening || state !== 'play');
   if (!scene.hidden) {
     const form = BOSS_FORMS[awakening.phase - 1];
-    scene.dataset.form = awakening.phase;
+    if (scene.dataset.form !== String(awakening.phase)) scene.dataset.form = awakening.phase;
     setText($('bossTransformStage'), `Power-up · ${Math.round(form.threshold * 100)}% health`);
     setText($('bossTransformName'), form.name);
     setText($('bossTransformAttack'), `New attack · ${BOSS_MOVES[form.attack].name}`);
   }
   const bossHud = $('bossHud');
-  bossHud.hidden = !boss || state !== 'play' || Boolean(awakening);
+  setHidden(bossHud, !boss || state !== 'play' || Boolean(awakening));
   if (!bossHud.hidden) {
     const phase = BOSS_FORMS[boss.phase - 1].name;
     const move = boss.wind > 0 ? boss.move : g.shots.find(shot => shot.attack === 'colossus')?.move;
@@ -855,20 +879,19 @@ function hud() {
   setText($('kills'), g.kills);
   setText($('upgradeCount'), g.upgrades);
   setText($('spiritCount'), g.spirits);
-  $('spiritShop').disabled = state !== 'play' || bossMode;
+  setDisabled($('spiritShop'), state !== 'play' || bossMode);
   const buddy = buddyProfile(g);
   const status = bossMode ? `Boss Battle · ${BOSS_DIFFICULTIES[g.bossDifficulty].name}` : g.bossWave ? 'Guardian encounter' : g.breakTimer > 0 ? 'Wave complete' : `${g.spawnLeft+g.enemies.length} enemies remaining`;
   setText($('status'), buddy ? `${status} · ${buddy.name} Lv. ${g.buddyLevel || 1}` : status);
   const canFight = state === 'play' && !awakening;
-  for (const b of combatButtons) b.disabled = !canFight;
-  const specialButton = $('special');
-  specialButton.disabled = !canFight || g.charge < 100;
+  for (const button of primaryButtons) setDisabled(button, !canFight);
+  setDisabled(specialButton, !canFight || g.charge < 100);
   setText($('specialName'), g.specialLevel === 1 ? 'Special' : `Special · Lv. ${g.specialLevel}`);
   const specialName = SPECIALS[chosen][g.specialLevel - 1].name;
   if (specialButton.title !== specialName) specialButton.title = specialName;
   const blend = BLENDS[g.blend];
-  blendButton.hidden = !blend;
-  blendButton.disabled = !canFight || !blend || g.blendCooldown > 0;
+  setHidden(blendButton, !blend);
+  setDisabled(blendButton, !canFight || !blend || g.blendCooldown > 0);
   blendButton.parentElement.classList.toggle('has-blend', Boolean(blend));
   if (blend) {
     if (blendButton.title !== blend.name) blendButton.title = blend.name;
@@ -1057,7 +1080,7 @@ addEventListener('blur', () => {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && state === 'play') pause()
 });
-for (const b of document.querySelectorAll('[data-action]')) {
+for (const b of combatButtons) {
   let a = b.dataset.action;
   let release = e => {
     if (a === 'block') blockOff('pointer:'+e.pointerId);
