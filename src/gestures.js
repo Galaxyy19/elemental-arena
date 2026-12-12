@@ -42,7 +42,10 @@ export function calibrationSample(pose) {
   return { x: sc.x, hipX: hc.x, lean, width };
 }
 
-export function createCalibration() {
+// `tolerance` is how far (as a fraction of shoulder width) a sample may drift before
+// calibration restarts. With `average`, samples are compared to the running mean rather
+// than the first (noisy) sample. Single player keeps the original 0.2 and first-sample anchor.
+export function createCalibration(tolerance = 0.2, { average = false } = {}) {
   let first, started, count, totalX, totalHipX, totalLean, totalWidth;
   reset();
 
@@ -52,10 +55,13 @@ export function createCalibration() {
   }
 
   function observe(sample, time) {
-    if (first && (Math.abs(sample.x - first.x) > first.width * 0.2
-      || Math.abs(sample.hipX - first.hipX) > first.width * 0.2
-      || Math.abs(sample.lean - first.lean) > 0.12
-      || Math.abs(sample.width - first.width) > first.width * 0.2)) reset();
+    const anchor = average && count >= 3
+      ? { x: totalX / count, hipX: totalHipX / count, lean: totalLean / count, width: totalWidth / count }
+      : first;
+    if (anchor && (Math.abs(sample.x - anchor.x) > anchor.width * tolerance
+      || Math.abs(sample.hipX - anchor.hipX) > anchor.width * tolerance
+      || Math.abs(sample.lean - anchor.lean) > 0.12 * (tolerance / 0.2)
+      || Math.abs(sample.width - anchor.width) > anchor.width * tolerance)) reset();
     if (!first) {
       first = sample;
       started = time;

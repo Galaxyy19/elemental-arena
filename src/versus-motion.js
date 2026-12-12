@@ -1,4 +1,4 @@
-import { createDualTracking, DUAL_TIMING, DUAL_ZONES } from './dual-tracking.js';
+import { createDualTracking, DUAL_HINTS, DUAL_TIMING, DUAL_ZONES } from './dual-tracking.js';
 import { createDetectorLoader } from './detector-loader.js';
 import { DEFAULT_MODEL, loadPoseDetector } from './motion-models.js';
 import { createInferencePacer } from './motion-timing.js';
@@ -75,15 +75,18 @@ export function createVersusMotion({ send, clear, fault, getState, onClose }) {
       : pending ? 'Connecting the camera and loading the pose model…'
       : tracker.needsReset ? `${tracker.reason} Return to your original sides and tap Recalibrate.`
       : waiting ? 'Waiting for fresh camera frames.'
-      : tracker.reason || (!tracker.calibrated ? 'Hold a relaxed stance to calibrate your side.'
+      : tracker.reason || (!tracker.calibrated ? 'Each player: stand in your half, step back until your hips show, arms relaxed. You can ready up and play with touch meanwhile.'
         : !tracker.ready ? 'Both players relax their arms to enable camera controls.'
         : 'Both players tracked.'));
     text(status, message);
     if (open && running && !pending) {
       const slots = tracker.status;
       for (let i = 0; i < labels.length; i++) {
-        const { progress, gesture, visible: found } = slots[i];
-        const label = !tracker.calibrated ? `${progress}% calibrated` : found ? ACTION[gesture] : 'Out of view';
+        const { progress, gesture, hint, visible: found } = slots[i];
+        // Before calibration, say exactly what this player needs to fix.
+        const label = !tracker.calibrated
+          ? (progress > 0 ? `${progress}% calibrated, ${DUAL_HINTS.hold}` : DUAL_HINTS[hint] ?? DUAL_HINTS.missing)
+          : found ? ACTION[gesture] : 'Out of view';
         text(labels[i], `P${i + 1} · ${label}`);
       }
     } else {

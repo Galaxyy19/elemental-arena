@@ -263,3 +263,46 @@ test('12 seeded six-minute camera duels stay bounded through rounds and recoveri
   }
   assert.ok(attacks > 1000 && rounds > 50 && recoveries > 20 && specials > 30, { attacks, rounds, recoveries, specials });
 });
+
+test('a problem on one side does not restart the other player calibration', () => {
+  const h = harness();
+  // P2 drifts into the middle band and reaches across; P1 keeps calibrating regardless.
+  for (let i = 0; i < 58; i++) h.frame([dualPose(.25, 'neutral'), dualPose(i % 2 ? .5 : .62, 'cast')]);
+  const [p1, p2] = h.tracker.status;
+  assert.equal(p1.progress, 100);
+  assert.equal(p1.hint, 'ready');
+  assert.equal(p2.progress, 0);
+  assert.notEqual(p2.hint, 'ready');
+  h.feed([dualPose(.25, 'neutral'), dualPose(.75, 'neutral')], 58);
+  assert.equal(h.tracker.calibrated, true);
+});
+
+test('calibration explains what each player must fix', () => {
+  const h = harness();
+  const noHips = dualPose(.75, 'neutral');
+  noHips[23].visibility = noHips[24].visibility = .1;
+  h.feed([dualPose(.25, 'cast'), noHips], 3);
+  assert.deepEqual(h.tracker.status.map(slot => slot.hint), ['relax', 'hips']);
+  h.feed([dualPose(.47, 'neutral')], 3);
+  assert.equal(h.tracker.status[0].hint, 'middle');
+  assert.equal(h.tracker.status[1].hint, 'missing');
+  h.feed([dualPose(.25, 'neutral'), dualPose(.75, 'neutral')], 3);
+  assert.deepEqual(h.tracker.status.map(slot => slot.hint), ['hold', 'hold']);
+});
+
+test('far-away players calibrate through realistic landmark jitter', () => {
+  const h = harness();
+  // Smaller bodies (players standing back) with noise around a fifth of shoulder width.
+  const noise = random(7);
+  const jitter = () => (noise() - .5) * .022; // about ±1% of the frame per landmark
+  for (let i = 0; i < 90 && !h.tracker.calibrated; i++) {
+    h.frame([dualPose(.25, 'neutral', { scale: .8, jitter }), dualPose(.75, 'neutral', { scale: .8, jitter })]);
+  }
+  assert.equal(h.tracker.calibrated, true);
+});
+
+test('a portrait camera frame asks to turn the device sideways', () => {
+  const tracker = createDualTracking({ send() {}, clear() {}, fault() {} });
+  tracker.sample([dualPose(.25), dualPose(.75)], .75, false, 1000, 0);
+  assert.match(tracker.reason, /sideways/);
+});
