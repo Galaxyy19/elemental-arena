@@ -20,6 +20,8 @@ const BODY_POINTS = [11,12,13,14,15,16,23,24,25,26,27,28];
 const DIAGNOSTIC_POINTS = [11,12,13,14,15,16,23,24];
 const STALE_VIDEO_MS = 150;
 const MAX_SAMPLE_GAP_MS = 220;
+const FRAME_CALLBACK_TIMEOUT_MS = 350;
+const CALIBRATION_GAP_MS = 550;
 
 function cameraError(error) {
   switch (error?.name) {
@@ -34,6 +36,14 @@ function setText(node, text) {
   if (node.textContent !== text) node.textContent = text;
 }
 
+function calibrationFramingCue(pose) {
+  const shoulders = visible(pose, 11, .55) && visible(pose, 12, .55);
+  const hips = visible(pose, 23, .55) && visible(pose, 24, .55);
+  if (shoulders && !hips) return 'Step back until both hips are in view';
+  if (hips && !shoulders) return 'Keep both shoulders in view';
+  return '';
+}
+
 export function createMotionControls(actions, getGameState) {
   const video = $('poseVideo'), canvas = $('poseCanvas'), context = canvas.getContext('2d');
   const panel = $('motionPanel'), preview = $('motionPreview'), facing = $('cameraFacing');
@@ -46,8 +56,8 @@ export function createMotionControls(actions, getGameState) {
   let detector, stream, session = 0, running = false, frameHandle, videoFrameHandle;
   let model = DEFAULT_MODEL, trainingMissingAt = -Infinity;
   let inferencePacer;
-  const usesVideoFrameCallback = typeof video.requestVideoFrameCallback === 'function';
-  let baseline, lastSeen, lastFrame, lastFrameAt, lastBlockSeen, lastState, menuIndex;
+  let usesVideoFrameCallback, lastPlaybackTime;
+  let baseline, lastSeen, lastFrame, lastFrameAt, lastSampleAt, lastBlockSeen, lastState, menuIndex;
   let lost, recoveryFrames, fps, fpsSince, fpsCount, laneGuideColumns;
 
   function badge(text) {
@@ -103,8 +113,7 @@ export function createMotionControls(actions, getGameState) {
     resetGestures();
     lab.reset();
     cancelAnimationFrame(frameHandle);
-    if (videoFrameHandle !== undefined) video.cancelVideoFrameCallback(videoFrameHandle);
-    videoFrameHandle = undefined;
+    cancelVideoCallback();
     stream?.getTracks().forEach(track => track.stop());
     stream = null;
     video.pause();
@@ -126,7 +135,7 @@ export function createMotionControls(actions, getGameState) {
     baseline = null;
     lost = false;
     recoveryFrames = 0;
-    lastSeen = lastBlockSeen = performance.now();
+    lastSeen = lastSampleAt = lastBlockSeen = performance.now();
     progress(0);
     badge('Calibrating');
     lab.reset();
@@ -195,11 +204,13 @@ export function createMotionControls(actions, getGameState) {
       detector = loaded;
       startCalibration();
       fpsSince = lastFrameAt = performance.now();
+      lastPlaybackTime = video.currentTime;
+      usesVideoFrameCallback = typeof video.requestVideoFrameCallback === 'function';
       if (usesVideoFrameCallback) {
         function onVideoFrame(_time, metadata) {
-          if (id !== session) return;
+          if (id !== session || !usesVideoFrameCallback) return;
           videoFrameHandle = video.requestVideoFrameCallback(onVideoFrame);
-          sampleFrame(metadata?.mediaTime ?? video.currentTime);
+          sampleFrame(metadata?.presentedFrames || (metadata?.mediaTime ?? video.currentTime));
         }
         videoFrameHandle = video.requestVideoFrameCallback(onVideoFrame);
       }
@@ -324,7 +335,7 @@ export function createMotionControls(actions, getGameState) {
     laneTracker.clearTarget();
   }
 
-  function missingPose(time) {
+  function missingPose(time, framing = '') {
     if (lab.active) {
       if (time - trainingMissingAt >= 180) {
         trainingMissingAt = time;
@@ -345,9 +356,9 @@ export function createMotionControls(actions, getGameState) {
       progress(0);
     }
     if (time - lastSeen >= STALE_VIDEO_MS) resetGestures();
-    if (time - lastSeen >= 500) {
-      badge('Player not found');
-      feedback('Step into view · shoulders and hips');
+    if (framing || time - lastSeen >= 500) {
+      badge(framing ? 'Body partly in view' : 'Player not found');
+      feedback(framing || 'Step into view · shoulders and hips');
     }
     if (baseline && !lost && time - lastSeen >= 1200) {
       lost = true;
@@ -367,10 +378,13 @@ export function createMotionControls(actions, getGameState) {
       return confidence;
     }
     if (!body) {
-      missingPose(time);
+      missingPose(time, baseline ? '' : calibrationFramingCue(pose));
       return;
     }
-    if (time - lastSeen >= MAX_SAMPLE_GAP_MS) resetGestures();
+    if (time - lastSeen >= (baseline ? MAX_SAMPLE_GAP_MS : CALIBRATION_GAP_MS)) {
+      resetGestures();
+      if (!baseline) calibration.reset();
+    }
     lastSeen = time;
     if (lost) {
       if (++recoveryFrames < 4) return;
@@ -379,6 +393,7 @@ export function createMotionControls(actions, getGameState) {
       status('Player found. Stand neutral, then raise both hands or tap Resume.');
     }
     if (!baseline) {
+      badge('Calibrating');
       const { left, right } = cameraLaneBounds();
       const position = body.hc.x / aspect;
       if (position < left || position > right) {
@@ -391,7 +406,7 @@ export function createMotionControls(actions, getGameState) {
       if (!sample) {
         calibration.reset();
         progress(0);
-        feedback('Relax both arms and face forward');
+        feedback(body.l && body.r ? 'Relax both arms and face forward' : 'Keep both elbows and wrists in view');
         return;
       }
       const result = calibration.observe(sample, time);
@@ -425,29 +440,51 @@ export function createMotionControls(actions, getGameState) {
     dispatch(gesture, accepted, time, snapshot);
   }
 
+  function cancelVideoCallback() {
+    if (videoFrameHandle !== undefined) video.cancelVideoFrameCallback?.(videoFrameHandle);
+    videoFrameHandle = undefined;
+  }
+
+  function polledFrame() {
+    const frames = video.getVideoPlaybackQuality?.().totalVideoFrames;
+    return frames > 0 ? frames : video.currentTime;
+  }
+
   function watchStream() {
     if (!running || !detector || !stream) return;
     frameHandle = requestAnimationFrame(watchStream);
     if (document.hidden) return;
-    // Older browsers use the video clock. A separate watchdog also covers
-    // streams that stop delivering frame callbacks entirely.
-    if (!usesVideoFrameCallback) sampleFrame(video.currentTime);
+    if (!usesVideoFrameCallback) sampleFrame(polledFrame());
+    else if (performance.now() - lastFrameAt >= FRAME_CALLBACK_TIMEOUT_MS && video.currentTime > lastPlaybackTime) {
+      // Some live feeds keep advancing even when their frame callback stops.
+      // Switch once per session and wait for the next frame before sampling.
+      usesVideoFrameCallback = false;
+      cancelVideoCallback();
+      lastFrame = polledFrame();
+    }
     const now = performance.now();
+    if (!baseline && !lab.active) {
+      // Slow fresh samples still count toward the neutral calibration dwell.
+      if (now - lastSampleAt >= CALIBRATION_GAP_MS) missingPose(now);
+      return;
+    }
     const stalePose = now - lastSeen;
     if (stalePose >= MAX_SAMPLE_GAP_MS || (stalePose >= STALE_VIDEO_MS && now - lastFrameAt >= STALE_VIDEO_MS)) {
       missingPose(now);
     }
   }
 
-  function sampleFrame(videoTime) {
-    if (document.hidden || video.readyState < 2 || !video.videoHeight || lastFrame === videoTime) return;
+  function sampleFrame(frameKey) {
+    if (document.hidden || video.readyState < 2 || !video.videoHeight || !Number.isFinite(frameKey) || lastFrame === frameKey) return;
     const time = performance.now();
-    lastFrame = videoTime;
+    lastFrame = frameKey;
     lastFrameAt = time;
+    lastPlaybackTime = video.currentTime;
     if (!inferencePacer.begin(time)) return;
     try {
       const result = detector.detectForVideo(video, time);
       const received = performance.now();
+      lastSampleAt = received;
       const cost = received - time;
       inferencePacer.finish(cost);
       const pose = result.landmarks?.[0];

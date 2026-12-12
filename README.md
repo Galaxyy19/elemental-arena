@@ -99,6 +99,7 @@ Camera is opt-in, video only. The game has no frame upload or recording code. It
 ## Troubleshooting
 - Use HTTPS and Safari rather than the GitHub source file preview.
 - Allow camera access in Safari website settings; if denied, re-enable and retry.
+- If calibration shows **Body partly in view**, follow the framing cue. Step back until both shoulders, hips, elbows, and wrists are visible, then stand in the center with your arms relaxed.
 - If tracking is slow, close other tabs and apps; use good lighting and the default Lite model. Sensitivity controls gesture thresholds, not camera quality.
 - If a step moves you the wrong way, toggle Mirror controls and recalibrate.
 - The Motion Lab preview marks all three combat zones and highlights your current one. Two matching camera samples move you straight to the new lane. Stepping back into Center moves you to the middle lane. A held casting pose repeats the spell when its cooldown ends. Return to neutral between special and menu gestures. Keep both wrists and elbows visible for arm gestures. Start with Casual difficulty.

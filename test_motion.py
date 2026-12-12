@@ -28,7 +28,7 @@ Object.defineProperty(Object.getPrototypeOf(navigator.mediaDevices), 'getUserMed
       if (window.stallCamera) return;
       context.fillStyle = frame++ % 2 ? '#182538' : '#192639';
       context.fillRect(0, 0, 640, 480);
-    }, 34);
+    }, window.cameraInterval ?? 34);
     window.cameraSource = canvas.captureStream(30).getVideoTracks()[0];
   }
   if (window.cameraGate) await window.cameraGate;
@@ -497,6 +497,46 @@ def verify_stall_recovery(browser, base, errors):
     page.wait_for_timeout(250)
     set_pose(page, 'block')
     wait_game(page, 'game.block')
+    page.close()
+
+
+def verify_camera_frame_fallback(browser, base, errors):
+    page = motion_page(browser, base, errors)
+    page.evaluate("""() => {
+      const video = document.querySelector('#poseVideo');
+      // Simulate a live feed whose supported frame callback stops delivering.
+      video.requestVideoFrameCallback = () => 1;
+      video.cancelVideoFrameCallback = () => {};
+    }""")
+    page.locator('#cameraStart').click()
+    wait_calibrated(page)
+    page.locator('#start').click()
+    page.wait_for_timeout(250)
+    set_pose(page, 'block')
+    wait_game(page, 'game.block')
+    page.evaluate('window.stallCamera = true')
+    wait_game(page, '!game.block && state === "paused"')
+    page.close()
+
+
+def verify_slow_calibration(browser, base, errors):
+    page = motion_page(browser, base, errors)
+    page.evaluate("""() => {
+      window.cameraInterval = 280;
+      window.pose[23].visibility = .25;
+    }""")
+    page.locator('#cameraStart').click()
+    expect(page.locator('#motionBadge')).to_have_text('Body partly in view')
+    expect(page.locator('#motionFeedback')).to_contain_text('both hips')
+    expect(page.locator('#calProgress')).to_have_attribute('aria-valuenow', '0')
+    page.evaluate("""() => {
+      window.pose = makePose();
+      window.pose[15].y = 1.1;
+    }""")
+    expect(page.locator('#motionFeedback')).to_contain_text('elbows and wrists')
+    expect(page.locator('#calProgress')).to_have_attribute('aria-valuenow', '0')
+    set_pose(page, 'neutral')
+    wait_calibrated(page)
     page.close()
 
 
@@ -1297,7 +1337,8 @@ def main():
         verify_opening(classic, base)
         print(f'{engine}: verify_opening passed', flush=True)
         for scenario in (play_with_motion, verify_camera_lifecycle, verify_camera_failures,
-                         verify_stall_recovery, verify_motion_responsiveness, verify_training_room, play_with_touch):
+                         verify_stall_recovery, verify_camera_frame_fallback, verify_slow_calibration,
+                         verify_motion_responsiveness, verify_training_room, play_with_touch):
             scenario(classic, base, errors)
             print(f'{engine}: {scenario.__name__} passed', flush=True)
         verify_main_menu_layout(classic, base)
