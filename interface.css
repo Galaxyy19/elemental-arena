@@ -359,3 +359,16 @@ button.skill-row:disabled { opacity: 1; }
   .hud .stat { background: transparent; }
   .hud .track { height: 2px; }
 }
+
+/* Screen-edge feedback: a red flash on hits, a heartbeat at low health, and an
+   element-coloured rim when the special is ready. Values come from renderer-manager.js. */
+#combatVignette { position: absolute; inset: 0; pointer-events: none; --hurt: 0; --ready: 0; }
+#combatVignette::before, #combatVignette::after { content: ""; position: absolute; inset: 0; }
+#combatVignette::before {
+  background: radial-gradient(ellipse 75% 70% at 50% 52%, transparent 48%, #ff2238e6 112%);
+  opacity: var(--hurt);
+}
+#combatVignette::after {
+  box-shadow: inset 0 0 clamp(24px, 6vw, 70px) color-mix(in srgb, var(--accent) 70%, transparent);
+  opacity: var(--ready);
+}

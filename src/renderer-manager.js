@@ -14,6 +14,8 @@ export function createRendererManager() {
   const shake = $('cameraShake');
   const fallback = createCanvasRenderer(canvas2d);
   const menuArt = createElementalMenu($('elementalMenuArt'));
+  const vignette = $('combatVignette');
+  let vignetteHurt = '0', vignetteReady = '0';
   let active = fallback;
   let canvas = $('arena3d');
   let request = 0;
@@ -99,9 +101,25 @@ export function createRendererManager() {
   show('2d');
   void switchTo(settings.mode);
 
+  // Renderer-independent screen-edge feedback, shared by 3D and Classic 2D.
+  function edgeFeedback(time, { state, game }) {
+    let hurt = 0, ready = 0;
+    if (game && (state === 'play' || state === 'paused') && !game.bossAwakening) {
+      const health = game.hp / game.maxHp;
+      const beat = settings.reduced ? .5 : .5 + .5 * Math.sin(time * .0075);
+      const low = health < .3 && game.hp > 0 ? .25 + (.3 - health) / .3 * (.3 + .35 * beat) : 0;
+      hurt = Math.max(game.hit / .25 * .9, low);
+      ready = game.charge >= 100 ? (settings.reduced ? .55 : .4 + .25 * beat) : 0;
+    }
+    const nextHurt = hurt.toFixed(2), nextReady = ready.toFixed(2);
+    if (nextHurt !== vignetteHurt) vignette.style.setProperty('--hurt', vignetteHurt = nextHurt);
+    if (nextReady !== vignetteReady) vignette.style.setProperty('--ready', vignetteReady = nextReady);
+  }
+
   return {
     render(time, snapshot, motionActive) {
       menuArt(time, snapshot.state === 'mode', settings.reduced);
+      edgeFeedback(time, snapshot);
       try {
         active.render(time, snapshot, settings, motionActive);
       } catch (error) {

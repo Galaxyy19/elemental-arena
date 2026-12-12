@@ -43,7 +43,14 @@ export function createEffects(T, scene, art) {
   slash.lineTo(1.45, -.05);
   slash.quadraticCurveTo(.03, .43, -1.42, -.22);
   const riftBlades = pool(own(new T.ShapeGeometry(slash, 9)), translucent, 8);
-  const pools = [sparks, stones, shards, rings, marks, flames, vapor, wisps, riftHalos, riftBlades];
+  // Hero-only pools so charge runes and afterimages never compete with spell effects for slots.
+  const pips = pool(geo.gem, vivid, 10);
+  const heroGlow = pool(geo.halo, translucent, 3);
+  const afterglow = flat(0xffffff, { transparent: true, opacity: .5, depthWrite: false, blending: T.AdditiveBlending });
+  const ghosts = pool(geo.facet, afterglow, 10);
+  const pools = [sparks, stones, shards, rings, marks, flames, vapor, wisps, riftHalos, riftBlades, pips, heroGlow, ghosts];
+  const heroTrail = Array.from({ length: 8 }, () => ({ x: 0, time: -Infinity }));
+  let trailHead = 0, trailGame;
   const tideRibbon = own(new T.BufferGeometry());
   const tidePositions = new T.BufferAttribute(new Float32Array(42 * 3), 3).setUsage(T.DynamicDrawUsage);
   const tideIndices = [];
@@ -523,6 +530,55 @@ export function createEffects(T, scene, art) {
     }
   }
 
+  const PIP_COUNT = 8;
+  const dim = new T.Color(0x2c323b);
+  function hero(game, chosen, quality, reduced) {
+    if (game.bossAwakening || game.hp <= 0) return;
+    const px = worldX(game.x), t = game.time;
+    const tint = PALETTES[chosen].light;
+    const ready = game.charge >= 100;
+    const lit = game.charge / (100 / PIP_COUNT);
+    const spin = ready && !reduced ? t * 1.6 : 0;
+    const pulse = ready && !reduced ? .5 + .5 * Math.sin(t * 5.2) : ready ? .6 : 0;
+    // Eight runes orbit the hero's feet and light up as special charge builds.
+    for (let i = 0; i < PIP_COUNT; i++) {
+      const a = i / PIP_COUNT * Math.PI * 2 + spin;
+      const fill = Math.max(0, Math.min(1, lit - i));
+      const size = .075 + fill * .035 + pulse * .025;
+      const y = .16 + (ready && !reduced ? Math.sin(t * 4 + i) * .05 : 0);
+      color.set(tint).lerp(dim, 1 - fill);
+      add(pips, px + Math.sin(a) * 1.02, y, PLAYER_Z + Math.cos(a) * .78, size, size * 1.7, size,
+        color.getHex(), 0, a, 0);
+    }
+    if (ready) {
+      const r = 1.18 + pulse * .12;
+      add(heroGlow, px, .07, PLAYER_Z, r, r * .77, 1, tint, -Math.PI / 2);
+      if (quality > 0) add(heroGlow, px, .09, PLAYER_Z, r * .72, r * .55, 1, 0xfff3dc, -Math.PI / 2);
+    }
+
+    // Afterimages: sample recent positions, then draw fading ghosts while a dodge is active.
+    if (trailGame !== game) {
+      trailGame = game;
+      for (const sample of heroTrail) sample.time = -Infinity;
+    }
+    const last = heroTrail[(trailHead + heroTrail.length - 1) % heroTrail.length];
+    if (t - last.time >= .018) {
+      heroTrail[trailHead].x = px;
+      heroTrail[trailHead].time = t;
+      trailHead = (trailHead + 1) % heroTrail.length;
+    }
+    if (reduced || game.dodge <= 0) return;
+    const strength = game.dodge / .27;
+    const copies = [2, 3, 5][quality];
+    for (let i = 1; i <= copies; i++) {
+      const sample = heroTrail[(trailHead + heroTrail.length - 1 - i) % heroTrail.length];
+      if (t - sample.time > .16 || Math.abs(sample.x - px) < .12) continue;
+      const fade = strength * (1 - i / (copies + 1));
+      add(ghosts, sample.x, .98, PLAYER_Z, .34 * fade + .08, .92 * fade + .2, .24, tint);
+      add(ghosts, sample.x, .32, PLAYER_Z, .26 * fade + .05, .30 * fade + .05, .30, tint);
+    }
+  }
+
   function sync(game, chosen, quality, reduced) {
     for (const { batch } of pools) batch.count = 0;
     seals.begin();
@@ -541,6 +597,7 @@ export function createEffects(T, scene, art) {
       for (const shot of game.shots) projectile(shot, time, reduced ? 0 : quality, reduced);
       if (game.mode === 'boss') colossusVisual(game, quality, reduced);
       aura(game, chosen, reduced);
+      hero(game, chosen, reduced ? 0 : quality, reduced);
       specialVisual(game, quality, reduced);
       spiritVisual(game, quality, reduced);
       for (const arc of chainEvents(game)) {

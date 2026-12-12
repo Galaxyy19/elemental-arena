@@ -5,12 +5,18 @@ import { createMotionControls } from './motion.js';
 const renderer = createRendererManager();
 const motionActive = createMotionControls(playerActions, getGameState);
 
-let lastFrame;
+let lastFrame, reported = false;
 function frame(time) {
+  // Schedule first so one thrown error cannot stop the loop for the rest of the session.
+  requestAnimationFrame(frame);
   const elapsed = lastFrame === undefined ? 0 : Math.min(0.05, (time - lastFrame) / 1000);
   lastFrame = time;
-  if (getGameState().state === 'play') update(elapsed);
-  renderer.render(time, getGameState(), motionActive());
-  requestAnimationFrame(frame);
+  try {
+    if (getGameState().state === 'play') update(elapsed);
+    renderer.render(time, getGameState(), motionActive());
+  } catch (error) {
+    if (!reported) console.error('Frame failed', error);
+    reported = true;
+  }
 }
 requestAnimationFrame(frame);

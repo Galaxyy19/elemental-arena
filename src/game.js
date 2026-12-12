@@ -385,13 +385,15 @@ function impact(s) {
   if (s.kind === 'player') {
     if (!g.enemies.includes(s.target)) return;
     let t = s.target;
+    // Resolve the shot with the element it was cast with, not the current selection.
+    const element = s.element;
     const power = g.power * (buddy?.spellPower ?? 1);
-    hurt(t, e.damage * power, s.element);
-    audio.spell([s.element], 'impact');
+    hurt(t, E[element].damage * power, element);
+    audio.spell([element], 'impact');
     gainCharge(8);
-    if (chosen === 'fire') t.burn = 2.2+g.mastery*.5;
-    if (chosen === 'water') t.slow = 2.4+g.mastery*.7;
-    if (chosen === 'lightning') {
+    if (element === 'fire') t.burn = 2.2+g.mastery*.5;
+    if (element === 'water') t.slow = 2.4+g.mastery*.7;
+    if (element === 'lightning') {
       for (const other of g.enemies.filter(x => x !== t).slice(0, g.mastery >= 2 ? 2: 1)) {
         recordChain(g, t, other);
         hurt(other, (7+g.mastery*3)*power, 'lightning');
@@ -511,7 +513,8 @@ function update(dt) {
     } else {
       t.timer -= dt*(t.slow > 0?.48: 1);
       if (t.timer <= 0) {
-        t.wind = t.type === 'charger'?.65: t.type === 'guardian' ? 1.15: .8;
+        // windMax lets renderers ease the windup pose from 0 to 1 over the real duration.
+        t.wind = t.windMax = t.type === 'charger'?.65: t.type === 'guardian' ? 1.15: .8;
         t.target = g.lane;
         t.targets = [g.lane];
         if (t.type === 'guardian') t.targets.push([0, 1, 2].filter(x => x !== g.lane)[Math.floor(Math.random()*2)])
