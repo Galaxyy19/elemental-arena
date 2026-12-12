@@ -306,3 +306,64 @@ test('a portrait camera frame asks to turn the device sideways', () => {
   tracker.sample([dualPose(.25), dualPose(.75)], .75, false, 1000, 0);
   assert.match(tracker.reason, /sideways/);
 });
+
+test('one player at a time: a lone player calibrates and fights without the other side', () => {
+  const match = startMatch();
+  const h = harness(match);
+  h.tracker.setIndependent(true);
+  h.tracker.setFighting(true);
+  h.feed([dualPose(.25, 'neutral')], 58);
+  assert.equal(h.tracker.ready, true);
+  assert.deepEqual(h.tracker.status.map(slot => slot.hint), ['ready', 'missing']);
+  h.feed([dualPose(.25, 'cast')], 8);
+  assert.ok(h.events.some(([id, action]) => id === 'p1' && action === 'cast'));
+  assert.ok(!h.events.some(([id]) => id === 'p2'));
+  assert.deepEqual(h.faults, []);
+  assert.equal(match.state.paused, false);
+});
+
+test('one player at a time: stepping out releases only that player, and return needs neutral', () => {
+  const match = startMatch();
+  const h = harness(match);
+  h.tracker.setIndependent(true);
+  h.tracker.setFighting(true);
+  const holding = (i, action) => match.state.players[i].input.held[action].has('dual-motion');
+  h.feed(pair('neutral'), 58);
+  h.feed(pair('block'), 8);
+  assert.ok(holding(0, 'shield') && holding(1, 'shield'));
+  h.feed([dualPose(.75, 'block')], 4);
+  assert.equal(holding(0, 'shield'), false);
+  assert.equal(holding(1, 'shield'), true);
+  assert.equal(h.tracker.status[0].hint, 'away');
+  assert.deepEqual(h.faults, []);
+  h.events.length = 0;
+  h.feed(pair('cast', 'block'), 6);
+  assert.ok(!h.events.some(([id, action]) => id === 'p1' && action === 'cast'));
+  h.feed(pair('neutral', 'block'), 6);
+  h.feed(pair('cast', 'block'), 8);
+  assert.ok(h.events.some(([id, action]) => id === 'p1' && action === 'cast'));
+});
+
+test('one player at a time: a crowded side is released without pausing the other', () => {
+  const match = startMatch();
+  const h = harness(match);
+  h.tracker.setIndependent(true);
+  h.tracker.setFighting(true);
+  h.feed(pair('neutral'), 58);
+  h.feed(pair('block'), 8);
+  assert.ok(match.state.players[0].input.held.shield.has('dual-motion'));
+  h.feed([dualPose(.2, 'block'), dualPose(.32, 'block')], 6);
+  assert.equal(match.state.players[0].input.held.shield.has('dual-motion'), false);
+  assert.deepEqual(h.faults, []);
+  assert.equal(match.state.paused, false);
+});
+
+test('the default shared camera still pauses when a calibrated player leaves', () => {
+  const match = startMatch();
+  const h = harness(match);
+  h.tracker.setFighting(true);
+  h.calibrate();
+  h.feed([dualPose(.75, 'neutral')], 20);
+  assert.equal(h.faults.length, 1);
+  assert.equal(match.state.paused, true);
+});

@@ -32,6 +32,7 @@ export const DUAL_HINTS = Object.freeze({
   arms: 'keep both arms in view.',
   relax: 'lower both arms and stand still.',
   hold: 'hold still…',
+  away: 'out of view. Step back into your half to use camera controls.',
   ready: 'ready.'
 });
 
@@ -95,8 +96,13 @@ const MOVE_OR_SPECIAL = ['left', 'right', 'special'];
 export function createDualTracking({ send, clear, fault }) {
   const slots = PLAYER_IDS.map(id => ({
     id, calibration: createCalibration(DUAL_CALIBRATION_TOLERANCE, { average: true }), tracker: createGestureTracker(), baseline: null,
-    lastBody: null, progress: 0, gesture: 'uncertain', castSince: null, hint: 'missing'
+    lastBody: null, progress: 0, gesture: 'uncertain', castSince: null, hint: 'missing',
+    armed: false, neutralSince: null
   }));
+  // One player at a time (for practice or testing alone): each side calibrates, arms and
+  // sends actions on its own, and an empty side never pauses the duel. Ambiguity on a side
+  // still releases that side's camera actions until its player is neutral again.
+  let independent = false;
   let lastSample = null, lastPair = null, lastValidSample = null, missingSince = null, neutralSince = null;
   let fighting = false, armed = false, needsReset = false, visible = [false, false], reason = '';
   const calibrated = () => slots.every(slot => slot.baseline);
@@ -109,7 +115,21 @@ export function createDualTracking({ send, clear, fault }) {
       slot.tracker.reset();
       slot.gesture = 'uncertain';
       slot.castSince = null;
+      slot.armed = false;
+      slot.neutralSince = null;
     }
+  }
+
+  // Release one player's held camera actions without touching the other player.
+  function release(slot) {
+    if (slot.armed || slot.castSince !== null) {
+      send(slot.id, 'cast', false, DUAL_SOURCE);
+      send(slot.id, 'shield', false, DUAL_SOURCE);
+    }
+    slot.tracker.reset();
+    slot.armed = false;
+    slot.neutralSince = null;
+    slot.castSince = null;
   }
 
   function reset() {
@@ -128,15 +148,32 @@ export function createDualTracking({ send, clear, fault }) {
   function setFighting(value) {
     if (value === fighting) return;
     fighting = value;
-    if (!fighting) disarm();
-    else {
+    if (!fighting) {
+      // Keep each side's earned neutral stance across a pause in independent mode.
+      const kept = slots.map(slot => slot.armed);
+      disarm();
+      if (independent) slots.forEach((slot, i) => { slot.armed = kept[i]; });
+    } else {
       // Keep only the neutral stance earned before the round/resume.
-      for (const slot of slots) slot.tracker.reset(armed);
+      for (const slot of slots) slot.tracker.reset(independent ? slot.armed : armed);
     }
+  }
+
+  function setIndependent(value) {
+    if (Boolean(value) === independent) return;
+    independent = Boolean(value);
+    reset();
   }
 
   function invalid(time, message = 'Keep both players and their arms within their own zones.', hard = false) {
     if (needsReset) return;
+    if (independent) {
+      // Stale or slow frames release every camera action, but never pause the duel.
+      disarm();
+      visible = [false, false];
+      reason = message;
+      return;
+    }
     if (missingSince === null || armed) disarm();
     visible = [false, false];
     reason = message;
@@ -170,6 +207,7 @@ export function createDualTracking({ send, clear, fault }) {
     }
     lastValidSample = time;
     const { readings, hints, unsafeZones, unsafe } = inspectPoses(poses, aspect, mirror, slots);
+    if (independent) return sampleIndependent(readings, hints, unsafeZones, aspect, time);
     if (unsafe && calibrated()) {
       invalid(time, 'Players crossed, overlapped, or changed positions.', true);
       return null;
@@ -177,24 +215,10 @@ export function createDualTracking({ send, clear, fault }) {
     if (!calibrated()) {
       visible = readings.map(Boolean);
       for (let i = 0; i < slots.length; i++) {
-        const slot = slots[i], body = readings[i]?.body;
+        const slot = slots[i];
         if (slot.baseline) { slot.hint = 'ready'; continue; }
         // Only a problem on this player's own side restarts their calibration.
-        const relaxed = body && relaxedArms(body);
-        const neutral = !unsafeZones.has(i) && relaxed && calibrationSample(body);
-        slot.hint = neutral ? 'hold' : body ? 'relax' : hints[i];
-        if (!neutral) {
-          slot.calibration.reset();
-          slot.progress = 0;
-          continue;
-        }
-        const result = slot.calibration.observe(neutral, time);
-        slot.progress = result.baseline ? 100 : Math.min(99, Math.round(result.progress));
-        if (result.baseline) {
-          slot.baseline = { ...result.baseline, hipY: body.hc.y, torso: body.torso };
-          slot.lastBody = body;
-          slot.hint = 'ready';
-        }
+        calibrateSlot(slot, i, readings[i]?.body, hints, unsafeZones, time);
       }
       if (calibrated() && readings.every(Boolean)) lastPair = time;
       if (missingSince !== null) missingSince = null;
@@ -215,16 +239,7 @@ export function createDualTracking({ send, clear, fault }) {
     reason = '';
     lastPair = time;
     visible = [true, true];
-    const gestures = readings.map(({ body }, i) => {
-      const slot = slots[i];
-      slot.lastBody = body;
-      // A lit arm pose takes priority over a shoulder lean made during that pose.
-      const arms = classify(body, slot.baseline, 50, slot.tracker.active, false);
-      if (arms === 'cast' && Math.max(body.l.wr.y, body.r.wr.y) < body.sc.y + body.torso * .20) return 'uncertain';
-      if (arms !== 'neutral') return arms;
-      const movement = classify(body, slot.baseline, 50, slot.tracker.active);
-      return movement === 'neutral' && !relaxedArms(body) ? 'uncertain' : movement;
-    });
+    const gestures = readings.map(({ body }, i) => gestureOf(slots[i], body));
     if (!fighting || !armed) {
       if (gestures.every(gesture => gesture === 'neutral')) {
         neutralSince ??= time;
@@ -237,27 +252,92 @@ export function createDualTracking({ send, clear, fault }) {
       return readings;
     }
 
+    for (let i = 0; i < slots.length; i++) dispatch(slots[i], gestures[i], time);
+    return readings;
+  }
+
+  function gestureOf(slot, body) {
+    slot.lastBody = body;
+    // A lit arm pose takes priority over a shoulder lean made during that pose.
+    const arms = classify(body, slot.baseline, 50, slot.tracker.active, false);
+    if (arms === 'cast' && Math.max(body.l.wr.y, body.r.wr.y) < body.sc.y + body.torso * .20) return 'uncertain';
+    if (arms !== 'neutral') return arms;
+    const movement = classify(body, slot.baseline, 50, slot.tracker.active);
+    return movement === 'neutral' && !relaxedArms(body) ? 'uncertain' : movement;
+  }
+
+  function dispatch(slot, gesture, time) {
+    slot.gesture = gesture;
+    const accepted = slot.tracker.observe(gesture, time);
+    if (gesture === 'cast') slot.castSince ??= time;
+    else slot.castSince = null;
+    const cast = accepted === 'cast' && time - slot.castSince >= DUAL_TIMING.castDwell;
+    send(slot.id, 'cast', cast, DUAL_SOURCE);
+    send(slot.id, 'shield', accepted === 'block', DUAL_SOURCE);
+    if (MOVE_OR_SPECIAL.includes(accepted)) {
+      send(slot.id, accepted, true, DUAL_SOURCE);
+      send(slot.id, accepted, false, DUAL_SOURCE);
+    }
+  }
+
+  function calibrateSlot(slot, i, body, hints, unsafeZones, time) {
+    const relaxed = body && relaxedArms(body);
+    const neutral = !unsafeZones.has(i) && relaxed && calibrationSample(body);
+    slot.hint = neutral ? 'hold' : body ? 'relax' : hints[i];
+    if (!neutral) {
+      slot.calibration.reset();
+      slot.progress = 0;
+      return;
+    }
+    const result = slot.calibration.observe(neutral, time);
+    slot.progress = result.baseline ? 100 : Math.min(99, Math.round(result.progress));
+    if (result.baseline) {
+      slot.baseline = { ...result.baseline, hipY: body.hc.y, torso: body.torso };
+      slot.lastBody = body;
+      slot.hint = 'ready';
+    }
+  }
+
+  function sampleIndependent(readings, hints, unsafeZones, aspect, time) {
+    visible = readings.map(Boolean);
+    reason = aspect < 1 ? 'Turn the device sideways so each player fits in their half.' : '';
     for (let i = 0; i < slots.length; i++) {
-      const slot = slots[i], gesture = gestures[i];
-      slot.gesture = gesture;
-      const accepted = slot.tracker.observe(gesture, time);
-      if (gesture === 'cast') slot.castSince ??= time;
-      else slot.castSince = null;
-      const cast = accepted === 'cast' && time - slot.castSince >= DUAL_TIMING.castDwell;
-      send(slot.id, 'cast', cast, DUAL_SOURCE);
-      send(slot.id, 'shield', accepted === 'block', DUAL_SOURCE);
-      if (MOVE_OR_SPECIAL.includes(accepted)) {
-        send(slot.id, accepted, true, DUAL_SOURCE);
-        send(slot.id, accepted, false, DUAL_SOURCE);
+      const slot = slots[i], body = readings[i]?.body;
+      if (!slot.baseline) {
+        release(slot);
+        calibrateSlot(slot, i, body, hints, unsafeZones, time);
+        continue;
       }
+      // Missing or ambiguous: this side gets no camera input until it is neutral again.
+      if (!body || unsafeZones.has(i)) {
+        release(slot);
+        slot.gesture = 'uncertain';
+        slot.hint = body ? hints[i] : 'away';
+        continue;
+      }
+      slot.hint = 'ready';
+      const gesture = gestureOf(slot, body);
+      if (!fighting || !slot.armed) {
+        slot.gesture = gesture;
+        if (gesture === 'neutral') {
+          slot.neutralSince ??= time;
+          if (!slot.armed && time - slot.neutralSince >= DUAL_TIMING.neutral) {
+            slot.armed = true;
+            slot.tracker.reset(true);
+          }
+        } else if (slot.neutralSince !== null || slot.armed) release(slot);
+        continue;
+      }
+      dispatch(slot, gesture, time);
     }
     return readings;
   }
 
   return {
-    sample, reset, tick, invalid, setFighting,
-    get calibrated() { return calibrated(); },
-    get ready() { return armed && !needsReset; },
+    sample, reset, tick, invalid, setFighting, setIndependent,
+    get independent() { return independent; },
+    get calibrated() { return independent ? slots.some(slot => slot.baseline) : calibrated(); },
+    get ready() { return (independent ? slots.some(slot => slot.armed) : armed) && !needsReset; },
     get needsReset() { return needsReset; },
     get reason() { return reason; },
     get status() { return slots.map(({ id, progress, gesture, hint }, i) => ({ id, progress, gesture, hint, visible: visible[i] })); }

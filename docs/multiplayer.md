@@ -47,6 +47,8 @@ Field report: two players could not calibrate, and Ready stayed locked, so the m
 - **Guidance.** Each player's line says what to fix: not detected, step back until your hips are in view, move out of the middle, one person per side, take a step outward, keep both arms in view, lower both arms. A portrait camera frame asks to turn the device sideways.
 - **Detection threshold.** The two-pose detector accepts detection, presence and tracking confidence of 0.4 instead of 0.55, because the second player usually stands further back. Gesture code still requires each landmark's own visibility.
 
+**One player at a time.** A checkbox in the Shared camera panel (remembered on the device) lets each side calibrate, arm and control its fighter on its own, for testing or solo practice. An empty side never pauses the match and uses touch or keyboard. A side that loses its player, or gets crowded or ambiguous, releases only that player's camera actions until that player stands neutral again. Stale or slow frames release every camera action without pausing. The default stays strict for two-player matches: any loss or ambiguity pauses the duel and needs both players to recalibrate.
+
 **Setup tips:** Put the device in landscape at about chest height, 2.5–3 m from the players. Stand side by side about an arm's length apart, each in your own half of the preview, with hips visible. Use even, front-facing light.
 
 ## Shared-camera review notes
