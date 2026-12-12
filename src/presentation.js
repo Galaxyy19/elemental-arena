@@ -89,3 +89,15 @@ export function recordMoment(game, kind, x, y, type) {
 }
 
 export const recentMoments = game => (game && moments.get(game)) ?? [];
+
+// Player spell impacts (including chain arcs), for element-specific hit effects.
+const impacts = new WeakMap();
+
+export function recordImpact(game, element, x, y, chained = false) {
+  let queue = impacts.get(game);
+  if (!queue) impacts.set(game, queue = []);
+  if (queue.length === 12) queue.shift();
+  queue.push({ element, x, y, chained, time: game.time });
+}
+
+export const recentImpacts = game => (game && impacts.get(game)) ?? [];

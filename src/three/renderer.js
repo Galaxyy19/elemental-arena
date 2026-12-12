@@ -52,11 +52,12 @@ function labelLayer(T, container) {
     container.append(element);
     return element;
   });
-  function project(label, camera, x, y, z, opacity) {
+  function project(label, camera, x, y, z, opacity, scale = 1) {
     point.set(x, y, z).project(camera);
     label.hidden = point.z < -1 || point.z > 1 || Math.abs(point.x) > 1.02 || Math.abs(point.y) > 1.02;
     if (label.hidden) return;
-    label.style.transform = `translate3d(${(point.x * .5 + .5) * width}px,${(.5 - point.y * .5) * height}px,0) translate(-50%,-50%)`;
+    label.style.transform = `translate3d(${(point.x * .5 + .5) * width}px,${(.5 - point.y * .5) * height}px,0) translate(-50%,-50%)`
+      + (scale === 1 ? '' : ` scale(${scale.toFixed(2)})`);
     label.style.opacity = opacity;
   }
   return {
@@ -85,8 +86,12 @@ function labelLayer(T, container) {
         if (label.textContent !== contents) label.textContent = contents;
         label.style.color = text.c;
         const ally = text.y > 220;
-        project(label, camera, worldX(text.x), (ally ? 2.55 : 3.45) + (1 - text.life / .8) * .85,
-          ally ? PLAYER_Z : worldZ(text.y + 30), Math.min(1, text.life * 3.1));
+        // Numbers pop in, then settle; bigger hits print bigger.
+        const value = typeof text.t === 'number' ? text.t : 0;
+        const weight = value >= 80 ? 1.45 : value >= 40 ? 1.2 : 1;
+        const pop = 1 + Math.max(0, text.life - .65) * 5;
+        project(label, camera, worldX(text.x), (ally ? 2.55 : 3.95) + (1 - text.life / .8) * .85,
+          ally ? PLAYER_Z : worldZ(text.y + 30), Math.min(1, text.life * 3.1), weight * pop);
       });
     },
     dispose() { container.replaceChildren(); }
@@ -298,7 +303,7 @@ export function createThreeRenderer(T, canvas, labels) {
             let punch = 0;
             for (const moment of recentMoments(game)) {
               const age = game.time - moment.time;
-              if (age < 0 || age > .2) continue;
+              if (age < 0 || age > .2 || moment.kind === 'spawn') continue;
               const strength = moment.kind === 'perfect' ? .55 : moment.type === 'guardian' || moment.type === 'colossus' ? .7 : .3;
               punch = Math.max(punch, strength * (1 - age / .2) ** 2);
             }

@@ -2,7 +2,7 @@ import { PALETTES } from './art.js';
 import { BUDDIES, BUDDY_OFFSET } from '../buddies.js';
 import { BOSS_FORMS, BOSS_MOVES, bossWarnings } from '../boss.js';
 import { LANE_X, PLAYER_Z, worldX, worldZ } from './colosseum.js';
-import { bossImpacts, buddyAttack, chainEvents, recentMoments, specialEvent } from '../presentation.js';
+import { bossImpacts, buddyAttack, chainEvents, recentImpacts, recentMoments, specialEvent } from '../presentation.js';
 import { createSpellSeals } from './spell-seals.js';
 
 export function createEffects(T, scene, art) {
@@ -50,7 +50,14 @@ export function createEffects(T, scene, art) {
   const ghosts = pool(geo.facet, afterglow, 10);
   const debris = pool(geo.gem, vivid, 72);
   const prints = pool(geo.gem, vivid, 24);
-  const pools = [sparks, stones, shards, rings, marks, flames, vapor, wisps, riftHalos, riftBlades, pips, heroGlow, ghosts, debris, prints];
+  const glowMat = flat(0xffffff, { transparent: true, opacity: .42, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide });
+  const floorGlow = pool(geo.halo, glowMat, 28);
+  const floorCore = pool(geo.disc, glowMat, 20);
+  const hits = pool(geo.gem, vivid, 90);
+  const hitFlames = pool(geo.wedge, vivid, 40);
+  const auraMotes = pool(geo.gem, afterglow, 18);
+  const pools = [sparks, stones, shards, rings, marks, flames, vapor, wisps, riftHalos, riftBlades, pips, heroGlow, ghosts, debris, prints,
+    floorGlow, floorCore, hits, hitFlames, auraMotes];
   const steps = [];
   let lastStep = -Infinity;
   const heroTrail = Array.from({ length: 8 }, () => ({ x: 0, time: -Infinity }));
@@ -132,6 +139,10 @@ export function createEffects(T, scene, art) {
     const y = 1.11 + Math.sin(p * Math.PI) * .43;
     const element = shot.kind === 'player' ? shot.element : shot.attack;
     const tint = PALETTES[element]?.light ?? 0xff8468;
+    // Light pooled on the floor under each projectile grounds it and reads as cast light.
+    const spread = .5 + Math.sin(p * Math.PI) * .25;
+    add(floorCore, x, .035, z, spread * .55, .01, spread * .55, tint);
+    if (quality > 0) add(floorGlow, x, .04, z, spread * 1.1, spread * 1.1, 1, tint, -Math.PI / 2);
     const dx = worldX(shot.tx) - worldX(shot.x), dz = worldZ(shot.ty) - worldZ(shot.y);
     const angle = Math.atan2(dx, dz);
     if (element === 'earth' || element === 'heavy') {
@@ -655,6 +666,116 @@ export function createEffects(T, scene, art) {
     });
   }
 
+  // Element-specific hit reactions on enemies.
+  function spellImpacts(game, quality, reduced) {
+    const t = game.time;
+    recentImpacts(game).forEach((hit, index) => {
+      const age = t - hit.time;
+      if (age < 0 || age > .42) return;
+      const p = age / .42, fade = 1 - p;
+      const x = worldX(hit.x), z = worldZ(hit.y) + .7, y = 1.2;
+      const tint = PALETTES[hit.element].light;
+      const scale = hit.chained ? 1 : 1.7;
+      const n = reduced ? 3 : [5, 7, 9][quality];
+      add(floorCore, x, .04, z - .7, (.4 + p * 1.1) * scale, .01, (.4 + p * 1.1) * scale, tint);
+      if (hit.element === 'fire') {
+        // Flames burst upward and out, with a hot core.
+        if (age < .12) add(hits, x, y, z, .4 * scale * (1 - age / .12) + .1, .4 * scale, .4 * scale, 0xfff1b0, age * 30, 0, 0);
+        for (let i = 0; i < n; i++) {
+          const a = i / n * Math.PI * 2 + index;
+          const d = .2 + p * .75 * scale;
+          add(hitFlames, x + Math.sin(a) * d, y + p * .5, z + Math.cos(a) * d * .6, (.12 * fade + .03) * scale,
+            .45 * fade * scale + .05, (.12 * fade + .03) * scale, i % 2 ? 0xff7a2e : 0xffc35c, Math.cos(a) * .9, 0, -Math.sin(a) * .9);
+        }
+      } else if (hit.element === 'water') {
+        // A splash crown of ice droplets and a widening ripple.
+        const r = (.3 + p * .9) * scale;
+        add(rings, x, .12, z - .7, r * 1.3, r * 1.3, fade * .6 + .05, tint, -Math.PI / 2);
+        for (let i = 0; i < n; i++) {
+          const a = i / n * Math.PI * 2 + index;
+          const h = y - .3 + Math.sin(p * Math.PI) * .7 * scale;
+          add(hits, x + Math.sin(a) * r, h, z + Math.cos(a) * r * .6, .06 * scale, (.16 * fade + .05) * scale, .06 * scale,
+            i % 2 ? 0xe9ffff : tint, Math.cos(a) * .5, a, 0);
+        }
+      } else if (hit.element === 'earth') {
+        // Rock chunks fly out and fall; dust puffs low.
+        for (let i = 0; i < n; i++) {
+          const seed = Math.sin((index + 3) * 17.3 + i * 9.1) * 9999;
+          const r = seed - Math.floor(seed);
+          const a = i / n * Math.PI * 2 + r;
+          const d = (1.1 + r) * age * 2 * scale;
+          const h = Math.max(.08, y - .2 + (2.4 + r) * age - 7 * age * age);
+          add(stones, x + Math.sin(a) * d, h, z + Math.cos(a) * d * .6, (.1 + r * .06) * scale, .09 * scale, .1 * scale, i % 2 ? 0x8b8a6a : 0x6d7458, age * 12, a, 0);
+        }
+        if (quality > 0 && !reduced) add(wisps, x, .3 + p * .3, z, .5 + p * .7, .25, .5 + p * .7, 0xb9a98a);
+      } else {
+        // A bolt drops onto the target and a spark star snaps outward.
+        if (age < .18 && !reduced) bolt(x + .3, 3.2, z - .4, x, y, z, t + index, .3 * scale);
+        for (let i = 0; i < n; i++) {
+          const a = i / n * Math.PI * 2 + index * .7;
+          const d = .15 + p * .9 * scale;
+          add(hits, x + Math.cos(a) * d, y + Math.sin(a) * d * .8, z, .035 * scale, (.22 * fade + .04) * scale, .035 * scale,
+            i % 2 ? 0xffffff : tint, 0, 0, a - Math.PI / 2);
+        }
+      }
+    });
+  }
+
+  // Spawn portals: a glyph circle opens on the floor and a beam drops the enemy in.
+  function spawnPortals(game, quality, reduced) {
+    for (const moment of recentMoments(game)) {
+      if (moment.kind !== 'spawn') continue;
+      const age = game.time - moment.time;
+      if (age < 0 || age > .75) continue;
+      const p = age / .75;
+      const open = Math.sin(Math.min(1, p * 1.4) * Math.PI);
+      const palette = PALETTES[moment.type] ?? PALETTES.caster;
+      const x = worldX(moment.x), z = worldZ(moment.y);
+      const big = moment.type === 'guardian' ? 1.5 : moment.type === 'heavy' ? 1.2 : 1;
+      const r = (.4 + open * 1.0) * big;
+      add(floorGlow, x, .05, z, r, r, 1, palette.light, -Math.PI / 2);
+      add(rings, x, .09, z, r * .78, r * .78, .9, palette.trim, -Math.PI / 2);
+      add(floorCore, x, .045, z, r * .7, .01, r * .7, palette.light);
+      const beam = Math.max(0, 1 - p * 1.6);
+      if (beam > 0) add(hits, x, 2.4, z, .4 * beam * big, 2.6, .4 * beam * big, palette.light);
+      if (reduced) continue;
+      const n = [4, 6, 8][quality];
+      for (let i = 0; i < n; i++) {
+        const a = i / n * Math.PI * 2 + p * 4;
+        add(hits, x + Math.sin(a) * r * .9, .2 + p * 1.6 + (i % 2) * .3, z + Math.cos(a) * r * .7, .05, .14, .05, palette.light, 0, a, 0);
+      }
+    }
+  }
+
+  // Idle elemental presence around the hero: embers, snow, orbiting pebbles or static.
+  function heroAura(game, chosen, quality) {
+    if (game.bossAwakening || game.hp <= 0) return;
+    const px = worldX(game.x), t = game.time;
+    const tint = PALETTES[chosen].light;
+    const n = [4, 7, 10][quality];
+    for (let i = 0; i < n; i++) {
+      const phase = i * 2.399;
+      if (chosen === 'fire') {
+        const f = (t * .7 + i / n) % 1;
+        add(auraMotes, px + Math.sin(phase + t * 1.3) * (.5 + f * .2), .3 + f * 2.1, PLAYER_Z + Math.cos(phase) * .35,
+          .04 * (1 - f) + .015, .08 * (1 - f) + .02, .04, i % 3 ? tint : 0xffe08a, 0, 0, t + i);
+      } else if (chosen === 'water') {
+        const f = (t * .35 + i / n) % 1;
+        add(auraMotes, px + Math.sin(phase + t * .8) * .7, 2.3 - f * 2.1, PLAYER_Z + Math.cos(phase + t * .5) * .45,
+          .035, .035, .035, i % 2 ? 0xffffff : tint, t * 2 + i, t + i, 0);
+      } else if (chosen === 'earth') {
+        const a = phase + t * .9;
+        add(auraMotes, px + Math.sin(a) * .85, .35 + (i % 3) * .3 + Math.sin(t * 2 + i) * .06, PLAYER_Z + Math.cos(a) * .55,
+          .06, .05, .06, i % 2 ? tint : 0xb7a77e, t + i, a, 0);
+      } else {
+        const blink = Math.sin(t * 17 + phase * 5) > .55;
+        if (!blink) continue;
+        const a = phase + t * 3;
+        add(auraMotes, px + Math.sin(a) * .55, .6 + (i % 4) * .35, PLAYER_Z + Math.cos(a) * .35, .02, .14, .02, i % 2 ? 0xffffff : tint, 0, 0, a);
+      }
+    }
+  }
+
   function sync(game, chosen, quality, reduced) {
     for (const { batch } of pools) batch.count = 0;
     seals.begin();
@@ -675,6 +796,9 @@ export function createEffects(T, scene, art) {
       aura(game, chosen, reduced);
       hero(game, chosen, reduced ? 0 : quality, reduced);
       momentBursts(game, reduced ? 0 : quality, reduced);
+      spellImpacts(game, reduced ? 0 : quality, reduced);
+      spawnPortals(game, reduced ? 0 : quality, reduced);
+      if (!reduced && quality > 0) heroAura(game, chosen, quality);
       specialVisual(game, quality, reduced);
       spiritVisual(game, quality, reduced);
       for (const arc of chainEvents(game)) {
