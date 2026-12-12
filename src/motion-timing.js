@@ -4,7 +4,9 @@ export function createInferencePacer() {
   let averageCost = 0;
 
   function begin(time) {
-    const interval = Math.max(28, Math.min(115, averageCost * 1.55));
+    // Preserve a short main-thread gap without dropping every other 30 Hz
+    // frame when inference fits within the camera's frame budget.
+    const interval = Math.max(26, Math.min(115, averageCost + 7));
     if (time - lastStart < interval) return false;
     lastStart = time;
     return true;

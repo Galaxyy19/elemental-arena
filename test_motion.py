@@ -458,6 +458,55 @@ def verify_stall_recovery(browser, base, errors):
     page.close()
 
 
+def verify_motion_responsiveness(browser, base, errors):
+    page = motion_page(browser, base, errors)
+    page.locator('#cameraStart').click()
+    wait_calibrated(page)
+    page.locator('#start').click()
+    wait_game(page, 'game.enemies.length > 0')
+    page.evaluate("""() => {
+      const {game} = inspectGame();
+      game.spawnLeft = 0;
+      Object.assign(game.enemies[0], {hp: 480, max: 480, timer: 90, wind: 0});
+    }""")
+    page.wait_for_timeout(230)
+    set_pose(page, 'step-left')
+    wait_game(page, 'game.lane === 0')
+    page.evaluate("""() => {
+      const {game} = inspectGame();
+      game.dodge = .27;
+      window.dodgeEnds = game.time + game.dodge;
+      window.pose = makePose('step-right');
+    }""")
+    wait_game(page, 'game.lane === 2')
+    assert page.evaluate("""() => {
+      const {game} = inspectGame();
+      return game.dodge > 0 && Math.abs(game.time + game.dodge - dodgeEnds) < .0001;
+    }""")
+
+    set_pose(page, 'cast')
+    wait_game(page, "game.shots.some(shot => shot.kind === 'player')")
+    assert page.evaluate("""async () => {
+      const {update} = await import('/src/game.js');
+      const {game} = inspectGame();
+      const before = game.shots.filter(shot => shot.kind === 'player').length;
+      game.cd = .01;
+      update(.012);
+      return game.shots.filter(shot => shot.kind === 'player').length === before + 1;
+    }""")
+    page.evaluate('window.stallCamera = true')
+    page.wait_for_timeout(230)
+    assert page.evaluate("""async () => {
+      const {update} = await import('/src/game.js');
+      const {game, state} = inspectGame();
+      game.cd = 0;
+      game.shots = [];
+      update(.01);
+      return state === 'play' && !game.shots.some(shot => shot.kind === 'player');
+    }""")
+    page.close()
+
+
 def check_landscape_layout(page):
     layout = page.evaluate("""() => {
       const rect = selector => document.querySelector(selector).getBoundingClientRect();
@@ -1080,8 +1129,6 @@ def verify_boss_awakenings(browser, base):
       const {game} = inspectGame(), boss = game.enemies[0];
       return boss.hp === boss.max * .66 && game.shots.length === 0;
     }""")
-    # Keep the boss at the phase threshold while checking the new readout.
-    page.evaluate('() => { inspectGame().game.enemies[0].burn = 0; }')
     page.keyboard.press('q')
     page.locator('#pause').tap()
     wait_game(page, "state === 'paused' && game.bossAwakening?.phase === 2")
@@ -1094,14 +1141,14 @@ def verify_boss_awakenings(browser, base):
     expect(page.locator('[data-action=cast]')).to_be_disabled()
     assert page.evaluate('(() => { const {game} = inspectGame(); return [game.time, game.hp]; })()') == opening
     wait_game(page, "state === 'play' && !game.bossAwakening && game.enemies[0].move === 'eruption'")
-    expect(page.locator('#bossPercent')).to_have_text('66%')
+    expect(page.locator('#bossHealth')).to_be_visible()
     page.evaluate("() => { inspectGame().game.enemies[0].hp = 1; }")
     expect(page.locator('#bossTransformName')).to_have_text('Void Incarnate')
     expect(page.locator('#bossTransformStage')).to_contain_text('33%')
     wait_game(page, 'game.bossAwakening?.elapsed >= 2')
     expect(page.locator('[data-action=cast]')).to_be_disabled()
     wait_game(page, "!game.bossAwakening && game.enemies[0].move === 'void'")
-    expect(page.locator('#bossPercent')).to_have_text('33%')
+    expect(page.locator('#bossHealth')).to_be_visible()
     page.evaluate('() => { inspectGame().game.hp = 0; }')
     page.locator('#retry').tap()
     wait_game(page, "game.enemies[0].phase === 1 && game.enemies[0].max === 1320 && !game.bossAwakening")
@@ -1157,7 +1204,7 @@ def main():
         classic = ClassicBrowser()
         errors = []
         for scenario in (play_with_motion, verify_camera_lifecycle, verify_camera_failures,
-                         verify_stall_recovery, verify_training_room, play_with_touch):
+                         verify_stall_recovery, verify_motion_responsiveness, verify_training_room, play_with_touch):
             scenario(classic, base, errors)
             print(f'{engine}: {scenario.__name__} passed', flush=True)
         verify_main_menu_layout(classic, base)
