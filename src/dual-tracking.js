@@ -2,7 +2,7 @@ import { features, classify, calibrationSample, createCalibration, createGesture
 import { PLAYER_IDS } from './versus-rules.js';
 
 export const DUAL_SOURCE = 'dual-motion';
-export const DUAL_TIMING = Object.freeze({ gap: 250, loss: 500, calibrationGap: 800, neutral: 130, castDwell: 100 });
+export const DUAL_TIMING = Object.freeze({ gap: 250, loss: 500, calibrationGap: 800, neutral: 130, castDwell: 100, shieldGrace: 300 });
 // Two bodies at a distance jitter more than one close player, so calibration tolerates more drift.
 export const DUAL_CALIBRATION_TOLERANCE = .3;
 export const DUAL_ZONES = Object.freeze([
@@ -77,10 +77,18 @@ function inspectPoses(poses, aspect, mirror, slots) {
     if (!isContinuous(body, slot.baseline, slot.lastBody, aspect)) { flag(index, 'middle'); continue; }
     if (!inRange(body.ls.x / aspect, zone.reachMin, zone.reachMax)
       || !inRange(body.rs.x / aspect, zone.reachMin, zone.reachMax)) { flag(index, 'reach'); continue; }
-    if (!body.l || !body.r) { hints[index] = 'arms'; continue; }
+    // Crossed arms often hide one wrist or elbow. A calibrated body with one arm hidden
+    // still counts only while the visible arm is crossed over the chest (a shield). Any
+    // other partial body is tracking loss, exactly as before.
+    const partial = !body.l || !body.r;
+    if (partial && (!slot.baseline || (!body.l && !body.r)
+      || classify(body, slot.baseline, 50, 'neutral', false) !== 'block')) { hints[index] = 'arms'; continue; }
     const elbowX = i => mirror ? 1 - pose[i].x : pose[i].x;
-    if (![body.l.wr.x / aspect, body.r.wr.x / aspect, elbowX(13), elbowX(14)]
-      .every(value => inRange(value, zone.reachMin, zone.reachMax))) { hints[index] = 'reach'; continue; }
+    const armPoints = [
+      ...(body.l ? [body.l.wr.x / aspect, elbowX(13)] : []),
+      ...(body.r ? [body.r.wr.x / aspect, elbowX(14)] : [])
+    ];
+    if (!armPoints.every(value => inRange(value, zone.reachMin, zone.reachMax))) { hints[index] = 'reach'; continue; }
     hints[index] = 'ready';
     readings[index] = { body, pose };
   }
@@ -97,7 +105,7 @@ export function createDualTracking({ send, clear, fault }) {
   const slots = PLAYER_IDS.map(id => ({
     id, calibration: createCalibration(DUAL_CALIBRATION_TOLERANCE, { average: true }), tracker: createGestureTracker(), baseline: null,
     lastBody: null, progress: 0, gesture: 'uncertain', castSince: null, hint: 'missing',
-    armed: false, neutralSince: null
+    armed: false, neutralSince: null, shieldAt: -Infinity
   }));
   // One player at a time (for practice or testing alone): each side calibrates, arms and
   // sends actions on its own, and an empty side never pauses the duel. Ambiguity on a side
@@ -117,6 +125,7 @@ export function createDualTracking({ send, clear, fault }) {
       slot.castSince = null;
       slot.armed = false;
       slot.neutralSince = null;
+      slot.shieldAt = -Infinity;
     }
   }
 
@@ -130,6 +139,7 @@ export function createDualTracking({ send, clear, fault }) {
     slot.armed = false;
     slot.neutralSince = null;
     slot.castSince = null;
+    slot.shieldAt = -Infinity;
   }
 
   function reset() {
@@ -273,7 +283,11 @@ export function createDualTracking({ send, clear, fault }) {
     else slot.castSince = null;
     const cast = accepted === 'cast' && time - slot.castSince >= DUAL_TIMING.castDwell;
     send(slot.id, 'cast', cast, DUAL_SOURCE);
-    send(slot.id, 'shield', accepted === 'block', DUAL_SOURCE);
+    // Hold the shield through brief unclear frames: dropping it would cost energy and
+    // a re-raise delay in Versus. Any clear different pose still lowers it at once.
+    if (accepted === 'block') slot.shieldAt = time;
+    const shield = accepted === 'block' || (gesture === 'uncertain' && time - slot.shieldAt <= DUAL_TIMING.shieldGrace);
+    send(slot.id, 'shield', shield, DUAL_SOURCE);
     if (MOVE_OR_SPECIAL.includes(accepted)) {
       send(slot.id, accepted, true, DUAL_SOURCE);
       send(slot.id, accepted, false, DUAL_SOURCE);

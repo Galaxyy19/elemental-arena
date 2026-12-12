@@ -140,9 +140,17 @@ export function classify(pose, baseline, sensitivity = 50, active = 'neutral', a
   const near = arm => Math.abs(arm.wr.y - (sc.y + torso * 0.28)) < torso * 0.58;
 
   if (up(l) && up(r)) return 'confirm';
-  if (l && r && near(l) && near(r)
-    && (l.wr.x - r.wr.x) * (pose.ls.x - pose.rs.x) < -width * width * 0.018
-    && Math.abs(l.wr.x - sc.x) < width * 0.65 && Math.abs(r.wr.x - sc.x) < width * 0.65) return 'block';
+  // Shield: wrists crossed in front of the chest. The pose model often swaps or hides a
+  // wrist when arms cross, so two wrists brought together at the chest also count, and so
+  // does a single visible wrist that has crossed the body's midline at chest height.
+  const central = arm => Math.abs(arm.wr.x - sc.x) < width * 0.65;
+  if (l && r && near(l) && near(r) && central(l) && central(r)
+    && ((l.wr.x - r.wr.x) * (pose.ls.x - pose.rs.x) < -width * width * 0.018
+      || (Math.hypot(l.wr.x - r.wr.x, l.wr.y - r.wr.y) < width * 0.42
+        && Math.max(l.wr.y, r.wr.y) < sc.y + torso * 0.6))) return 'block';
+  const crossed = (arm, shoulder) => arm && near(arm) && central(arm)
+    && (arm.wr.x - sc.x) * Math.sign(shoulder.x - sc.x) < -width * 0.12;
+  if ((!l || !r) && (crossed(l, pose.ls) || crossed(r, pose.rs))) return 'block';
   if (out(l) && out(r)) return 'special';
 
   const shoulderShift = (sc.x - baseline.x) / Math.max(baseline.width, 0.045);

@@ -367,3 +367,55 @@ test('the default shared camera still pauses when a calibrated player leaves', (
   assert.equal(h.faults.length, 1);
   assert.equal(match.state.paused, true);
 });
+
+// Shield poses the pose model actually produces when arms cross.
+function shieldVariant(x, kind) {
+  const pose = dualPose(x, 'block');
+  if (kind === 'hidden') pose[16].visibility = .1; // one wrist hidden behind the other
+  if (kind === 'together') { pose[15].x = x; pose[16].x = x; } // wrists swapped or touching
+  if (kind === 'apart') { pose[15].x = x + .07; pose[16].x = x - .07; } // mid-cross, unclear
+  if (kind === 'belly') { pose[15].x = pose[16].x = x; pose[15].y = pose[16].y = .6; } // hands resting low
+  return pose;
+}
+
+test('the shield holds through brief unclear frames while crossing arms', () => {
+  const match = startMatch();
+  const h = harness(match);
+  h.tracker.setFighting(true);
+  h.calibrate();
+  const shielding = () => match.state.players[0].input.held.shield.has('dual-motion');
+  h.feed(pair('block', 'neutral'), 4);
+  assert.ok(shielding());
+  h.feed([shieldVariant(.25, 'apart'), dualPose(.75)], 2);
+  assert.ok(shielding(), 'two unclear frames must not drop the shield');
+  h.feed(pair('block', 'neutral'), 2);
+  assert.ok(shielding());
+  h.feed(pair('neutral'), 2);
+  assert.equal(shielding(), false, 'a clear relaxed pose lowers it at once');
+  h.feed([shieldVariant(.25, 'apart'), dualPose(.75)], 12);
+  assert.equal(shielding(), false, 'unclear frames alone never raise it');
+});
+
+test('a wrist hidden by the crossed arm still shields without pausing', () => {
+  const match = startMatch();
+  const h = harness(match);
+  h.tracker.setFighting(true);
+  h.calibrate();
+  h.feed([shieldVariant(.25, 'hidden'), dualPose(.75)], 10);
+  assert.ok(match.state.players[0].input.held.shield.has('dual-motion'));
+  assert.deepEqual(h.faults, []);
+  assert.equal(match.state.paused, false);
+});
+
+test('wrists brought together at the chest shield; hands resting low do not', () => {
+  const match = startMatch();
+  const h = harness(match);
+  h.tracker.setFighting(true);
+  h.calibrate();
+  const shielding = () => match.state.players[0].input.held.shield.has('dual-motion');
+  h.feed([shieldVariant(.25, 'together'), dualPose(.75)], 6);
+  assert.ok(shielding());
+  h.feed(pair('neutral'), 6);
+  h.feed([shieldVariant(.25, 'belly'), dualPose(.75)], 12);
+  assert.equal(shielding(), false);
+});

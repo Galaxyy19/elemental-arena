@@ -41,7 +41,7 @@ export function createVersusMotion({ send, clear, fault, getState, onClose }) {
     </div>
     <p class="dual-status" role="status"></p>
     <div class="dual-player-status"><span data-player="p1"></span><span data-player="p2"></span></div>
-    <p>Extend one arm to cast, cross wrists to shield, lean to dodge, or extend both arms for special. Return to neutral after a dodge or special. Video stays on this device.</p>
+    <p>Extend one arm to cast, cross wrists (or bring them together) at your chest to shield, lean to dodge, or extend both arms for special. Return to neutral after a dodge or special. Video stays on this device.</p>
   </div>`;
   const query = selector => panel.querySelector(selector);
   const video = query('video'), canvas = query('canvas'), preview = query('.dual-preview');
