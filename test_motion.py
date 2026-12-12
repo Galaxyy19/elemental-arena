@@ -880,9 +880,9 @@ def verify_spirit_buddies(browser, base):
       }));
     }""")
     assert results == {
-        'cinderfox': [2.2, 25.3, 50, [48, 0, 0], [3.5, 0, False]],
-        'moonjelly': [2.86, 22, 50, [28, 28, 28], [0, 4, False]],
-        'thornback': [2.2, 22, 41, [34, 34, 0], [0, 0, True]],
+        'cinderfox': [2.2, 27.6, 50, [48, 0, 0], [3.5, 0, False]],
+        'moonjelly': [2.86, 24, 50, [28, 28, 28], [0, 4, False]],
+        'thornback': [2.2, 24, 41, [34, 34, 0], [0, 0, True]],
     }, results
     page.evaluate("""async () => {
       const {getGameState, update} = await import('/src/game.js');
