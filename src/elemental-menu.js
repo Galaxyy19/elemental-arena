@@ -83,7 +83,26 @@ export function createElementalMenu(canvas) {
   if (typeof ResizeObserver === 'function') new ResizeObserver(invalidate).observe(canvas);
   else addEventListener('resize', invalidate);
 
-  function paint(t, width, height) {
+  const KEYS = ['fire', 'water', 'earth', 'lightning'];
+  function embers(t, width, height) {
+    // Element motes rise across the whole menu, in the four school colours.
+    for (let i = 0; i < 42; i++) {
+      const school = schools[i % 4];
+      const seed = Math.sin(i * 78.233) * 43758.5453;
+      const r = seed - Math.floor(seed);
+      const speed = 14 + r * 22;
+      const y = height + 20 - ((t * speed + r * height * 1.3) % (height + 40));
+      const x = (r * 1.7 % 1) * width + Math.sin(t * .6 + i) * 18;
+      const life = 1 - y / height;
+      ctx.globalAlpha = Math.max(0, Math.min(.75, life * 1.4)) * (.4 + .6 * ((i * 7) % 5) / 4);
+      ctx.fillStyle = school.color;
+      const size = 1.2 + (i % 3) * .9;
+      ctx.fillRect(x, y, size, size * 1.8);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function paint(t, width, height, chosen) {
     const portrait = width < height;
     const x = width * (portrait ? .58 : .74);
     const y = height * (portrait ? .29 : .51);
@@ -100,9 +119,21 @@ export function createElementalMenu(canvas) {
     for (let px = x % 34; px < width; px += 34) { ctx.moveTo(px, 0); ctx.lineTo(px, height); }
     for (let py = y % 34; py < height; py += 34) { ctx.moveTo(0, py); ctx.lineTo(width, py); }
     ctx.stroke();
+    embers(t, width, height);
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(radius / 180, radius / 180);
+    // A slow outer rune ring turns around the sigil.
+    ctx.save();
+    ctx.rotate(t * .06);
+    for (let i = 0; i < 12; i++) {
+      const a = i * TAU / 12;
+      ctx.save();
+      ctx.rotate(a);
+      outline(ctx, [[0, -201], [4, -195], [0, -189], [-4, -195]], '#d4bc9444', '#d4bc9488');
+      ctx.restore();
+    }
+    ctx.restore();
     arc(ctx, 167, 0, TAU, '#778d9d54', 1);
     arc(ctx, 129, 0, TAU, '#778d9d42', 1);
     arc(ctx, 86, 0, TAU, '#778d9d48', 1);
@@ -114,6 +145,17 @@ export function createElementalMenu(canvas) {
 
     schools.forEach(({ color, glow, angle }, i) => {
       const a = angle + Math.sin(t * .45 + i * .4) * .08;
+      if (KEYS[i] === chosen) {
+        // Your current element burns brighter.
+        const pulse = .6 + .4 * Math.sin(t * 2.2);
+        const sx = Math.cos(angle) * 105, sy = Math.sin(angle) * 105;
+        const halo = ctx.createRadialGradient(sx, sy, 0, sx, sy, 96);
+        halo.addColorStop(0, `${glow}${Math.round(80 + pulse * 60).toString(16)}`);
+        halo.addColorStop(1, `${glow}00`);
+        ctx.fillStyle = halo;
+        ctx.fillRect(sx - 96, sy - 96, 192, 192);
+        arc(ctx, 150, a - .6, a + .6, `${color}`, 5);
+      }
       arc(ctx, 150, a - .54, a + .54, `${glow}24`, 23);
       arc(ctx, 150, a - .52, a + .36, `${glow}a0`, 3);
       arc(ctx, 150, a + .43, a + .55, `${color}dd`, 4);
@@ -145,9 +187,10 @@ export function createElementalMenu(canvas) {
     ctx.restore();
   }
 
-  return function render(time, visible, reduced) {
+  let lastChosen;
+  return function render(time, visible, reduced, chosen) {
     if (!visible) { wasVisible = false; return; }
-    const still = reduced === lastReduced && wasVisible && !dirty;
+    const still = reduced === lastReduced && chosen === lastChosen && wasVisible && !dirty;
     if (still && (reduced || time - lastPaint < 1000 / 28)) return;
     if (dirty || !wasVisible) {
       const { clientWidth, clientHeight } = canvas;
@@ -159,7 +202,8 @@ export function createElementalMenu(canvas) {
     }
     wasVisible = true;
     lastReduced = reduced;
+    lastChosen = chosen;
     lastPaint = time;
-    paint(reduced ? 0 : time / 1000, canvas.width, canvas.height);
+    paint(reduced ? 0 : time / 1000, canvas.width, canvas.height, chosen);
   };
 }

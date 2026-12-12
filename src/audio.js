@@ -39,6 +39,7 @@ export function createGameAudio() {
     enabled = value;
     if (value) ready();
     if (master) master.gain.setTargetAtTime(value ? 1 : 0, context.currentTime, .012);
+    if (!value) setMusic(0);
   }
 
   function envelope(source, at, duration, volume) {
@@ -61,14 +62,18 @@ export function createGameAudio() {
     source.stop(at + duration);
   }
 
-  function texture(voice, at, duration, volume) {
+  function noiseBuffer() {
     if (!noise) {
       noise = context.createBuffer(1, context.sampleRate, context.sampleRate);
       const channel = noise.getChannelData(0);
       for (let i = 0; i < channel.length; i++) channel[i] = Math.random() * 2 - 1;
     }
+    return noise;
+  }
+
+  function texture(voice, at, duration, volume) {
     const source = context.createBufferSource();
-    source.buffer = noise;
+    source.buffer = noiseBuffer();
     const filter = context.createBiquadFilter();
     filter.type = voice.filter;
     filter.frequency.setValueAtTime(voice.cutoff, at);
@@ -103,5 +108,129 @@ export function createGameAudio() {
     } catch { /* Sound is optional. */ }
   }
 
-  return { setEnabled, tone, spell };
+  // Short noise burst through a filter: crowd swells, shatter grit and whooshes.
+  function hiss(type, hz, at, duration, volume) {
+    texture({ filter: type, cutoff: hz, grit: 1 }, at, duration, volume);
+  }
+
+  // Glass-and-armor shatter: a bright noise crack plus a falling metallic ping.
+  function kill(type = 'caster') {
+    if (!ready()) return;
+    try {
+      const at = context.currentTime;
+      const big = type === 'guardian' || type === 'heavy';
+      hiss('highpass', big ? 1800 : 3200, at, big ? .32 : .2, big ? .05 : .035);
+      oscillator('triangle', big ? 520 : 1240, big ? 180 : 620, at + .01, .22, .028);
+      oscillator('sine', big ? 70 : 120, 40, at, big ? .38 : .18, big ? .07 : .04);
+    } catch { /* Sound is optional. */ }
+  }
+
+  // Perfect block: a two-partial bell with a short shimmer.
+  function perfect() {
+    if (!ready()) return;
+    try {
+      const at = context.currentTime;
+      oscillator('sine', 1046, 1040, at, .42, .05);
+      oscillator('sine', 1568, 1560, at + .015, .34, .03);
+      oscillator('triangle', 2093, 2600, at + .03, .16, .012);
+    } catch { /* Sound is optional. */ }
+  }
+
+  // Combo milestones climb a pentatonic arpeggio; longer streaks add notes.
+  function combo(count) {
+    if (!ready()) return;
+    try {
+      const notes = [523, 659, 784, 1046, 1318];
+      const length = count >= 20 ? 5 : count >= 10 ? 4 : 3;
+      for (let i = 0; i < length; i++) {
+        oscillator('triangle', notes[i], notes[i], context.currentTime + i * .06, .14, .03);
+      }
+    } catch { /* Sound is optional. */ }
+  }
+
+  // Wave clear: the stands roar, a filtered noise swell that rises and fades.
+  function cheer() {
+    if (!ready()) return;
+    try {
+      const at = context.currentTime;
+      const source = context.createBufferSource();
+      source.buffer = noiseBuffer();
+      source.loop = true;
+      const band = context.createBiquadFilter();
+      band.type = 'bandpass';
+      band.frequency.setValueAtTime(700, at);
+      band.Q.value = .6;
+      const gain = context.createGain();
+      gain.gain.setValueAtTime(.0001, at);
+      gain.gain.exponentialRampToValueAtTime(.06, at + .35);
+      gain.gain.exponentialRampToValueAtTime(.0001, at + 1.7);
+      source.connect(band);
+      band.connect(gain);
+      gain.connect(master);
+      source.start(at);
+      source.stop(at + 1.75);
+    } catch { /* Sound is optional. */ }
+  }
+
+  // Adaptive score: a low drone and a pulsing bass that brighten with intensity (0 = off).
+  let music, musicLevel = 0;
+  function setMusic(level) {
+    level = Math.round(Math.max(0, Math.min(1, level)) * 20) / 20;
+    if (level === musicLevel) return;
+    musicLevel = level;
+    if (!level) {
+      if (music) {
+        const old = music;
+        old.out.gain.setTargetAtTime(0, context.currentTime, .4);
+        setTimeout(() => { try { old.stop(); } catch { /* Already stopped. */ } }, 2500);
+        music = null;
+      }
+      return;
+    }
+    if (!ready()) return;
+    try {
+      if (!music) {
+        const now = context.currentTime;
+        const out = context.createGain();
+        out.gain.setValueAtTime(0, now);
+        out.connect(master);
+        const filter = context.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.Q.value = 3;
+        filter.connect(out);
+        const nodes = [];
+        for (const [hz, type] of [[55, 'sawtooth'], [82.4, 'sawtooth'], [110.6, 'triangle']]) {
+          const osc = context.createOscillator();
+          osc.type = type;
+          osc.frequency.value = hz;
+          osc.connect(filter);
+          osc.start(now);
+          nodes.push(osc);
+        }
+        // Heartbeat bass: a sine whose gain is pulsed by a slow square LFO.
+        const bass = context.createOscillator();
+        bass.frequency.value = 41;
+        const pulse = context.createGain();
+        pulse.gain.value = 0;
+        const lfo = context.createOscillator();
+        lfo.type = 'square';
+        const depth = context.createGain();
+        lfo.connect(depth);
+        depth.connect(pulse.gain);
+        bass.connect(pulse);
+        pulse.connect(out);
+        bass.start(now);
+        lfo.start(now);
+        nodes.push(bass, lfo);
+        music = { out, filter, lfo, depth, stop: () => nodes.forEach(node => node.stop()) };
+      }
+      const now = context.currentTime;
+      music.out.gain.setTargetAtTime(.018 + level * .03, now, .8);
+      music.filter.frequency.setTargetAtTime(180 + level * 900, now, .8);
+      music.lfo.frequency.setTargetAtTime(1.6 + level * 1.4, now, .8);
+      music.depth.gain.setTargetAtTime(level * .5, now, .8);
+    } catch { /* Sound is optional. */ }
+  }
+
+  return { setEnabled, tone, spell, kill, perfect, combo, cheer, setMusic };
 }

@@ -16,7 +16,7 @@ The Rift Colossus powers up at **66%** and **33%** health. The first transformat
 | 66% | **Obsidian Ascendant** grows a molten crown and heavy obsidian armor. | **Obsidian Eruption** raises two staggered pillars in nearby lanes. |
 | 33% | **Void Incarnate** gains a silver mask, a violet halo, and serrated wings. | **Void Crossfire** strikes both outer lanes, then the center. |
 
-Each power-up shortens recovery and makes attacks stronger. Dodge Rift Cleave into the unmarked lane, move between the staggered Meteor Crown impacts, and shield when Singularity marks all three lanes. Choose **Easy**, **Normal**, or **Hard** in the boss build screen. Difficulty scales boss health, damage, and attack timing. Waves has a separate difficulty setting and high scores.
+Each power-up shortens recovery and makes attacks stronger. The Colossus can't be interrupted mid-windup, and stuns and delays take at most one second off its recovery. After any interrupt, an enemy resists further interrupts for five seconds. Dodge Rift Cleave into the unmarked lane, move between the staggered Meteor Crown impacts, and shield when Singularity marks all three lanes. Choose **Easy**, **Normal**, or **Hard** in the boss build screen. Difficulty scales boss health, damage, and attack timing. Waves has a separate difficulty setting and high scores.
 
 ## Play on iPhone
 1. Open the HTTPS GitHub Pages site in Safari. Use **Graphics → Auto** for the first match. If the view stutters, try **Low** or **Classic 2D**. The match and controls carry over.
@@ -43,7 +43,7 @@ Experimental gestures are isolated from combat. Lite remains the default, with F
 
 In Waves, earn **3 Spirits per clear**, plus **1** for each Caster or Charger, **2** for a Heavy, and **7** for a Guardian. Tap the **Spirits** counter to pause and open the shop. The shop also appears after even waves and guardians. The skill chart shows your current rank and how many ranks remain. Repeatable skills show your progress toward affording the next purchase. Use **View stats** to check health, spell damage, and run totals. Buy multiple upgrades or leave and save your balance. Spirits and purchases reset each run.
 
-Standard blessings start at 8–12 Spirits, and repeat purchases cost 3 more each time. Special Level 2 costs 20 Spirits and the Level 3 ultimate costs 50. Specials still need full charge. Higher levels also transform the arena for longer after a cast, with changes to the sky, floor, lighting, and elemental scenery.
+Standard blessings start at 8–12 Spirits, and repeat purchases cost 3 more each time. Arcane Force caps at 8 ranks, Vital Heart at 6 and Elemental Focus at 3. Basic spells build special charge at the same rate per second for every element and casting speed. Waves grow tougher without limit: enemy health compounds after wave 25, and enemy damage rises after wave 10. Special Level 2 costs 20 Spirits and the Level 3 ultimate costs 50. Specials still need full charge. Higher levels also transform the arena for longer after a cast, with changes to the sky, floor, lighting, and elemental scenery.
 
 | Element | Level 2 | Level 3 |
 |---|---|---|

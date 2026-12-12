@@ -594,7 +594,7 @@ def play_with_touch(browser, base, errors):
     page.locator('#viewStats').tap()
     expect(page.locator('#shopStats')).to_be_visible()
     expect(page.locator('#statsWave')).to_have_text('2 cleared')
-    expect(page.locator('#statsDamage')).to_have_text('22')
+    expect(page.locator('#statsDamage')).to_have_text('24')
     expect(page.locator('#statsSpecial')).to_have_text('Flame Wave · Lv. 1')
     wait_game(page, 'state === "upgrade" && game.wave === 2 && game.upgrades === 0')
     page.keyboard.press('Escape')
@@ -647,10 +647,10 @@ def verify_elements(browser, base):
       }));
     }""")
     assert results == {
-        'fire': [[22, True, False, 0], 0, 0, 70, 40, True, 5, 0],
+        'fire': [[24, True, False, 0], 0, 0, 70, 40, True, 5, 0],
         'water': [[17, False, True, 0], 0, 0, 70, 40, False, 0, 5],
-        'earth': [[31, False, False, 0], 0, 0, 78, 100, True, 0, 0],
-        'lightning': [[15, False, False, 7], 0, 0, 70, 40, False, 0, 0],
+        'earth': [[31, False, False, 0], 0, 0, 76, 100, True, 0, 0],
+        'lightning': [[14, False, False, 5], 0, 0, 70, 40, False, 0, 0],
     }, results
     page.close()
 
@@ -719,7 +719,7 @@ def verify_special_upgrades(browser, base):
     assert results == {
         'fire': [[72, 7, 0, 0, 40, 20], [84, 9, 0, 0, 40, 20]],
         'water': [[72, 0, 7, 3.7, 40, 20], [84, 0, 9, 4.5, 40, 20]],
-        'earth': [[94, 0, 0, 0, 54, 100], [110, 0, 0, 0, 62, 100]],
+        'earth': [[94, 0, 0, 0, 50, 100], [110, 0, 0, 0, 54, 100]],
         'lightning': [[58, 0, 0, 3, 40, 20], [68, 0, 0, 4, 40, 20]],
     }, results
     page.close()
@@ -880,9 +880,9 @@ def verify_spirit_buddies(browser, base):
       }));
     }""")
     assert results == {
-        'cinderfox': [2.2, 25.3, 50, [48, 0, 0], [3.5, 0, False]],
-        'moonjelly': [2.86, 22, 50, [28, 28, 28], [0, 4, False]],
-        'thornback': [2.2, 22, 41, [34, 34, 0], [0, 0, True]],
+        'cinderfox': [2.2, 27.6, 50, [48, 0, 0], [3.5, 0, False]],
+        'moonjelly': [2.86, 24, 50, [28, 28, 28], [0, 4, False]],
+        'thornback': [2.2, 24, 41, [34, 34, 0], [0, 0, True]],
     }, results
     page.evaluate("""async () => {
       const {getGameState, update} = await import('/src/game.js');
@@ -997,9 +997,9 @@ def verify_buddy_upgrades(browser, base):
       });
     }""")
     assert results == [
-        [3.3, 22, 50, 52, 9, 0, 5.2, False, 0],
-        [2.2, 27.5, 50, 84, 6, 5.5, 0, False, 0],
-        [2.2, 22, 37, 60, 10, 0, 0, True, 2.5],
+        [3.3, 24, 50, 52, 9, 0, 5.2, False, 0],
+        [2.2, 30, 50, 84, 6, 5.5, 0, False, 0],
+        [2.2, 24, 37, 60, 10, 0, 0, True, 2.5],
     ], results
     page.evaluate("async () => (await import('/src/game.js')).playerActions.start()")
     wait_game(page, 'game.buddy === null && game.buddyLevel === 0')
@@ -1108,11 +1108,11 @@ def verify_boss_awakenings(browser, base):
     expect(page.locator('#difficulty')).to_be_hidden()
     assert page.locator('#bossDifficulty option').all_text_contents() == ['Easy', 'Normal', 'Hard']
     page.locator('#bossDifficulty').select_option('easy')
-    expect(page.locator('#bossDifficultyDetail')).to_contain_text('820 HP')
+    expect(page.locator('#bossDifficultyDetail')).to_contain_text('2,000 HP')
     page.locator('#bossDifficulty').select_option('hard')
-    expect(page.locator('#bossDifficultyDetail')).to_contain_text('1,320 HP')
+    expect(page.locator('#bossDifficultyDetail')).to_contain_text('3,400 HP')
     page.locator('#leaveShop').tap()
-    wait_game(page, "game.bossDifficulty === 'hard' && game.enemies[0].max === 1320")
+    wait_game(page, "game.bossDifficulty === 'hard' && game.enemies[0].max === 3400")
     opening = page.evaluate("""async () => {
       const {playerActions} = await import('/src/game.js');
       const {game} = inspectGame(), boss = game.enemies[0];
@@ -1151,7 +1151,7 @@ def verify_boss_awakenings(browser, base):
     expect(page.locator('#bossHealth')).to_be_visible()
     page.evaluate('() => { inspectGame().game.hp = 0; }')
     page.locator('#retry').tap()
-    wait_game(page, "game.enemies[0].phase === 1 && game.enemies[0].max === 1320 && !game.bossAwakening")
+    wait_game(page, "game.enemies[0].phase === 1 && game.enemies[0].max === 3400 && !game.bossAwakening")
     page.close()
 
 

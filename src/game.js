@@ -1,4 +1,4 @@
-import { recordBlend, recordBossImpact, recordBuddyAttack, recordChain, recordSpecial } from './presentation.js';
+import { recordBlend, recordBossImpact, recordBuddyAttack, recordChain, recordImpact, recordMoment, recordSpecial } from './presentation.js';
 import { createGameAudio } from './audio.js';
 import { BLENDS, BLEND_WAVE, BLEND_COOLDOWN, blendDamage, blendOptions, blendVictims, selectBlend } from './blends.js';
 import { BUDDIES, BUDDY_WAVE, buddyAttackSummary, buddyProfile, buddyTargets, chooseBuddy } from './buddies.js';
@@ -169,8 +169,12 @@ function spawn() {
   let occupied = new Set(g.enemies.map(e => e.lane)), free = [0, 1, 2].filter(i => !occupied.has(i));
   if (!free.length) return false;
   let lane = type === 'guardian' ? 1: free[Math.floor(Math.random()*free.length)];
-  let hp = Math.round(((type === 'guardian' ? 220: type === 'heavy' ? 86: type === 'charger' ? 48: 38)+Math.min(g.wave-1, 25)*(type === 'guardian' ? 20: 6))*D[difficulty].hp);
-  g.enemies.push({ lane, x: lanes[lane], y: type === 'guardian' ? 155: type === 'heavy' ? 153: type === 'charger' ? 173: 135, hp, max: hp, type, wind: 0, timer: rnd(1.2, 2.1), target: 1, targets: [], burn: 0, slow: 0, flash: 0 });
+  // Linear growth, then +4% compounding per wave after wave 25 so endless runs end.
+  const late = Math.pow(1.04, Math.max(0, g.wave - 25));
+  let hp = Math.round(((type === 'guardian' ? 220: type === 'heavy' ? 86: type === 'charger' ? 48: 38)+(g.wave-1)*(type === 'guardian' ? 20: 6))*D[difficulty].hp*late);
+  const y = type === 'guardian' ? 155: type === 'heavy' ? 153: type === 'charger' ? 173: 135;
+  recordMoment(g, 'spawn', lanes[lane], y, type);
+  g.enemies.push({ lane, x: lanes[lane], y, hp, max: hp, type, wind: 0, timer: rnd(1.2, 2.1), target: 1, targets: [], burn: 0, slow: 0, flash: 0 });
   return true
 }
 
@@ -212,12 +216,15 @@ function hurt(e, d, kind = chosen, quiet = false) {
   }
   if (e.hp <= 0) {
     g.enemies = g.enemies.filter(x => x !== e);
+    recordMoment(g, 'kill', e.x, e.y, e.type);
+    audio.kill(e.type);
     g.combo++;
+    if ([5, 10, 20, 30, 50].includes(g.combo)) audio.combo(g.combo);
     g.kills++;
     if (g.mode === 'boss') g.shots = g.shots.filter(shot => shot.kind !== 'enemy');
     else g.spirits += enemySpirits(e.type);
     g.score += 100+Math.min(g.combo-1, 10)*10+(e.type === 'guardian' ? 650: e.type === 'heavy' ? 50: 0);
-    gainCharge(12);
+    gainCharge(8);
     fx(e.x, e.y, E[kind].color, 25);
     tone(e.type === 'guardian' ? 180: 520, .13)
   }
@@ -236,6 +243,20 @@ function awaken(enemy) {
   say(`${BOSS_NAME} is transforming into ${form.name}.`);
   audio.spell(shift.phase === 2 ? ['earth', 'fire'] : ['lightning', 'water'], 'special');
   return true;
+}
+
+// The Rift Colossus cannot be interrupted mid-windup and only loses up to a second of recovery.
+// After an interrupt, enemies resist further interrupts for 5 s, so stuns can't chain forever.
+function interrupt(enemy, delay) {
+  if (enemy.stunGuard > 0) return;
+  if (enemy.type === 'colossus') {
+    if (enemy.wind <= 0) enemy.timer = Math.max(enemy.timer, Math.min(delay, 1));
+    enemy.stunGuard = 5;
+    return;
+  }
+  enemy.wind = 0;
+  enemy.timer = Math.max(enemy.timer, delay);
+  enemy.stunGuard = 5;
 }
 
 function moveToLane(next) {
@@ -280,15 +301,12 @@ function act(a) {
       hurt(t, special.damage * (1 + g.mastery * .15));
       if (special.slow) t.slow = special.slow;
       if (special.burn) t.burn = special.burn;
-      if (special.delay) {
-        t.wind = 0;
-        t.timer = special.delay;
-      }
+      if (special.delay) interrupt(t, special.delay);
     }
     if (special.heal) {
       g.shield = 100;
       g.shieldLock = 0;
-      g.hp = Math.min(g.maxHp, g.hp + special.heal + g.mastery * 3);
+      g.hp = Math.min(g.maxHp, g.hp + special.heal + g.mastery * 2);
     }
     g.shots = g.shots.filter(s => s.kind !== 'enemy');
     fx(g.x, py, e.color, 45);
@@ -310,10 +328,7 @@ function castBlend(g) {
     hurt(enemy, blendDamage(blend, enemy, enemy === primary), chosen);
     if (blend.burn) enemy.burn = Math.max(enemy.burn || 0, blend.burn);
     if (blend.slow) enemy.slow = Math.max(enemy.slow || 0, blend.slow);
-    if (blend.delay) {
-      enemy.wind = 0;
-      enemy.timer = Math.max(enemy.timer, blend.delay);
-    }
+    if (blend.delay) interrupt(enemy, blend.delay);
   }
   if (blend.shield) {
     g.shield = Math.min(100, g.shield + blend.shield);
@@ -370,10 +385,7 @@ function advanceBuddy(g, dt) {
     hurt(enemy, buddy.damage, buddy.element);
     if (buddy.burn) enemy.burn = Math.max(enemy.burn, buddy.burn);
     if (buddy.slow) enemy.slow = Math.max(enemy.slow, buddy.slow);
-    if (buddy.delay) {
-      enemy.wind = 0;
-      enemy.timer = Math.max(enemy.timer, buddy.delay);
-    }
+    if (buddy.delay) interrupt(enemy, buddy.delay);
   }
   audio.spell([buddy.element], 'spirit');
   say(`${buddy.name} used ${buddy.attack}!`);
@@ -388,15 +400,18 @@ function impact(s) {
     // Resolve the shot with the element it was cast with, not the current selection.
     const element = s.element;
     const power = g.power * (buddy?.spellPower ?? 1);
+    recordImpact(g, element, t.x, t.y);
     hurt(t, E[element].damage * power, element);
     audio.spell([element], 'impact');
-    gainCharge(8);
+    // Charge per second, not per hit: fast casters and Quick Casting no longer multiply special uptime.
+    gainCharge(5 * E[element].cd * g.haste / .5);
     if (element === 'fire') t.burn = 2.2+g.mastery*.5;
     if (element === 'water') t.slow = 2.4+g.mastery*.7;
     if (element === 'lightning') {
-      for (const other of g.enemies.filter(x => x !== t).slice(0, g.mastery >= 2 ? 2: 1)) {
+      for (const other of g.enemies.filter(x => x !== t).slice(0, g.mastery >= 3 ? 2: 1)) {
         recordChain(g, t, other);
-        hurt(other, (7+g.mastery*3)*power, 'lightning');
+        recordImpact(g, 'lightning', other.x, other.y, true);
+        hurt(other, (5+g.mastery*2)*power, 'lightning');
       }
     }
     return
@@ -417,7 +432,8 @@ function impact(s) {
       gainCharge(16);
       g.blockAge = 99;
       float(g.x, py-55, 'PERFECT +75', '#ffe4a4');
-      tone(780, .15);
+      recordMoment(g, 'perfect', g.x, py, chosen);
+      audio.perfect();
       fx(g.x, py-30, e.color, 18);
       return
     }
@@ -488,9 +504,10 @@ function update(dt) {
   for (const t of [...g.enemies]) {
     t.flash = Math.max(0, t.flash-dt);
     t.slow = Math.max(0, t.slow-dt);
+    t.stunGuard = Math.max(0, (t.stunGuard || 0)-dt);
     if (t.burn > 0) {
       t.burn -= dt;
-      hurt(t, (5+g.mastery*2)*dt, 'fire', true);
+      hurt(t, (7+g.mastery*2.5)*dt, 'fire', true);
       if (g.bossAwakening) { hud(); return; }
       if (!g.enemies.includes(t)) continue
     }
@@ -506,12 +523,13 @@ function update(dt) {
     if (t.wind > 0) {
       t.wind -= dt;
       if (t.wind <= 0) {
-        let d = t.type === 'guardian' ? 31: t.type === 'heavy' ? 25: t.type === 'charger' ? 21: 15;
+        // Late waves hit harder: +2% per wave after wave 10, up to double damage.
+        let d = (t.type === 'guardian' ? 31: t.type === 'heavy' ? 25: t.type === 'charger' ? 21: 15) * Math.min(2, 1 + Math.max(0, g.wave - 10) * .02);
         for (const lane of t.targets) g.shots.push({ kind: 'enemy', x: t.x, y: t.y+18, tx: lanes[lane], ty: py-25, lane, damage: d, life: 0, duration: t.type === 'charger'?.36: .72, attack: t.type });
-        t.timer = rnd(1.7, 2.9)/(Math.min(1.7, 1+(g.wave-1)*.06)*D[difficulty].pace)
+        t.timer = rnd(1.7, 2.9)/(Math.min(2.2, 1+(g.wave-1)*.05)*D[difficulty].pace)
       }
     } else {
-      t.timer -= dt*(t.slow > 0?.48: 1);
+      t.timer -= dt*(t.slow > 0?.65: 1);
       if (t.timer <= 0) {
         // windMax lets renderers ease the windup pose from 0 to 1 over the real duration.
         t.wind = t.windMax = t.type === 'charger'?.65: t.type === 'guardian' ? 1.15: .8;
@@ -558,7 +576,8 @@ function update(dt) {
       g.hp = Math.min(g.maxHp, g.hp+12);
       g.breakTimer = 1.4;
       say(`Wave cleared! +12 health · +${waveSpirits} Spirits.`);
-      tone(660, .18)
+      tone(660, .18);
+      audio.cheer();
     }
     g.breakTimer -= dt;
     if (g.breakTimer <= 0) {
@@ -783,9 +802,17 @@ function setWidth(node, value) {
   if (node.style.width !== value) node.style.width = value;
 }
 
+function musicLevel(g) {
+  if (state !== 'play' || !soundOn) return 0;
+  const danger = g.hp < g.maxHp * .3 ? .2 : 0;
+  if (g.mode === 'boss') return .55 + ((g.enemies[0]?.phase ?? 1) - 1) * .2 + danger;
+  return .2 + Math.min(.6, g.wave * .03) + danger;
+}
+
 function hud() {
-  if (!game) return;
+  if (!game) { audio.setMusic(0); return; }
   let g = game;
+  audio.setMusic(musicLevel(g));
   const boss = g.mode === 'boss' ? g.enemies[0] : null;
   const bossMode = g.mode === 'boss';
   const awakening = g.bossAwakening;
@@ -902,6 +929,7 @@ function pause() {
 function menu(main = false) {
   state = main ? 'mode' : 'menu';
   game = null;
+  audio.setMusic(0);
   $('modeMenu').hidden = !main;
   $('menu').hidden = main;
   $('end').hidden = true;

@@ -1,4 +1,4 @@
-import { specialEvent } from '../presentation.js';
+import { recentMoments, specialEvent } from '../presentation.js';
 import { BOSS_FORMS, bossAppearance } from '../boss.js';
 import { awakeningShot, bossAtmosphere } from '../boss-cinematic.js';
 import { healthPercent } from '../combat-display.js';
@@ -52,11 +52,12 @@ function labelLayer(T, container) {
     container.append(element);
     return element;
   });
-  function project(label, camera, x, y, z, opacity) {
+  function project(label, camera, x, y, z, opacity, scale = 1) {
     point.set(x, y, z).project(camera);
     label.hidden = point.z < -1 || point.z > 1 || Math.abs(point.x) > 1.02 || Math.abs(point.y) > 1.02;
     if (label.hidden) return;
-    label.style.transform = `translate3d(${(point.x * .5 + .5) * width}px,${(.5 - point.y * .5) * height}px,0) translate(-50%,-50%)`;
+    label.style.transform = `translate3d(${(point.x * .5 + .5) * width}px,${(.5 - point.y * .5) * height}px,0) translate(-50%,-50%)`
+      + (scale === 1 ? '' : ` scale(${scale.toFixed(2)})`);
     label.style.opacity = opacity;
   }
   return {
@@ -85,8 +86,12 @@ function labelLayer(T, container) {
         if (label.textContent !== contents) label.textContent = contents;
         label.style.color = text.c;
         const ally = text.y > 220;
-        project(label, camera, worldX(text.x), (ally ? 2.55 : 3.45) + (1 - text.life / .8) * .85,
-          ally ? PLAYER_Z : worldZ(text.y + 30), Math.min(1, text.life * 3.1));
+        // Numbers pop in, then settle; bigger hits print bigger.
+        const value = typeof text.t === 'number' ? text.t : 0;
+        const weight = value >= 80 ? 1.45 : value >= 40 ? 1.2 : 1;
+        const pop = 1 + Math.max(0, text.life - .65) * 5;
+        project(label, camera, worldX(text.x), (ally ? 2.55 : 3.95) + (1 - text.life / .8) * .85,
+          ally ? PLAYER_Z : worldZ(text.y + 30), Math.min(1, text.life * 3.1), weight * pop);
       });
     },
     dispose() { container.replaceChildren(); }
@@ -145,6 +150,20 @@ export function createThreeRenderer(T, canvas, labels) {
     let budget = 0, aspect = 2, scale = 1, nextRender = 0, trackingBudget = false;
     let lastRender = -Infinity, previousRender, measured = 0, yieldToTracking = false;
     let lastTrackingScale = -Infinity;
+    let excitement = 0, lastExcite;
+
+    // How loudly the stands react: wave clears, specials, wins and big kills.
+    function crowdTarget(game, state) {
+      if (!game || (state === 'end' && !game.won)) return 0;
+      if (game.won || game.breakTimer > 0) return 1;
+      let target = game.specialFx > 0 ? .85 : 0;
+      for (const moment of recentMoments(game)) {
+        const age = game.time - moment.time;
+        if (moment.kind !== 'kill' || age < 0 || age > .9) continue;
+        target = Math.max(target, moment.type === 'guardian' || moment.type === 'colossus' ? 1 : .45);
+      }
+      return target;
+    }
     observer = new ResizeObserver(() => { resize = true; });
     observer.observe(canvas);
 
@@ -269,6 +288,29 @@ export function createThreeRenderer(T, canvas, labels) {
         camera.lookAt(aspect >= 1.15 ? -.95 : 0, aspect >= 1.15 ? 1.65 : .2, .3);
       } else {
         camera.position.set(Math.sin(time * 83) * shake, 5.85 + Math.cos(time * 63) * shake, viewBack);
+        const game = snapshot.game;
+        if (!settings.reduced && game && !shot) {
+          // Wave intro: start high and wide, then settle into the combat view over one second.
+          if (game.waveText > 1) {
+            const s = Math.min(1, game.waveText - 1);
+            const ease = s * s * (3 - 2 * s);
+            camera.position.y += ease * 2.1;
+            camera.position.z += ease * 3.2;
+            camera.position.x += Math.sin(ease * Math.PI) * 1.4;
+          }
+          // Impact punch: a short dolly toward the arena on kills and perfect blocks.
+          if (settings.shake) {
+            let punch = 0;
+            for (const moment of recentMoments(game)) {
+              const age = game.time - moment.time;
+              if (age < 0 || age > .2 || moment.kind === 'spawn') continue;
+              const strength = moment.kind === 'perfect' ? .55 : moment.type === 'guardian' || moment.type === 'colossus' ? .7 : .3;
+              punch = Math.max(punch, strength * (1 - age / .2) ** 2);
+            }
+            camera.position.z -= punch;
+            camera.position.y -= punch * .25;
+          }
+        }
         if (shot) {
           const z = worldZ(snapshot.game.enemies[0].y);
           camera.position.x += shot.side;
@@ -358,7 +400,10 @@ export function createThreeRenderer(T, canvas, labels) {
         bossWorld.update(world, activeTime + bossSceneTime + (bossAwakening?.elapsed ?? 0),
           tier, settings.reduced, boss ? worldZ(boss.y) : 0);
       } else bossWorld.update(null);
-      arena.animate(settings.reduced ? 0 : activeTime, tier, settings.reduced);
+      const step = lastExcite === undefined ? 0 : Math.min(.1, seconds - lastExcite);
+      lastExcite = seconds;
+      excitement += (crowdTarget(snapshot.game, snapshot.state) - excitement) * Math.min(1, step * 4);
+      arena.animate(settings.reduced ? 0 : activeTime, tier, settings.reduced, excitement);
       syncPlayer(seconds, snapshot, settings);
       syncEnemies(snapshot.game, !settings.reduced, snapshot.game?.won ? seconds - endTime : 0);
       rigs.begin();
