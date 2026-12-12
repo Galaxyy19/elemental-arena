@@ -163,3 +163,94 @@ main:has(.game-screen[data-versus]) > .details,
   .versus-setup .versus-panel h2 { font-size: 20px; }
   .versus-setup .versus-panel p { margin: 3px 0 5px; }
 }
+
+#versusCamera[hidden], .dual-motion[hidden], .dual-preview[hidden] { display: none; }
+.dual-motion {
+  position: absolute;
+  inset: auto auto 0 0;
+  width: 2px;
+  height: 2px;
+  overflow: hidden;
+  opacity: .01;
+  pointer-events: none;
+}
+.dual-motion[data-open] {
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: safe center;
+  padding: 7px;
+  width: auto;
+  height: auto;
+  opacity: 1;
+  pointer-events: auto;
+  background: #10151bef;
+}
+.dual-shell {
+  width: min(100%, 620px);
+  max-height: 100%;
+  padding: 8px 11px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid #52606e;
+  border-radius: 8px;
+  background: #19212b;
+  color: #edf2f5;
+}
+.dual-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.dual-heading h2 { margin: 0; font-size: clamp(15px, 3vw, 21px); }
+.dual-camera-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; font-size: 12px; }
+.dual-shell button, .dual-shell select { min-height: 44px; font-size: 12px; }
+.dual-shell p { margin: 6px 0; color: #d4dde5; font-size: 12px; }
+.dual-preview {
+  position: relative;
+  width: min(100%, 260px);
+  aspect-ratio: 4 / 3;
+  margin: 6px auto;
+  overflow: hidden;
+  border: 1px solid #52606e;
+  border-radius: 5px;
+  background: #10151a;
+}
+.dual-preview :is(video, canvas, .dual-zones) { position: absolute; inset: 0; width: 100%; height: 100%; }
+.dual-preview video { object-fit: fill; }
+.dual-preview canvas, .dual-zones { pointer-events: none; }
+.dual-mirrored { transform: scaleX(-1); }
+.dual-private { opacity: 0; }
+.dual-zones span {
+  position: absolute;
+  inset-block: 0;
+  padding-top: 4px;
+  border-inline: 1px dashed #f3f5ffc0;
+  color: #f6f7fc;
+  text-shadow: 0 1px 4px #000;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 750;
+}
+.dual-player-status { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; }
+.dual-player-status span { color: var(--team); }
+@media (max-width: 600px), (max-height: 500px) and (orientation: landscape) {
+  .dual-motion[data-open] {
+    position: fixed;
+    padding: max(5px, env(safe-area-inset-top)) max(9px, env(safe-area-inset-right))
+      max(5px, env(safe-area-inset-bottom)) max(9px, env(safe-area-inset-left));
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .dual-shell {
+    width: min(100%, 710px);
+    display: grid;
+    grid-template-columns: minmax(150px, 39%) minmax(0, 1fr);
+    gap: 4px 12px;
+    align-items: center;
+  }
+  .dual-heading, .dual-heading + p, .dual-camera-actions { grid-column: 1 / -1; }
+  .dual-preview:not([hidden]) {
+    grid-column: 1;
+    grid-row: 4 / span 3;
+    width: min(100%, 224px);
+  }
+  .dual-preview:not([hidden]) ~ * { grid-column: 2; }
+  .dual-shell p { margin-block: 2px; }
+}
