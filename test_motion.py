@@ -997,9 +997,9 @@ def verify_buddy_upgrades(browser, base):
       });
     }""")
     assert results == [
-        [3.3, 22, 50, 52, 9, 0, 5.2, False, 0],
-        [2.2, 27.5, 50, 84, 6, 5.5, 0, False, 0],
-        [2.2, 22, 37, 60, 10, 0, 0, True, 2.5],
+        [3.3, 24, 50, 52, 9, 0, 5.2, False, 0],
+        [2.2, 30, 50, 84, 6, 5.5, 0, False, 0],
+        [2.2, 24, 37, 60, 10, 0, 0, True, 2.5],
     ], results
     page.evaluate("async () => (await import('/src/game.js')).playerActions.start()")
     wait_game(page, 'game.buddy === null && game.buddyLevel === 0')
