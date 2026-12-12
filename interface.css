@@ -319,7 +319,7 @@ main:has(#modeMenu:not([hidden])) > .details { display: none; }
   border-radius: 50%;
   background: var(--panel);
 }
-button.skill-row:enabled:hover, button.skill-row.motion-selected { background: #2b3533; }
+button.skill-row.motion-selected { background: #2b3533; }
 button.skill-row:disabled { opacity: 1; }
 .skill-name span { color: #b4c4bf; font-weight: 550; }
 .skill-row .shop-price {
@@ -329,7 +329,7 @@ button.skill-row:disabled { opacity: 1; }
   text-align: right;
 }
 .skill-row .shop-shortfall { display: block; font-size: 10px; line-height: 1.1; }
-.skill-row:not(:disabled):is(:hover, :focus-visible) .shop-price { color: #fff3dc; }
+.skill-row:not([aria-disabled]):focus-visible .shop-price { color: #fff3dc; }
 .skill-progress {
   grid-column: 1 / -1;
   display: grid;
@@ -558,3 +558,87 @@ button.skill-row:disabled { opacity: 1; }
   #waveBanner small { font-size: 9px; letter-spacing: .2em; }
   #waveBanner span { display: none; }
 }
+
+/* ---- Spirit Shop: clear cards, stable rows, honest highlights ---------------------------- */
+/* Rows are cards. Only a real mouse hover, keyboard focus or the camera selection highlights
+   one; touch never leaves a sticky highlight on a row the player didn't choose. */
+#upgrade .skill-chart { padding-left: 0; }
+#upgrade .skill-chart::before, #upgrade .skill-row::before { display: none; }
+#upgrade .skill-chart, #upgrade .shop-rewards { display: grid; gap: 6px; }
+#upgrade .skill-row, #upgrade .shop-rewards > button {
+  --accent-line: var(--skill-color, var(--buddy-color, var(--blend-color, #9ecab8)));
+  min-height: 58px;
+  padding: 9px 11px 9px 13px;
+  background: #212827;
+  border: 1px solid #39443f;
+  border-radius: 10px;
+  box-shadow: inset 3px 0 0 var(--accent-line);
+  font-size: 14px;
+  line-height: 1.25;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  scroll-margin-block: 8px;
+  transition: background-color .12s, border-color .12s;
+}
+#upgrade .skill-name, #upgrade:not([data-build]) .shop-rewards > button strong { font-size: 14.5px; font-weight: 800; }
+#upgrade .skill-row small, #upgrade:not([data-build]) .shop-rewards > button small { font-size: 12.5px; line-height: 1.35; color: #cfd8d4; }
+/* Boss builds keep Codex's compact choice type so three cards fit across a phone. */
+#upgrade[data-build] .shop-rewards > button { min-height: 44px; padding: 7px 8px 7px 10px; font-size: 12px; }
+#upgrade .skill-compare b { font-size: 13px; }
+/* Price as a pill on the right. The price column spans the name and progress lines and
+   always reserves the "Need N more" line, so rows keep the same height when you can no
+   longer afford them. */
+#upgrade .skill-row .shop-price {
+  grid-row: 1 / span 2; grid-column: -2;
+  display: grid; justify-items: end; align-content: start; gap: 3px;
+  color: #ffe1a6; font-size: 12px;
+}
+#upgrade .shop-rewards > button .shop-price {
+  padding: 3px 10px; border-radius: 999px; background: #3b3024; border: 1px solid #8a6a43; color: #ffe1a6; font-size: 12px;
+}
+#upgrade .skill-row .shop-cost { padding: 3px 10px; border-radius: 999px; background: #3b3024; border: 1px solid #8a6a43; }
+#upgrade .skill-row .shop-shortfall {
+  display: block; min-height: 14px; font-size: 11px; font-weight: 700; color: #ffb59d; line-height: 14px;
+}
+/* Can't afford: muted card and price, still readable. */
+#upgrade .skill-row.skill-short { background: #1b2120; box-shadow: inset 3px 0 0 #4a5551; }
+#upgrade .skill-row.skill-short .skill-name { color: #bcc6c2; }
+#upgrade .skill-row.skill-short:not(.skill-max) .shop-cost { background: #262c2b; border-color: #4a5551; color: #aeb7b3; }
+/* Maxed: a quiet green badge. */
+#upgrade .skill-row.skill-max { background: #1b2120; box-shadow: inset 3px 0 0 #6fc39a; }
+#upgrade .skill-row.skill-max .shop-cost { background: #1f3329; border-color: #4f8a6c; color: #9fe3bd; letter-spacing: .1em; text-transform: uppercase; font-size: 11px; }
+/* Selection: keyboard focus or camera. */
+#upgrade :is(.skill-row, .shop-rewards > button):focus-visible,
+#upgrade :is(.skill-row, .shop-rewards > button).motion-selected {
+  outline: none !important;
+  border-color: #f3d08f;
+  background: #2c3331;
+  box-shadow: inset 3px 0 0 var(--accent-line), 0 0 0 2px #f3d08f66;
+}
+#upgrade :is(.skill-row, .shop-rewards > button):active:not([aria-disabled]) { background: #303936; }
+@media (hover: hover) and (pointer: fine) {
+  #upgrade :is(.skill-row, .shop-rewards > button):not([aria-disabled]):hover { background: #2a3230; border-color: #56625d; }
+}
+/* A short glow on the row you just bought; the wallet pulses with it. */
+#upgrade .skill-row.shop-bought { animation: shop-bought .55s ease-out; }
+@keyframes shop-bought {
+  0% { background: #3d4a35; border-color: #b8e08f; }
+  100% { background: #212827; }
+}
+/* Section headings: small caps labels instead of underlined text. */
+#upgrade .skill-branches h3, #buddyChoicesTitle, #blendChoicesTitle, #buddyOfferTitle {
+  border: 0; padding: 0; margin: 2px 0 7px;
+  font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: #a9b6b1;
+}
+#upgrade .shop-equipped {
+  padding: 8px 11px; border-radius: 10px; background: #1c2a30; border: 1px solid #3c5a66; color: #bfe6f5; font-weight: 650;
+}
+#upgrade .shop-equipped:focus { outline: none; border-color: #f3d08f; }
+.shop-wallet output { font-size: 15px; }
+@media (max-width: 520px) {
+  #upgrade .skill-row, #upgrade:not([data-build]) .shop-rewards > button { font-size: 15px; padding: 10px 11px 10px 13px; }
+  #upgrade .skill-name, #upgrade:not([data-build]) .shop-rewards > button strong { font-size: 15.5px; }
+  #upgrade .skill-row small, #upgrade:not([data-build]) .shop-rewards > button small { font-size: 13px; }
+}
+.stage[data-reduced] #upgrade .skill-row.shop-bought { animation: none; }
+@media (prefers-reduced-motion: reduce) { #upgrade .skill-row.shop-bought { animation: none; } }

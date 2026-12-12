@@ -1172,7 +1172,7 @@ canvas {
   border-bottom: 1px solid #394745;
   border-radius: 0;
 }
-.shop-rewards button:hover { background: #2b3533; }
+@media (hover: hover) and (pointer: fine) { .shop-rewards button:hover { background: #2b3533; } }
 .shop-rewards button:focus-visible, .skill-row:focus-visible { outline-offset: -2px; }
 .shop-rewards small, .skill-row small {
   grid-column: 1 / -1;

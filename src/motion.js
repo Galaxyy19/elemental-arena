@@ -246,8 +246,11 @@ export function createMotionControls(actions, getGameState) {
     }
   }
 
+  // Every visible shop row, in order. Unavailable rows stay in the list so the selection
+  // keeps its place after a purchase, but stepping skips over them.
   function shopChoices() {
-    const offers = $('shopBrowse').hidden ? [] : $('upgrades').querySelectorAll('button:not(:disabled)');
+    const offers = $('shopBrowse').hidden ? [] : [...$('upgrades').querySelectorAll('button:not(:disabled)')]
+      .filter(button => !button.closest('[hidden]'));
     if (!$('buildActions').hidden) {
       const elements = $('shopBrowse').hidden ? [] : $('choices').children;
       return [...elements, ...offers, $('buildReset'), $('buildBack'), $('viewStats'), $('leaveShop')];
@@ -285,6 +288,10 @@ export function createMotionControls(actions, getGameState) {
       if (state === 'mode') ($('modeChoices').querySelector('.motion-selected') || $('wavesMode')).click();
       if (state === 'upgrade') {
         const selected = shopChoices().find(button => button.classList.contains('motion-selected'));
+        if (selected?.getAttribute('aria-disabled') === 'true') {
+          feedback('Not enough Spirits for that. Point left or right to pick another.');
+          return;
+        }
         (selected ?? ($('shopStats').hidden ? $('leaveShop') : $('viewStats'))).click();
       }
       if (state === 'menu' || state === 'end') {
@@ -304,7 +311,11 @@ export function createMotionControls(actions, getGameState) {
       const selected = buttons.findIndex(button => button.classList.contains('motion-selected'));
       menuIndex = selected < 0 ? (state === 'mode' ? 0 : buttons.length - 1) : selected;
     }
-    menuIndex = (menuIndex + (accepted === 'left' ? -1 : 1) + buttons.length) % buttons.length;
+    const step = accepted === 'left' ? -1 : 1;
+    const usable = button => button.getAttribute('aria-disabled') !== 'true';
+    if (!buttons.some(usable)) return;
+    do menuIndex = (menuIndex + step + buttons.length) % buttons.length;
+    while (!usable(buttons[menuIndex]));
     if (state === 'menu') actions.select(buttons[menuIndex].dataset.element);
     buttons.forEach((button, index) => button.classList.toggle('motion-selected', index === menuIndex));
     const selected = buttons[menuIndex];
