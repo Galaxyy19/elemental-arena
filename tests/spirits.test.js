@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spiritOffers, buyWithSpirits, enemySpirits, waveSpirits } from '../src/rules.js';
+import { spiritOffers, spiritSkills, buyWithSpirits, enemySpirits, waveSpirits } from '../src/rules.js';
 import { recordSpecial, specialEvent, specialWorld } from '../src/presentation.js';
 
 test('Spirits can be saved, spent on multiple purchases, and cannot go negative', () => {
@@ -19,8 +19,33 @@ test('Spirits can be saved, spent on multiple purchases, and cannot go negative'
   assert.equal(game.specialLevel, 3);
   assert.equal(game.upgrades, 3);
   assert.equal(spiritOffers(game, 'fire').some(item => item.id === 'special'), false);
-  assert.deepEqual(['caster', 'heavy', 'guardian'].map(enemySpirits), [2, 3, 10]);
-  assert.equal(waveSpirits, 5);
+});
+
+test('Waves pay three Spirits per clear and favor heavy enemies and Guardians', () => {
+  assert.deepEqual(['caster', 'charger', 'heavy', 'guardian'].map(enemySpirits), [1, 1, 2, 7]);
+  assert.equal(3 * enemySpirits('caster') + waveSpirits, 6);
+  assert.equal(enemySpirits('guardian') + waveSpirits, 10);
+});
+
+test('the skill chart retains earned ranks after their last purchase', () => {
+  const game = { spirits: 150, spiritPurchases: {}, upgrades: 0, specialLevel: 3,
+    buddy: 'moonjelly', buddyLevel: 3, power: 1, haste: 1, guard: 1, mastery: 4 };
+  const skills = () => new Map(spiritSkills(game, 'fire').map(skill => [skill.id, skill]));
+  for (const [id, level] of [['special', 3], ['buddy', 3], ['mastery', 4]]) {
+    assert.equal(skills().get(id).level, level);
+    assert.equal(skills().get(id).max, level);
+    assert.equal(skills().get(id).offer, undefined);
+  }
+  assert.equal(skills().get('power').max, undefined);
+  assert.equal(buyWithSpirits(game, 'fire', 'power'), true);
+  assert.equal(skills().get('power').level, 1);
+  assert.equal(skills().get('power').offer.cost, 11);
+  for (const id of ['haste', 'guard']) {
+    game.spirits = 150;
+    for (let rank = 0; rank < 5; rank++) assert.equal(buyWithSpirits(game, 'fire', id), true);
+    assert.equal(skills().get(id).level, skills().get(id).max);
+    assert.equal(skills().get(id).offer, undefined);
+  }
 });
 
 test('higher tiers transform the environment more strongly and for longer than the attack', () => {

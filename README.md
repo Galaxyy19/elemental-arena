@@ -41,7 +41,7 @@ Experimental gestures are isolated from combat. Lite remains the default, with F
 
 ## Spirit Shop
 
-Earn Spirits by defeating enemies and clearing waves. Tap the **Spirits** counter to pause combat and open the shop. The shop also appears after even waves and guardians. Use **View stats** to check your current health, spell damage, special level, and run totals before buying or moving on. Buy multiple upgrades or leave and save your balance. Spirits and purchases reset each run.
+In Waves, earn **3 Spirits per clear**, plus **1** for each Caster or Charger, **2** for a Heavy, and **7** for a Guardian. Tap the **Spirits** counter to pause and open the shop. The shop also appears after even waves and guardians. The skill chart shows your current rank and how many ranks remain. Repeatable skills show your progress toward affording the next purchase. Use **View stats** to check health, spell damage, and run totals. Buy multiple upgrades or leave and save your balance. Spirits and purchases reset each run.
 
 Standard blessings start at 8–12 Spirits, and repeat purchases cost 3 more each time. Special Level 2 costs 20 Spirits and the Level 3 ultimate costs 50. Specials still need full charge. Higher levels also transform the arena for longer after a cast, with changes to the sky, floor, lighting, and elemental scenery.
 

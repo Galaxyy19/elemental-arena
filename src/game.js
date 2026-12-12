@@ -1,11 +1,12 @@
 import { recordBlend, recordBossImpact, recordBuddyAttack, recordChain, recordSpecial } from './presentation.js';
+import { healthPercent } from './combat-display.js';
 import { createGameAudio } from './audio.js';
 import { BLENDS, BLEND_WAVE, BLEND_COOLDOWN, blendDamage, blendOptions, blendVictims, selectBlend } from './blends.js';
 import { BUDDIES, BUDDY_WAVE, buddyAttackSummary, buddyProfile, buddyTargets, chooseBuddy } from './buddies.js';
 import { BOSS_BUDGET, BOSS_DIFFICULTIES, BOSS_FORMS, BOSS_MOVES, BOSS_NAME,
   beginAwakening, makeColossus, tickColossus } from './boss.js';
 import { $, clamp, lanes, playerY as py } from './shared.js';
-import { E, D, SPECIALS, buyWithSpirits, enemySpirits, spiritOffers, waveSpirits } from './rules.js';
+import { E, D, SPECIALS, buyWithSpirits, enemySpirits, spiritSkills, waveSpirits } from './rules.js';
 let chosen = 'fire', state = 'mode', game = null, held = new Set(), blocks = new Set();
 let shopBetweenWaves = false;
 let bossLoadout;
@@ -590,6 +591,9 @@ function renderSpiritShop(focusId, fromMotion = false) {
   buddies.parentElement.hidden = !game.buddyUnlocked || Boolean(game.buddy);
   buddyOffers.parentElement.hidden = !game.buddy;
   blends.parentElement.hidden = !game.blendUnlocked || Boolean(game.blend);
+  const equipped = $('shopBlendEquipped');
+  equipped.hidden = !game.blend;
+  if (game.blend) setText(equipped, `${BLENDS[game.blend].name} equipped`);
   if (!buddies.parentElement.hidden) {
     for (const [id, buddy] of Object.entries(BUDDIES)) {
       const button = document.createElement('button');
@@ -625,26 +629,35 @@ function renderSpiritShop(focusId, fromMotion = false) {
       blends.append(button);
     }
   }
-  const upgrades = spiritOffers(game, chosen);
-  const rank = $('shopBuddyMax');
-  rank.hidden = !game.buddy || upgrades.some(offer => offer.id === 'buddy');
-  if (!rank.hidden) setText(rank, `${buddyProfile(game).name} · Lv. ${game.buddyLevel} max`);
-  for (const offer of upgrades) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.dataset.upgrade = offer.id;
-    if (offer.color) button.style.setProperty('--buddy-color', offer.color);
-    const shortfall = offer.cost - game.spirits;
-    button.disabled = shortfall > 0;
-    button.innerHTML = `<strong>${offer.name}</strong><span class="shop-price">${offer.cost} Spirits</span><small>${offer.desc}${shortfall > 0 ? ` <span class="shop-shortfall">· Need ${shortfall} more</span>` : ''}</small>`;
-    button.onclick = () => {
-      if (state !== 'upgrade' || !buyWithSpirits(game, chosen, offer.id)) return;
-      if (offer.id === 'buddy') setText($('upgradeIntro'), `${buddyProfile(game).name} reached Lv. ${game.buddyLevel}`);
-      renderSpiritShop(offer.id, button.classList.contains('motion-selected'));
-      hud();
-      tone(550, .18);
-    };
-    (offer.id === 'buddy' ? buddyOffers : offers).append(button);
+  for (const skill of spiritSkills(game, chosen)) {
+    const { id, name, current, level, max, color, offer } = skill;
+    const row = document.createElement(offer ? 'button' : 'div');
+    row.className = 'skill-row';
+    row.dataset.skill = id;
+    if (color) row.style.setProperty('--skill-color', color);
+    const shortfall = offer ? Math.max(0, offer.cost - game.spirits) : 0;
+    const progressValue = max ? level : Math.min(game.spirits, offer.cost);
+    const progressMax = max ?? offer.cost;
+    const progressLabel = max ? `${name} rank ${level} of ${max}` : `Spirits saved for ${name}`;
+    const rank = max ? `${level} / ${max}` : `Lv. ${level}`;
+    const next = offer && (id === 'special' || id === 'buddy') ? `${offer.name} · ` : '';
+    row.innerHTML = `<strong class="skill-name">${name}${current ? ` <span>· ${current}</span>` : ''}</strong>
+      <span class="shop-price">${offer ? `${offer.cost} Spirits` : 'Max'}</span>
+      <span class="skill-progress"><span>${rank}</span><progress value="${progressValue}" max="${progressMax}" aria-label="${progressLabel}"></progress></span>
+      ${offer ? `<small>${next}${offer.desc}${shortfall ? ` <span class="shop-shortfall">· Need ${shortfall} more</span>` : ''}</small>` : ''}`;
+    if (offer) {
+      row.type = 'button';
+      row.dataset.upgrade = id;
+      row.disabled = shortfall > 0;
+      row.onclick = () => {
+        if (state !== 'upgrade' || !buyWithSpirits(game, chosen, id)) return;
+        if (id === 'buddy') setText($('upgradeIntro'), `${buddyProfile(game).name} reached Lv. ${game.buddyLevel}`);
+        renderSpiritShop(id, row.classList.contains('motion-selected'));
+        hud();
+        tone(550, .18);
+      };
+    }
+    (id === 'buddy' ? buddyOffers : offers).append(row);
   }
   const area = $('upgrades');
   const nextFocus = focusId && area.querySelector(`[data-upgrade="${focusId}"]:not(:disabled)`);
@@ -765,6 +778,7 @@ function hud() {
     setText($('bossPhase'), `Phase ${boss.phase} · ${phase}`);
     setText($('bossWarning'), callout ? `${callout.name} · ${callout.cue}` : '');
     if ($('bossHealth').value !== 100 * boss.hp / boss.max) $('bossHealth').value = 100 * boss.hp / boss.max;
+    setText($('bossPercent'), `${healthPercent(boss)}%`);
   }
   setText($('hp'), Math.ceil(g.hp)+'/'+g.maxHp);
   setWidth($('healthBar'), 100*g.hp/g.maxHp+'%');

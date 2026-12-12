@@ -1,6 +1,7 @@
 import { specialEvent } from '../presentation.js';
 import { BOSS_FORMS, bossAppearance } from '../boss.js';
 import { awakeningShot, bossAtmosphere } from '../boss-cinematic.js';
+import { healthPercent } from '../combat-display.js';
 import { createArt } from './art.js';
 import { createBossWorld } from './boss-world.js';
 import { createBuddyArt } from './buddy-art.js';
@@ -38,9 +39,12 @@ function labelLayer(T, container) {
     const label = document.createElement('div');
     label.className = 'combat-label enemy';
     const title = document.createElement('span');
-    const health = document.createElement('meter');
-    health.max = 100;
-    label.append(title, health);
+    title.className = 'enemy-name';
+    const health = document.createElement('span');
+    health.className = 'enemy-percent';
+    const track = document.createElement('span');
+    track.className = 'enemy-track';
+    label.append(title, health, track);
     container.append(label);
     return { label, title, health };
   });
@@ -69,8 +73,13 @@ function labelLayer(T, container) {
         const text = enemy.wind > 0 ? `! ${name}` : name;
         if (title.textContent !== text) title.textContent = text;
         label.dataset.danger = String(enemy.wind > 0);
-        const value = Math.max(0, enemy.hp / enemy.max * 100);
-        if (health.value !== value) health.value = value;
+        const value = healthPercent(enemy);
+        const percent = `${value}%`;
+        if (health.textContent !== percent) {
+          health.textContent = percent;
+          label.style.setProperty('--enemy-hp', percent);
+          label.classList.toggle('enemy-low', value <= 25);
+        }
         project(label, camera, worldX(enemy.x), enemy.type === 'guardian' ? 4.36 : 3.33, worldZ(enemy.y), 1);
       });
       numbers.forEach((label, i) => {
@@ -251,12 +260,17 @@ export function createThreeRenderer(T, canvas, labels) {
       const viewBack = (aspect < 1.05 ? 17.4 : aspect < 1.55 ? 15.2 : 13.5) + (boss ? .85 : 0);
       const shake = !settings.reduced && settings.shake && snapshot.state === 'play'
         ? (snapshot.game?.hit ?? 0) * .22 + (snapshot.game?.specialFx ?? 0) * .078 : 0;
+      const shot = settings.reduced ? null : awakeningShot(snapshot.game?.bossAwakening);
+      const zoom = presentation || shot ? 1 : aspect < 1.55 ? 1.04 : 1.08;
+      if (zoom !== camera.zoom) {
+        camera.zoom = zoom;
+        camera.updateProjectionMatrix();
+      }
       if (presentation) {
         camera.position.set(0, 3.8, aspect >= 1.15 ? 10.8 : 11.6);
         camera.lookAt(aspect >= 1.15 ? -.95 : 0, aspect >= 1.15 ? 1.65 : .2, .3);
       } else {
         camera.position.set(Math.sin(time * 83) * shake, 5.85 + Math.cos(time * 63) * shake, viewBack);
-        const shot = settings.reduced ? null : awakeningShot(snapshot.game.bossAwakening);
         if (shot) {
           const z = worldZ(snapshot.game.enemies[0].y);
           camera.position.x += shot.side;

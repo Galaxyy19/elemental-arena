@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -26,6 +27,45 @@ def wait_renderer(page, mode):
     expect(page.locator('.stage')).to_have_attribute('data-renderer', mode, timeout=20000)
     if mode == '3d':
         page.wait_for_function("Number(document.querySelector('#arena3d').dataset.drawCalls) > 0")
+
+
+def enemy_health(browser, base, errors):
+    context = browser.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=1, has_touch=True)
+    configure(context)
+    page = context.new_page()
+    page.on('pageerror', lambda error: errors.append(str(error)))
+    page.goto(base)
+    wait_renderer(page, '3d')
+    enter_waves(page)
+    inspect(page)
+    page.locator('#start').tap()
+    page.evaluate("""() => {
+      const {game} = inspectGame();
+      game.enemies = [100, 64, 18].map((hp, lane) => ({ hp, max: 100, lane,
+        x: 300 + 180 * lane, y: 135, type: 'caster', wind: 0, timer: 90, targets: [], slow: 0, burn: 0, flash: 0 }));
+      game.spawnLeft = 0;
+      game.waveText = 0;
+    }""")
+    labels = page.locator('.combat-label.enemy:not([hidden])')
+    expect(labels.locator('.enemy-percent')).to_have_text(['100%', '64%', '18%'])
+    expect(labels.nth(2)).to_have_class('combat-label enemy enemy-low')
+    for width, height in [(320, 568), (390, 844), (568, 320), (844, 390)]:
+        page.set_viewport_size({'width': width, 'height': height})
+        page.wait_for_function("""() => {
+          const stage = document.querySelector('.stage').getBoundingClientRect();
+          const boxes = [...document.querySelectorAll('.combat-label.enemy:not([hidden])')]
+            .map(label => label.getBoundingClientRect());
+          return boxes.length === 3 && boxes.every((box, i) => box.left >= stage.left && box.right <= stage.right &&
+            box.top >= stage.top && box.bottom <= stage.bottom && box.width >= 36 &&
+            (i === 0 || box.left >= boxes[i - 1].right));
+        }""")
+        if height < width:
+            check_landscape_layout(page)
+        save(page, f'enemy-health-{width}')
+    page.evaluate('() => { inspectGame().game.enemies[1].hp = .1; }')
+    expect(labels.nth(1).locator('.enemy-percent')).to_have_text('1%')
+    context.close()
+    print('Enemy health labels stayed visible and separate at four phone sizes.', flush=True)
 
 
 def inspect(page):
@@ -279,7 +319,7 @@ def motion(browser, base, errors):
     page.wait_for_timeout(650)
     set_pose(page, 'confirm')
     wait_game(page, "state === 'upgrade' && game.buddy === 'cinderfox'")
-    expect(page.locator('[data-upgrade=buddy]')).to_have_class('motion-selected')
+    expect(page.locator('[data-upgrade=buddy]')).to_have_class(re.compile(r'\bmotion-selected\b'))
     set_pose(page, 'neutral')
     page.wait_for_timeout(650)
     set_pose(page, 'confirm')
@@ -435,12 +475,14 @@ def main():
         if os.environ.get('ARENA_MOTION_ONLY'):
             motion(browser, base, errors)
         elif os.environ.get('ARENA_CAPTURE_ONLY'):
+            enemy_health(browser, base, errors)
             combat(browser, base, errors)
             blends(browser, base, errors)
             spirit_buddies(browser, base, errors)
             boss_battle(browser, base, errors)
         else:
             failures(browser, base)
+            enemy_health(browser, base, errors)
             combat(browser, base, errors)
             blends(browser, base, errors)
             spirit_buddies(browser, base, errors)

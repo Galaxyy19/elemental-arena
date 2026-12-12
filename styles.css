@@ -153,7 +153,8 @@ canvas {
   font-size: clamp(10px, 1.7vw, 13px);
 }
 .boss-hud-heading { display: flex; justify-content: space-between; gap: 5px; }
-.boss-hud progress { width: 100%; height: 6px; accent-color: #ff8dbe; }
+.boss-hud progress { width: 100%; height: 9px; accent-color: #ff8dbe; }
+#bossPercent { color: #ffe2b8; font-variant-numeric: tabular-nums; white-space: nowrap; }
 #bossWarning { color: #ffe5bc; font-weight: 750; }
 #bossWarning:empty { display: none; }
 .boss-cinematic:not([hidden]) {
@@ -645,24 +646,6 @@ canvas {
     visibility: hidden;
   }
 
-  .stage .combat-label.enemy {
-    min-width: 22px;
-    width: 22px;
-    font-size: 10px;
-    line-height: 1;
-  }
-  .stage .combat-label.enemy span {
-    display: none;
-  }
-  .stage .combat-label.enemy[data-danger="true"]::before {
-    content: "!";
-    display: block;
-    margin-bottom: 1px;
-  }
-  .stage .combat-label.enemy meter {
-    height: 4px;
-  }
-
   .panel h2 {
     font-size: 20px;
   }
@@ -1015,18 +998,57 @@ canvas {
 /* The sibling canvas takes over only after WebGL renders a frame. */
 .stage > canvas[hidden], #combatLabels[hidden] { display: none; }
 .stage[data-renderer="3d"] { background: #101d29; }
-#combatLabels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+#combatLabels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; container-type: size; }
 .combat-label {
   position: absolute; left: 0; top: 0; white-space: nowrap; font-weight: 850;
   text-shadow: 0 2px 3px #06090d, 0 0 6px #06090d;
   font-size: clamp(12px, 1.65vw, 20px);
 }
 .combat-label.enemy {
-  min-width: 62px; text-align: center; color: #fbf2df;
-  font: 750 clamp(9px, 1.2vw, 13px)/1.4 system-ui, sans-serif;
+  display: grid;
+  gap: 3px;
+  width: 44px;
+  width: clamp(38px, 17cqh, 74px);
+  padding: 3px 4px 4px;
+  border: 1px solid #eee3ce85;
+  border-radius: 5px;
+  background: #141719f5;
+  text-align: center;
+  color: #fff8e9;
+  text-shadow: none;
+  font: 750 13px / 1 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
 }
-.combat-label meter { display: block; width: 100%; height: 8px; accent-color: #ff6662; }
-.combat-label[data-danger="true"] { color: #ffd9ae; }
+.combat-label.enemy[hidden] { display: none; }
+.enemy-name {
+  position: absolute;
+  bottom: calc(100% + 3px);
+  left: 50%;
+  transform: translateX(-50%);
+  color: #fff0d3;
+  text-shadow: 0 1px 4px #000, 0 1px 3px #000;
+  font-size: 10px;
+}
+.enemy-track { display: block; height: 6px; overflow: hidden; border-radius: 2px; background: #64575a; }
+.enemy-track::before { content: ''; display: block; width: var(--enemy-hp, 0%); height: 100%; background: #ff8f91; }
+.enemy-low .enemy-track::before { background: #ffbf71; }
+.combat-label.enemy[data-danger="true"] { border-color: #ffbb7e; }
+
+@media (max-width: 750px), (max-height: 500px) and (orientation: landscape) {
+  .enemy-name { display: none; }
+  .combat-label.enemy[data-danger="true"]::after {
+    content: '!';
+    position: absolute;
+    bottom: 100%;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #281818;
+    color: #ffcf9c;
+    border-radius: 4px 4px 0 0;
+    padding: 1px 4px;
+    font-size: 10px;
+  }
+}
 .graphics { margin-block: 0 8px; color: #e5d4b3; font-size: .85rem; }
 .graphics summary { cursor: pointer; width: max-content; }
 .graphics-options {
@@ -1133,22 +1155,9 @@ canvas {
   font-size: 13px;
   line-height: 1.15;
 }
-.shop-grid {
+.shop-rewards button {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 5px;
-}
-.shop-grid.shop-rewards {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-#shopBuddyOffers {
-  grid-template-columns: minmax(0, 1fr);
-}
-#shopBuddyOffers:empty {
-  display: none;
-}
-#upgrade .shop-grid button {
-  display: grid;
+  width: 100%;
   grid-template-columns: minmax(0, 1fr) auto;
   align-content: start;
   align-items: baseline;
@@ -1160,29 +1169,19 @@ canvas {
   font-size: 13px;
   line-height: 1.22;
   color: #edf4fc;
-  background: #202c3c;
-  border-color: #465971;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid #394745;
+  border-radius: 0;
 }
-.shop-grid small {
+.shop-rewards button:hover { background: #2b3533; }
+.shop-rewards button:focus-visible, .skill-row:focus-visible { outline-offset: -2px; }
+.shop-rewards small, .skill-row small {
   grid-column: 1 / -1;
   color: #d1ddeb;
   font-size: 12px;
   font-weight: 500;
   line-height: 1.28;
-}
-#upgrade .shop-grid button[data-upgrade="special"] {
-  background: linear-gradient(105deg, #382e3b, #25293a 80%);
-  border-color: var(--accent);
-}
-#upgrade .shop-grid button:disabled {
-  opacity: 1;
-  border-color: #445167;
-}
-#upgrade .shop-grid button:disabled strong {
-  color: #bfcedd;
-}
-#upgrade .shop-grid button:hover:enabled {
-  border-color: #ffe5a8;
 }
 .shop-price {
   color: #ffe5a8;
@@ -1194,11 +1193,6 @@ canvas {
 .shop-shortfall {
   color: #ffc2ac;
   white-space: nowrap;
-}
-.shop-rank {
-  margin: 0 0 5px;
-  color: #bcebd4;
-  font-size: 12px;
 }
 .shop-actions {
   border-top: 1px solid #394657;
@@ -1259,29 +1253,20 @@ canvas {
     gap: 4px;
   }
   .hud .stat { padding-inline: 4px; }
+  .game-screen:has(#upgrade:not([hidden])) > :is(.runbar, .controls, .hint) { display: none; }
   .stage:has(#upgrade:not([hidden])) > canvas {
-    height: clamp(270px, 56svh, 425px);
+    height: clamp(285px, 63svh, 540px);
     object-fit: contain;
   }
   .shop-stat-groups { grid-template-columns: 1fr; }
-  .shop-grid.shop-rewards { grid-template-columns: 1fr; }
 }
 @media (max-height: 500px) and (orientation: landscape) {
   .spirit-shop-button .stat-label { font-size: 8px; }
   .shop-heading h2 { font-size: 19px; }
 }
 
-#upgrade .shop-grid button[data-blend] {
-  border-color: var(--blend-color);
-  background: linear-gradient(142deg, #313149, #162b36);
-}
-#upgrade .shop-grid button[data-buddy], #upgrade .shop-grid button[data-upgrade="buddy"] {
-  border-color: var(--buddy-color);
-  background: linear-gradient(155deg, #2c3747, #162234 78%);
-}
-#upgrade button[data-buddy] strong, #upgrade button[data-upgrade="buddy"] strong {
-  color: var(--buddy-color);
-}
+#upgrade button[data-buddy] strong { color: var(--buddy-color); }
+#upgrade button[data-blend] strong { color: var(--blend-color); }
 .controls.has-blend {
   grid-template-columns: repeat(6, minmax(0, 1fr));
 }

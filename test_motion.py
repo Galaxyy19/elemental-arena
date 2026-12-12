@@ -6,6 +6,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
 import os
+import re
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -201,7 +202,7 @@ def play_with_motion(browser, base, errors):
     set_pose(page, 'neutral')
     page.wait_for_timeout(300)
     set_pose(page, 'right')
-    expect(page.locator('[data-upgrade=special]')).to_have_class('motion-selected')
+    expect(page.locator('[data-upgrade=special]')).to_have_class(re.compile(r'\bmotion-selected\b'))
     set_pose(page, 'neutral')
     page.wait_for_timeout(300)
     set_pose(page, 'confirm')
@@ -484,9 +485,17 @@ def check_landscape_layout(page):
 
 def verify_main_menu_layout(browser, base):
     page = browser.new_page(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True)
-    with page.expect_response('**/assets/colosseum-menu.webp') as artwork:
-        page.goto(base)
-    assert artwork.value.ok
+    page.goto(base)
+    page.wait_for_function("document.querySelector('#elementalMenuArt').getContext('2d').getImageData(0, 0, 1, 1).data[3] === 255")
+    snapshot = "document.querySelector('#elementalMenuArt').toDataURL()"
+    page.wait_for_function(f"previous => {snapshot} !== previous", arg=page.evaluate(snapshot))
+    page.locator('.graphics summary').tap()
+    page.locator('#reduceVisualMotion').check()
+    page.locator('.graphics summary').tap()
+    page.wait_for_timeout(100)
+    still = page.evaluate(snapshot)
+    page.wait_for_timeout(150)
+    assert page.evaluate(snapshot) == still
     for width, height in [(320, 568), (390, 844), (568, 320), (844, 390)]:
         page.set_viewport_size({'width': width, 'height': height})
         expect(page.locator('.hud')).to_be_hidden()
@@ -531,6 +540,8 @@ def play_with_touch(browser, base, errors):
     expect(page.locator('#arena3d')).to_be_hidden()
     expect(page.locator('[data-upgrade=special]')).to_be_disabled()
     expect(page.locator('[data-upgrade=special]')).to_contain_text('Need 20 more')
+    expect(page.locator('[data-skill=special] progress')).to_have_attribute('value', '1')
+    expect(page.locator('[data-skill=special] progress')).to_have_attribute('max', '3')
     page.locator('#viewStats').tap()
     expect(page.locator('#shopStats')).to_be_visible()
     expect(page.locator('#statsWave')).to_have_text('2 cleared')
@@ -628,7 +639,10 @@ def verify_special_upgrades(browser, base):
             update(0);
             shop.click();
             offer().click();
-            if (game.spirits !== 1 || offer()) throw new Error('Wrong ultimate cost or missing level cap');
+            const capped = document.querySelector('[data-skill=special] progress');
+            if (game.spirits !== 0 || offer() || capped.value !== capped.max) {
+              throw new Error('Wrong ultimate cost or missing completed rank');
+            }
             leave.click();
           }
           if (!document.querySelector('#specialName').textContent.includes('Lv. ' + level)) {
@@ -645,7 +659,7 @@ def verify_special_upgrades(browser, base):
           }
           levels.push([250 - target.hp, target.burn, target.slow, target.timer, game.hp, game.shield]);
         }
-        if (game.spirits !== 3) throw new Error('Defeating an enemy should earn Spirits');
+        if (game.spirits !== 1) throw new Error('A caster should award one Spirit');
         playerActions.start();
         if (getGameState().game.specialLevel !== 1 || getGameState().game.spirits !== 0 || specialEvent(getGameState().game)) {
           throw new Error('Evolution carried over to a new run');
@@ -887,7 +901,9 @@ def verify_buddy_upgrades(browser, base):
     expect(page.locator('#shopBalance')).to_have_text('45 Spirits')
     expect(offer).to_contain_text('45 Spirits')
     offer.tap()
-    expect(page.locator('#shopBuddyMax')).to_contain_text('Lv. 3 max')
+    expect(page.locator('[data-skill=buddy]')).to_contain_text('3 / 3')
+    expect(page.locator('[data-skill=buddy]')).to_contain_text('Max')
+    expect(page.locator('[data-upgrade=buddy]')).to_have_count(0)
     expect(page.locator('#shopBalance')).to_have_text('0 Spirits')
     page.locator('#viewStats').tap()
     expect(page.locator('#statsBuddy')).to_contain_text('Lv. 3 · +50% shield regeneration')
@@ -1064,6 +1080,8 @@ def verify_boss_awakenings(browser, base):
       const {game} = inspectGame(), boss = game.enemies[0];
       return boss.hp === boss.max * .66 && game.shots.length === 0;
     }""")
+    # Keep the boss at the phase threshold while checking the new readout.
+    page.evaluate('() => { inspectGame().game.enemies[0].burn = 0; }')
     page.keyboard.press('q')
     page.locator('#pause').tap()
     wait_game(page, "state === 'paused' && game.bossAwakening?.phase === 2")
@@ -1076,12 +1094,14 @@ def verify_boss_awakenings(browser, base):
     expect(page.locator('[data-action=cast]')).to_be_disabled()
     assert page.evaluate('(() => { const {game} = inspectGame(); return [game.time, game.hp]; })()') == opening
     wait_game(page, "state === 'play' && !game.bossAwakening && game.enemies[0].move === 'eruption'")
+    expect(page.locator('#bossPercent')).to_have_text('66%')
     page.evaluate("() => { inspectGame().game.enemies[0].hp = 1; }")
     expect(page.locator('#bossTransformName')).to_have_text('Void Incarnate')
     expect(page.locator('#bossTransformStage')).to_contain_text('33%')
     wait_game(page, 'game.bossAwakening?.elapsed >= 2')
     expect(page.locator('[data-action=cast]')).to_be_disabled()
     wait_game(page, "!game.bossAwakening && game.enemies[0].move === 'void'")
+    expect(page.locator('#bossPercent')).to_have_text('33%')
     page.evaluate('() => { inspectGame().game.hp = 0; }')
     page.locator('#retry').tap()
     wait_game(page, "game.enemies[0].phase === 1 && game.enemies[0].max === 1320 && !game.bossAwakening")

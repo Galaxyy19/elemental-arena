@@ -1,5 +1,6 @@
 import { $ } from './shared.js';
 import { createCanvasRenderer } from './render.js';
+import { createElementalMenu } from './elemental-menu.js';
 
 export const THREE_URL = 'https://unpkg.com/three@0.170.0/build/three.module.min.js';
 
@@ -12,6 +13,7 @@ export function createRendererManager() {
   const reduce = $('reduceVisualMotion');
   const shake = $('cameraShake');
   const fallback = createCanvasRenderer(canvas2d);
+  const menuArt = createElementalMenu($('elementalMenuArt'));
   let active = fallback;
   let canvas = $('arena3d');
   let request = 0;
@@ -99,6 +101,7 @@ export function createRendererManager() {
 
   return {
     render(time, snapshot, motionActive) {
+      menuArt(time, snapshot.state === 'mode', settings.reduced);
       try {
         active.render(time, snapshot, settings, motionActive);
       } catch (error) {
