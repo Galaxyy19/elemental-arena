@@ -233,6 +233,30 @@ def verify_camera_failures(browser, base, errors):
     print('Permission denial, model load/inference failures, cancellation, rear camera and page background cleanup passed.', flush=True)
 
 
+def verify_solo_camera(browser, base, errors):
+    page = setup(browser, base, errors)
+    # Only Player 1 is in front of the camera.
+    page.evaluate("pair('neutral', null)")
+    page.locator('.dual-solo').check()
+    page.locator('.dual-enable').tap()
+    expect(page.locator('.dual-player-status [data-player=p1]')).to_contain_text('Neutral', timeout=12000)
+    expect(page.locator('.dual-player-status [data-player=p2]')).to_contain_text('not detected')
+    page.locator('.dual-done').tap()
+    for player in (1, 2):
+        page.get_by_role('button', name=f'Player {player} ready').tap()
+    expect(page.locator('#versusOverlay')).to_be_hidden(timeout=8000)
+    page.evaluate("pair('cast', null)")
+    expect(health(page, 2)).not_to_have_text('100', timeout=6000)
+    page.wait_for_timeout(1200)
+    expect(page.get_by_text('Versus paused', exact=True)).to_be_hidden()
+    # Stepping out releases Player 1's camera controls without pausing the match.
+    page.evaluate("pair(null, null)")
+    page.wait_for_timeout(900)
+    expect(page.get_by_text('Versus paused', exact=True)).to_be_hidden()
+    page.close()
+    print('One player at a time: a lone tracked player readies, casts and steps out without pausing.', flush=True)
+
+
 def main():
     engine = os.environ.get('PLAYWRIGHT_ENGINE', 'chromium')
     options = {}
@@ -243,6 +267,7 @@ def main():
         errors = []
         verify_dual_match(browser, base, errors)
         verify_camera_failures(browser, base, errors)
+        verify_solo_camera(browser, base, errors)
         assert not errors, errors
         browser.close()
         print(f'{engine}: synthetic shared-camera regressions passed.', flush=True)

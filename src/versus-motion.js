@@ -29,6 +29,7 @@ export function createVersusMotion({ send, clear, fault, getState, onClose }) {
       <label>Camera <select aria-label="Versus camera"><option value="user">Front / webcam</option><option value="environment">Rear</option></select></label>
       <label><input type="checkbox" class="dual-mirror" checked> Mirror</label>
       <label><input type="checkbox" class="dual-show" checked> Show video</label>
+      <label title="Each side calibrates and controls its own fighter. An empty side never pauses the match."><input type="checkbox" class="dual-solo"> One player at a time</label>
       <button type="button" class="dual-enable">Enable camera</button>
       <button type="button" class="dual-stop" disabled>Stop camera</button>
       <button type="button" class="dual-reset" disabled>Recalibrate</button>
@@ -47,6 +48,7 @@ export function createVersusMotion({ send, clear, fault, getState, onClose }) {
   const ctx = canvas.getContext('2d');
   const enable = query('.dual-enable'), stopButton = query('.dual-stop'), resetButton = query('.dual-reset');
   const facing = query('select'), mirror = query('.dual-mirror'), show = query('.dual-show'), status = query('.dual-status');
+  const solo = query('.dual-solo');
   const done = query('.dual-done');
   const labels = [...panel.querySelectorAll('.dual-player-status span')];
   for (let i = 0; i < DUAL_ZONES.length; i++) {
@@ -75,7 +77,8 @@ export function createVersusMotion({ send, clear, fault, getState, onClose }) {
       : pending ? 'Connecting the camera and loading the pose model…'
       : tracker.needsReset ? `${tracker.reason} Return to your original sides and tap Recalibrate.`
       : waiting ? 'Waiting for fresh camera frames.'
-      : tracker.reason || (!tracker.calibrated ? 'Each player: stand in your half, step back until your hips show, arms relaxed. You can ready up and play with touch meanwhile.'
+      : tracker.reason || (tracker.independent ? 'One player at a time: each side gets camera controls once calibrated. An empty side uses touch or keyboard.'
+        : !tracker.calibrated ? 'Each player: stand in your half, step back until your hips show, arms relaxed. You can ready up and play with touch meanwhile.'
         : !tracker.ready ? 'Both players relax their arms to enable camera controls.'
         : 'Both players tracked.'));
     text(status, message);
@@ -84,9 +87,10 @@ export function createVersusMotion({ send, clear, fault, getState, onClose }) {
       for (let i = 0; i < labels.length; i++) {
         const { progress, gesture, hint, visible: found } = slots[i];
         // Before calibration, say exactly what this player needs to fix.
-        const label = !tracker.calibrated
+        const calibrating = tracker.independent ? progress < 100 : !tracker.calibrated;
+        const label = calibrating
           ? (progress > 0 ? `${progress}% calibrated, ${DUAL_HINTS.hold}` : DUAL_HINTS[hint] ?? DUAL_HINTS.missing)
-          : found ? ACTION[gesture] : 'Out of view';
+          : found ? ACTION[gesture] : tracker.independent ? DUAL_HINTS[hint] ?? DUAL_HINTS.away : 'Out of view';
         text(labels[i], `P${i + 1} · ${label}`);
       }
     } else {
@@ -287,6 +291,14 @@ export function createVersusMotion({ send, clear, fault, getState, onClose }) {
   mirror.onchange = updateMirror;
   facing.onchange = () => { mirror.checked = facing.value === 'user'; updateMirror(); };
   show.onchange = () => video.classList.toggle('dual-private', !show.checked);
+  // Remember the practice setting; switching it recalibrates both sides from scratch.
+  try { solo.checked = localStorage.getItem('elementalArenaDualSolo') === '1'; } catch { /* Storage is optional. */ }
+  tracker.setIndependent(solo.checked);
+  solo.onchange = () => {
+    try { localStorage.setItem('elementalArenaDualSolo', solo.checked ? '1' : '0'); } catch { /* Storage is optional. */ }
+    tracker.setIndependent(solo.checked);
+    refresh();
+  };
   updateMirror();
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && running) stop('Camera stopped when the page was hidden.');
