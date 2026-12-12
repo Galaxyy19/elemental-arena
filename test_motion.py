@@ -1051,6 +1051,35 @@ def verify_buddy_upgrades(browser, base):
     page.close()
 
 
+def verify_boss_reward_layout(browser, base):
+    page = browser.new_page(viewport={'width': 844, 'height': 390}, is_mobile=True, has_touch=True,
+                            reduced_motion='reduce')
+    open_game(page, base)
+    page.locator('#bossMode').tap()
+    for width, height in ((844, 390), (568, 320), (390, 844)):
+        page.set_viewport_size({'width': width, 'height': height})
+        for selector in ('#buddyChoices', '#blendChoices'):
+            result = page.locator(selector).evaluate("""list => {
+              const bounds = list.getBoundingClientRect();
+              const buttons = Array.from(list.querySelectorAll('button'));
+              const fitted = buttons.every(button => {
+                const small = button.querySelector('small');
+                const box = button.getBoundingClientRect();
+                return box.height >= 44 && box.left >= bounds.left && box.right <= bounds.right + 1 &&
+                  parseFloat(getComputedStyle(button.querySelector('strong')).fontSize) === 12 &&
+                  parseFloat(getComputedStyle(small).fontSize) === 11.5 &&
+                  small.scrollWidth <= small.clientWidth + 1;
+              });
+              const textAdjust = ['-webkit-text-size-adjust', 'text-size-adjust']
+                .filter(property => CSS.supports(property, '100%'))
+                .every(property => getComputedStyle(list).getPropertyValue(property) === '100%');
+              return {fitted, rows: new Set(buttons.map(button => Math.round(button.getBoundingClientRect().top))).size,
+                textAdjust};
+            }""")
+            assert result == {'fitted': True, 'rows': 1 if width == 844 else 3, 'textAdjust': True}, result
+    page.close()
+
+
 def verify_boss_battle(browser, base):
     page = browser.new_page(viewport={'width': 844, 'height': 390}, is_mobile=True, has_touch=True)
     open_game(page, base)
@@ -1285,6 +1314,8 @@ def main():
         print(f'{engine}: verify_buddy_upgrades passed', flush=True)
         verify_motion_boss_menu(classic, base, errors)
         print(f'{engine}: verify_motion_boss_menu passed', flush=True)
+        verify_boss_reward_layout(classic, base)
+        print(f'{engine}: verify_boss_reward_layout passed', flush=True)
         verify_boss_battle(classic, base)
         print(f'{engine}: verify_boss_battle passed', flush=True)
         verify_boss_awakenings(classic, base)

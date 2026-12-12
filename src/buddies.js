@@ -16,7 +16,7 @@ export const BUDDIES = {
   },
   thornback: {
     name: 'Thornback', color: '#b7ed83', glyph: '◆', element: 'earth',
-    passive: '18% less health damage from enemy attacks', damageTaken: .82,
+    passive: '18% less health damage', damageTaken: .82,
     attack: 'Runestone Crash', description: 'Interrupts nearby lanes',
     interval: 12, damage: 34, delay: 1.5, range: 1
   }
