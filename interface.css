@@ -118,7 +118,7 @@ button:focus-visible, summary:focus-visible, select:focus-visible {
   color: #f8f3e9;
 }
 
-.mode-cards { display: grid; gap: 8px; }
+.mode-cards { display: grid; gap: 3px; }
 .mode-cards button {
   --mode-tint: #b6dbc9;
   display: grid;
@@ -129,10 +129,10 @@ button:focus-visible, summary:focus-visible, select:focus-visible {
   min-height: 65px;
   padding: 9px 14px;
   color: var(--ink);
-  background: #232a2bea;
-  border: 1px solid #65706d;
+  background: linear-gradient(90deg, #92aaa413, #92aaa404);
+  border: 1px solid #91a39b33;
   text-align: left;
-  border-radius: 9px;
+  border-radius: 6px;
 }
 
 .mode-cards #bossMode { --mode-tint: #f0bd88; }
@@ -216,6 +216,26 @@ main:has(#modeMenu:not([hidden])) > .details { display: none; }
 .panel h2, .shop-heading h2 { color: var(--ink); font-weight: 730; }
 .element { background: #1d2525e8; border-color: #616a67; }
 .element[aria-pressed="true"] { background: #313b37; box-shadow: inset 0 -2px var(--color); }
+.setup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px 12px;
+  margin-top: 10px;
+  padding-top: 7px;
+  border-top: 1px solid #95a7a440;
+}
+.setup-actions button { min-height: 44px; }
+#wavesBack { background: transparent; border-color: transparent; }
+#wavesBack:hover { background: #f8f3e914; }
+.stage:not([data-reduced]) :is(.mode-panel, .setup-screen:not([hidden]) > .panel, #upgrade:not([hidden]) > .shop-panel) {
+  animation: menu-arrive .18s ease-out;
+}
+@keyframes menu-arrive { from { opacity: .3; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) {
+  .stage:not([data-reduced]) :is(.mode-panel, .setup-screen:not([hidden]) > .panel, #upgrade:not([hidden]) > .shop-panel) { animation: none; }
+}
 .primary { background: #ebc491; border-color: #ebc491; color: #211b17; }
 .primary:hover { background: #f6dbb9; }
 
@@ -228,6 +248,8 @@ main:has(#modeMenu:not([hidden])) > .details { display: none; }
 .shop-heading, .shop-actions { background: #252c2b; border-color: #424b49; }
 .shop-heading p, .shop-section h3, .shop-rewards small, .shop-stat-groups dt { color: #c5ceca; }
 .shop-wallet { background: #392d23; border-color: #946c44; color: #f8cf9b; }
+.shop-wallet small { display: block; color: #e2bf98; font-size: 10px; text-align: right; }
+.shop-wallet small[hidden] { display: none; }
 .shop-stat-groups section { background: #242c2a; border-color: #46514e; }
 .shop-stat-groups dl > div + div { border-top-color: #3d4642; }
 .motion-panel, .boss-hud:not([hidden]) { border-color: #535d58; background: #192121ea; }
@@ -250,7 +272,7 @@ main:has(#modeMenu:not([hidden])) > .details { display: none; }
   align-items: baseline;
   gap: 2px 8px;
   width: 100%;
-  min-height: 44px;
+  min-height: 48px;
   padding: 5px 3px 5px 6px;
   border: 0;
   border-bottom: 1px solid #394745;
@@ -275,7 +297,14 @@ main:has(#modeMenu:not([hidden])) > .details { display: none; }
 button.skill-row:enabled:hover, button.skill-row.motion-selected { background: #2b3533; }
 button.skill-row:disabled { opacity: 1; }
 .skill-name span { color: #b4c4bf; font-weight: 550; }
-.skill-row .shop-price { justify-self: end; }
+.skill-row .shop-price {
+  justify-self: end;
+  color: #ffda9c;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.skill-row .shop-shortfall { display: block; font-size: 10px; line-height: 1.1; }
+.skill-row:not(:disabled):is(:hover, :focus-visible) .shop-price { color: #fff3dc; }
 .skill-progress {
   grid-column: 1 / -1;
   display: grid;
@@ -298,13 +327,41 @@ button.skill-row:disabled { opacity: 1; }
 .skill-progress progress::-webkit-progress-bar { background: #40504c; }
 .skill-progress progress::-webkit-progress-value { background: var(--skill-color); }
 .skill-progress progress::-moz-progress-bar { background: var(--skill-color); }
-.skill-row small { color: #c5ceca; font-size: 11px; }
+.skill-row small {
+  display: grid;
+  gap: 2px;
+  color: #c5ceca;
+  font-size: 11px;
+}
+.skill-compare b { color: var(--skill-color); font-weight: 700; }
+.skill-effect { color: #c1cec8; }
+.skill-branches {
+  display: grid;
+  gap: 12px;
+  margin-top: 10px;
+}
+#upgrade .skill-branches .shop-section { min-width: 0; margin: 0; }
+.shop-section h3 { font-size: 13px; font-weight: 750; }
+.skill-branches h3, #buddyChoicesTitle, #blendChoicesTitle, #buddyOfferTitle {
+  color: #e0e4db;
+  padding-bottom: 5px;
+  border-bottom: 1px solid #485a53;
+}
+#viewStats[aria-expanded="true"] { color: #ffe0b5; border-color: #9f7950; }
+#shopTitle:focus, #skillPathHeading:focus { outline: none; }
+.shop-nav { display: flex; gap: 4px; }
+.shop-nav button { white-space: nowrap; }
+#jumpSkills { padding-inline: 7px; }
 .shop-equipped { margin: 6px 0; color: #addaed; font-size: 12px; }
 
-@media (min-width: 720px) {
-  .skill-row { grid-template-columns: minmax(0, 1fr) minmax(95px, .44fr) auto; }
-  .skill-progress { grid-column: 2; grid-row: 1; }
-  .skill-row .shop-price { grid-column: 3; }
+@media (min-width: 620px) {
+  .skill-branches { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px 20px; }
+  .skill-branches > :first-child { grid-column: 1 / -1; }
+  .skill-branches > :first-child .skill-row, #shopBuddyOffers .skill-row {
+    grid-template-columns: minmax(0, 1fr) minmax(80px, .44fr) auto;
+  }
+  .skill-branches > :first-child .skill-progress, #shopBuddyOffers .skill-progress { grid-column: 2; grid-row: 1; }
+  .skill-branches > :first-child .shop-price, #shopBuddyOffers .shop-price { grid-column: 3; }
 }
 
 @media (min-height: 501px), (orientation: portrait) {
@@ -340,6 +397,10 @@ button.skill-row:disabled { opacity: 1; }
   .graphics summary { min-height: 28px; align-content: center; }
   #upgrade[data-build] .shop-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
   #upgrade[data-build] #leaveShop { grid-column: 1 / -1; }
+}
+
+@media (max-width: 355px) and (orientation: portrait) {
+  #upgrade[data-build] .build-actions { flex-wrap: wrap; }
 }
 
 @media (max-height: 500px) and (orientation: landscape) {

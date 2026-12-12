@@ -195,7 +195,7 @@ canvas {
 .build-actions:not([hidden]) { display: flex; gap: 4px; }
 #upgrade[data-build] .shop-actions { flex-wrap: wrap; }
 @media (max-width: 600px) and (orientation: portrait) {
-  .stage:has(#upgrade[data-build]:not([hidden])) > canvas { height: clamp(355px, 61svh, 475px); }
+  .stage:has(#upgrade[data-build]:not([hidden])) > canvas { height: clamp(355px, 72svh, 630px); }
 }
 @media (max-height: 480px) and (orientation: landscape) {
   .boss-hud:not([hidden]) { top: 6px; width: min(390px, 53%); }

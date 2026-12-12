@@ -7,8 +7,19 @@
 <title>Elemental Arena | The 3D Update / v0.4</title>
 <link rel="stylesheet" href="./styles.css">
 <link rel="stylesheet" href="./interface.css">
+<link rel="stylesheet" href="./opening.css">
 </head>
 <body>
+<dialog id="opening" aria-labelledby="openingTitle">
+<div class="opening-sky" aria-hidden="true"></div>
+<div class="opening-arches" aria-hidden="true"><i></i><i></i><i></i></div>
+<div class="opening-elements" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+<div class="opening-seal" aria-hidden="true"><i></i></div>
+<div class="opening-type">
+<h2 id="openingTitle">Elemental<br>Arena</h2>
+</div>
+<button type="button" id="skipOpening">Skip intro <span aria-hidden="true">→</span></button>
+</dialog>
 <main>
 <div class="game-screen">
 <header>
@@ -112,7 +123,7 @@
 </div>
 </div>
 </div>
-<div class="overlay" id="menu" hidden>
+<div class="overlay setup-screen" id="menu" hidden>
 <div class="panel">
 <h2>Choose your element</h2>
 <div id="waveSetup">
@@ -140,19 +151,22 @@
 </div>
 </div>
 </div>
+<div class="setup-actions">
+<button id="wavesBack" type="button">← Main menu</button>
 <button id="start" class="primary">Enter arena</button>
-<button id="wavesBack" type="button">Main menu</button>
+</div>
 </div>
 </div>
 <div class="overlay" id="upgrade" aria-labelledby="shopTitle" hidden>
 <div class="shop-panel">
 <div class="shop-heading">
 <div>
-<h2 id="shopTitle">Spirit Shop</h2>
-<p id="upgradeIntro"></p>
+<h2 id="shopTitle" tabindex="-1">Spirit Shop</h2>
+<p id="upgradeIntro" role="status"></p>
 </div>
 <div class="shop-wallet">
 <output id="shopBalance" aria-label="Spirit balance" aria-live="polite">0 Spirits</output>
+<small id="buildSpent" hidden></small>
 </div>
 </div>
 <div class="shop-body" id="shopBrowse">
@@ -171,10 +185,20 @@
 <div class="shop-rewards" id="blendChoices"></div>
 </section>
 <p id="shopBlendEquipped" class="shop-equipped" hidden></p>
-<section class="shop-section" aria-labelledby="shopUpgradesTitle">
-<h3 id="shopUpgradesTitle">Skill chart</h3>
-<div class="skill-chart" id="shopOffers"></div>
+<div id="shopOffers" class="skill-branches" aria-label="Upgrade paths">
+<section class="shop-section">
+<h3 id="skillPathHeading" tabindex="-1">Elemental power</h3>
+<div class="skill-chart" id="elementSkills"></div>
 </section>
+<section class="shop-section">
+<h3>Basic spells</h3>
+<div class="skill-chart" id="spellSkills"></div>
+</section>
+<section class="shop-section">
+<h3>Survival</h3>
+<div class="skill-chart" id="survivalSkills"></div>
+</section>
+</div>
 </div>
 </div>
 <div class="shop-body shop-stats" id="shopStats" aria-labelledby="statsTitle" hidden>
@@ -213,7 +237,10 @@
 <button type="button" id="buildBack">Main menu</button>
 <button type="button" id="buildReset">Reset build</button>
 </div>
+<div class="shop-nav">
 <button type="button" id="viewStats" aria-controls="shopStats" aria-expanded="false">View stats</button>
+<button type="button" id="jumpSkills" aria-controls="shopOffers" hidden>Skills ↓</button>
+</div>
 <button type="button" class="primary" id="leaveShop">Next wave</button>
 </div>
 </div>
