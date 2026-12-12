@@ -1110,7 +1110,7 @@ def verify_boss_awakenings(browser, base):
     page.locator('#bossDifficulty').select_option('easy')
     expect(page.locator('#bossDifficultyDetail')).to_contain_text('2,400 HP')
     page.locator('#bossDifficulty').select_option('hard')
-    expect(page.locator('#bossDifficultyDetail')).to_contain_text('1,320 HP')
+    expect(page.locator('#bossDifficultyDetail')).to_contain_text('3,800 HP')
     page.locator('#leaveShop').tap()
     wait_game(page, "game.bossDifficulty === 'hard' && game.enemies[0].max === 3800")
     opening = page.evaluate("""async () => {
