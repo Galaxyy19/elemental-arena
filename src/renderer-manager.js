@@ -154,7 +154,7 @@ export function createRendererManager() {
         card = { key: `wave:${game.wave}`, kind: game.bossWave ? 'guardian' : 'wave',
           kicker: game.bossWave ? 'Guardian wave' : 'Incoming', title: `Wave ${game.wave}`,
           detail: game.bossWave ? 'The Colosseum Guardian strikes two lanes' : `${game.spawnLeft + game.enemies.length} enemies · watch the marked lanes`,
-          fade: game.waveText * 1.6 };
+          fade: (game.waveText - .9) * 2.2 };
       }
     }
     banner.hidden = !card;

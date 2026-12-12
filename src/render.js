@@ -5,7 +5,7 @@ import { BUDDIES, BUDDY_OFFSET } from './buddies.js';
 import { BOSS_FORMS, BOSS_MOVES, bossAppearance, bossWarnings } from './boss.js';
 import { BOSS_SKIES, awakeningShot, bossAtmosphere } from './boss-cinematic.js';
 import { paintBossSky } from './boss-sky.js';
-import { bossImpacts, buddyAttack, recentMoments, specialEvent, specialWorld } from './presentation.js';
+import { bossImpacts, buddyAttack, recentImpacts, recentMoments, specialEvent, specialWorld } from './presentation.js';
 
 export function createCanvasRenderer(canvas) {
   let ctx = canvas.getContext('2d');
@@ -623,6 +623,19 @@ export function createCanvasRenderer(canvas) {
         }
         ctx.globalAlpha = 1;
         ctx.lineWidth = 1;
+      } else if (m.kind === 'spawn' && age >= 0 && age < .75) {
+        const col = KILL_COLORS[m.type] ?? '#ffffff';
+        const open = Math.sin(Math.min(1, age / .75 * 1.4) * Math.PI);
+        ctx.globalAlpha = .35 + open * .5;
+        ctx.lineWidth = 2;
+        ellipse(m.x, m.y + 10, 14 + open * 40, 5 + open * 13, col + '33', col);
+        const beam = Math.max(0, 1 - age / .75 * 1.6);
+        if (beam > 0 && !reduced) {
+          ctx.fillStyle = col + '88';
+          ctx.fillRect(m.x - 10 * beam, 0, 20 * beam, m.y + 10);
+        }
+        ctx.globalAlpha = 1;
+        ctx.lineWidth = 1;
       } else if (m.kind === 'perfect' && age >= 0 && age < .4) {
         const p = age / .4;
         ctx.globalAlpha = 1 - p;
@@ -722,6 +735,23 @@ export function createCanvasRenderer(canvas) {
     }
     ctx.globalAlpha = 1;
     drawMoments(g, reduced);
+    for (const hit of recentImpacts(g)) {
+      const age = g.time - hit.time;
+      if (age < 0 || age > .35) continue;
+      const p = age / .35, col = E[hit.element].color, r = (hit.chained ? 10 : 16) + p * 26;
+      ctx.globalAlpha = 1 - p;
+      ctx.lineWidth = 2;
+      ellipse(hit.x, hit.y - 18, r, r * .75, null, col);
+      if (!reduced) {
+        for (let i = 0; i < 6; i++) {
+          const a = i / 6 * Math.PI * 2 + hit.time * 7;
+          line(hit.x + Math.cos(a) * r * .5, hit.y - 18 + Math.sin(a) * r * .4, hit.x + Math.cos(a) * r * 1.1,
+            hit.y - 18 + Math.sin(a) * r * .85, col, 2);
+        }
+      }
+      ctx.globalAlpha = 1;
+      ctx.lineWidth = 1;
+    }
     // Combo meter and wave title cards are shared page overlays (renderer-manager.js).
   }
   function render(_time, snapshot, settings) {

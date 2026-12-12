@@ -1,4 +1,4 @@
-import { recordBlend, recordBossImpact, recordBuddyAttack, recordChain, recordMoment, recordSpecial } from './presentation.js';
+import { recordBlend, recordBossImpact, recordBuddyAttack, recordChain, recordImpact, recordMoment, recordSpecial } from './presentation.js';
 import { createGameAudio } from './audio.js';
 import { BLENDS, BLEND_WAVE, BLEND_COOLDOWN, blendDamage, blendOptions, blendVictims, selectBlend } from './blends.js';
 import { BUDDIES, BUDDY_WAVE, buddyAttackSummary, buddyProfile, buddyTargets, chooseBuddy } from './buddies.js';
@@ -172,7 +172,9 @@ function spawn() {
   // Linear growth, then +4% compounding per wave after wave 25 so endless runs end.
   const late = Math.pow(1.04, Math.max(0, g.wave - 25));
   let hp = Math.round(((type === 'guardian' ? 220: type === 'heavy' ? 86: type === 'charger' ? 48: 38)+(g.wave-1)*(type === 'guardian' ? 20: 6))*D[difficulty].hp*late);
-  g.enemies.push({ lane, x: lanes[lane], y: type === 'guardian' ? 155: type === 'heavy' ? 153: type === 'charger' ? 173: 135, hp, max: hp, type, wind: 0, timer: rnd(1.2, 2.1), target: 1, targets: [], burn: 0, slow: 0, flash: 0 });
+  const y = type === 'guardian' ? 155: type === 'heavy' ? 153: type === 'charger' ? 173: 135;
+  recordMoment(g, 'spawn', lanes[lane], y, type);
+  g.enemies.push({ lane, x: lanes[lane], y, hp, max: hp, type, wind: 0, timer: rnd(1.2, 2.1), target: 1, targets: [], burn: 0, slow: 0, flash: 0 });
   return true
 }
 
@@ -398,6 +400,7 @@ function impact(s) {
     // Resolve the shot with the element it was cast with, not the current selection.
     const element = s.element;
     const power = g.power * (buddy?.spellPower ?? 1);
+    recordImpact(g, element, t.x, t.y);
     hurt(t, E[element].damage * power, element);
     audio.spell([element], 'impact');
     // Charge per second, not per hit: fast casters and Quick Casting no longer multiply special uptime.
@@ -407,6 +410,7 @@ function impact(s) {
     if (element === 'lightning') {
       for (const other of g.enemies.filter(x => x !== t).slice(0, g.mastery >= 3 ? 2: 1)) {
         recordChain(g, t, other);
+        recordImpact(g, 'lightning', other.x, other.y, true);
         hurt(other, (5+g.mastery*2)*power, 'lightning');
       }
     }
