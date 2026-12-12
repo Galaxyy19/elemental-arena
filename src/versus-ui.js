@@ -1,4 +1,5 @@
 import { $ } from './shared.js';
+import { createVersusMotion } from './versus-motion.js';
 import { E } from './rules.js';
 import { createVersusMatch } from './versus.js';
 import { bindingLabel, createVersusBindings } from './versus-bindings.js';
@@ -42,6 +43,21 @@ export function createVersusUI({ enter, leave, stopMotion, playSound }) {
   text($('versusRules'), `Best of ${VERSUS_RULES.bestOf} · ${VERSUS_RULES.roundSeconds}-second rounds · Classic 2D`);
   let match, capture, previousPhase, previousPaused;
   const keys = new Map();
+  const motion = createVersusMotion({
+    send: (...args) => match?.setAction(...args),
+    clear: () => { match?.clearInputs(); keys.clear(); },
+    fault: () => { if (match?.state.phase === 'setup') for (const p of match.state.players) match.ready(p.id, false); else togglePause(true); },
+    getState: () => match?.state,
+    onChange: () => sync()
+  });
+  setup.querySelector('.versus-panel').insertBefore(motion.panel, keyPanel);
+  const cameraBadge = document.createElement('button');
+  cameraBadge.type = 'button'; cameraBadge.hidden = true;
+  cameraBadge.textContent = 'Camera';
+  pause.before(cameraBadge);
+  cameraBadge.onclick = () => { togglePause(true); };
+  const pauseCamera = document.createElement('div');
+  actionBar.before(pauseCamera);
 
   const rows = PLAYER_IDS.map((id, i) => {
     const name = PLAYER_NAME[id];
@@ -55,7 +71,7 @@ export function createVersusUI({ enter, leave, stopMotion, playSound }) {
     const ready = controlButton('Ready');
     ready.className = 'versus-ready';
     ready.setAttribute('aria-label', `${name} ready`);
-    ready.addEventListener('click', () => { match?.ready(id, !match.state.players[i].ready); sync(); });
+    ready.addEventListener('click', () => { if (!match || (motion.active && !motion.ready)) return; match.ready(id, !match.state.players[i].ready); sync(); });
     pick.append(ready);
     $('versusPicks').append(pick);
 
@@ -157,6 +173,7 @@ export function createVersusUI({ enter, leave, stopMotion, playSound }) {
     if (match || !enter()) return;
     stopMotion();
     match = createVersusMatch();
+    motion.panel.hidden = false;
     screen.toggleAttribute('data-versus', true);
     $('motionToggle').hidden = true;
     previousPhase = previousPaused = undefined;
@@ -169,6 +186,9 @@ export function createVersusUI({ enter, leave, stopMotion, playSound }) {
 
   function exit() {
     if (!match) return;
+    motion.stop('', false);
+    motion.panel.hidden = true;
+    cameraBadge.hidden = true;
     match.clearInputs();
     match = capture = null;
     keys.clear();
@@ -179,6 +199,7 @@ export function createVersusUI({ enter, leave, stopMotion, playSound }) {
   }
 
   function togglePause(value) {
+    if (match?.state.paused && value !== true && motion.active && !motion.ready) return;
     if (match?.pause(value)) {
       keys.clear();
       sync();
@@ -192,6 +213,17 @@ export function createVersusUI({ enter, leave, stopMotion, playSound }) {
     const selecting = phase === 'setup';
     const fighting = phase === 'fight' && !paused;
     const finished = phase === 'finished';
+    cameraBadge.hidden = !motion.active || selecting || finished;
+    text(cameraBadge, motion.label || 'Camera');
+    $('versusResume').disabled = motion.active && !motion.ready;
+    for (const row of rows) row.ready.disabled = motion.active && !motion.ready;
+    if (selecting && motion.panel.parentElement !== setup.querySelector('.versus-panel')) {
+      setup.querySelector('.versus-panel').insertBefore(motion.panel, keyPanel);
+    } else if (paused && motion.panel.parentElement !== pauseCamera) {
+      pauseCamera.append(motion.panel);
+    }
+    motion.panel.hidden = !selecting && !paused;
+    if (finished && motion.active) motion.stop('', false);
     if (changed) {
       setup.hidden = !selecting;
       hud.hidden = selecting;
