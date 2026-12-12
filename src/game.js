@@ -169,7 +169,7 @@ function spawn() {
   let occupied = new Set(g.enemies.map(e => e.lane)), free = [0, 1, 2].filter(i => !occupied.has(i));
   if (!free.length) return false;
   let lane = type === 'guardian' ? 1: free[Math.floor(Math.random()*free.length)];
-  let hp = Math.round(((type === 'guardian' ? 220: type === 'heavy' ? 86: type === 'charger' ? 48: 38)+Math.min(g.wave-1, 25)*(type === 'guardian' ? 20: 6))*D[difficulty].hp);
+  let hp = Math.round(((type === 'guardian' ? 220: type === 'heavy' ? 86: type === 'charger' ? 48: 38)+(g.wave-1)*(type === 'guardian' ? 20: 6))*D[difficulty].hp);
   g.enemies.push({ lane, x: lanes[lane], y: type === 'guardian' ? 155: type === 'heavy' ? 153: type === 'charger' ? 173: 135, hp, max: hp, type, wind: 0, timer: rnd(1.2, 2.1), target: 1, targets: [], burn: 0, slow: 0, flash: 0 });
   return true
 }
@@ -220,7 +220,7 @@ function hurt(e, d, kind = chosen, quiet = false) {
     if (g.mode === 'boss') g.shots = g.shots.filter(shot => shot.kind !== 'enemy');
     else g.spirits += enemySpirits(e.type);
     g.score += 100+Math.min(g.combo-1, 10)*10+(e.type === 'guardian' ? 650: e.type === 'heavy' ? 50: 0);
-    gainCharge(12);
+    gainCharge(8);
     fx(e.x, e.y, E[kind].color, 25);
     tone(e.type === 'guardian' ? 180: 520, .13)
   }
@@ -239,6 +239,16 @@ function awaken(enemy) {
   say(`${BOSS_NAME} is transforming into ${form.name}.`);
   audio.spell(shift.phase === 2 ? ['earth', 'fire'] : ['lightning', 'water'], 'special');
   return true;
+}
+
+// The Rift Colossus cannot be interrupted mid-windup and only loses up to a second of recovery.
+function interrupt(enemy, delay) {
+  if (enemy.type === 'colossus') {
+    if (enemy.wind <= 0) enemy.timer = Math.max(enemy.timer, Math.min(delay, 1));
+    return;
+  }
+  enemy.wind = 0;
+  enemy.timer = Math.max(enemy.timer, delay);
 }
 
 function moveToLane(next) {
@@ -283,10 +293,7 @@ function act(a) {
       hurt(t, special.damage * (1 + g.mastery * .15));
       if (special.slow) t.slow = special.slow;
       if (special.burn) t.burn = special.burn;
-      if (special.delay) {
-        t.wind = 0;
-        t.timer = special.delay;
-      }
+      if (special.delay) interrupt(t, special.delay);
     }
     if (special.heal) {
       g.shield = 100;
@@ -313,10 +320,7 @@ function castBlend(g) {
     hurt(enemy, blendDamage(blend, enemy, enemy === primary), chosen);
     if (blend.burn) enemy.burn = Math.max(enemy.burn || 0, blend.burn);
     if (blend.slow) enemy.slow = Math.max(enemy.slow || 0, blend.slow);
-    if (blend.delay) {
-      enemy.wind = 0;
-      enemy.timer = Math.max(enemy.timer, blend.delay);
-    }
+    if (blend.delay) interrupt(enemy, blend.delay);
   }
   if (blend.shield) {
     g.shield = Math.min(100, g.shield + blend.shield);
@@ -373,10 +377,7 @@ function advanceBuddy(g, dt) {
     hurt(enemy, buddy.damage, buddy.element);
     if (buddy.burn) enemy.burn = Math.max(enemy.burn, buddy.burn);
     if (buddy.slow) enemy.slow = Math.max(enemy.slow, buddy.slow);
-    if (buddy.delay) {
-      enemy.wind = 0;
-      enemy.timer = Math.max(enemy.timer, buddy.delay);
-    }
+    if (buddy.delay) interrupt(enemy, buddy.delay);
   }
   audio.spell([buddy.element], 'spirit');
   say(`${buddy.name} used ${buddy.attack}!`);
@@ -393,7 +394,8 @@ function impact(s) {
     const power = g.power * (buddy?.spellPower ?? 1);
     hurt(t, E[element].damage * power, element);
     audio.spell([element], 'impact');
-    gainCharge(8);
+    // Charge per second, not per hit: fast casters and Quick Casting no longer multiply special uptime.
+    gainCharge(6 * E[element].cd * g.haste / .5);
     if (element === 'fire') t.burn = 2.2+g.mastery*.5;
     if (element === 'water') t.slow = 2.4+g.mastery*.7;
     if (element === 'lightning') {
@@ -510,7 +512,8 @@ function update(dt) {
     if (t.wind > 0) {
       t.wind -= dt;
       if (t.wind <= 0) {
-        let d = t.type === 'guardian' ? 31: t.type === 'heavy' ? 25: t.type === 'charger' ? 21: 15;
+        // Late waves hit harder: +2% per wave after wave 10, up to double damage.
+        let d = (t.type === 'guardian' ? 31: t.type === 'heavy' ? 25: t.type === 'charger' ? 21: 15) * Math.min(2, 1 + Math.max(0, g.wave - 10) * .02);
         for (const lane of t.targets) g.shots.push({ kind: 'enemy', x: t.x, y: t.y+18, tx: lanes[lane], ty: py-25, lane, damage: d, life: 0, duration: t.type === 'charger'?.36: .72, attack: t.type });
         t.timer = rnd(1.7, 2.9)/(Math.min(1.7, 1+(g.wave-1)*.06)*D[difficulty].pace)
       }
