@@ -13,14 +13,17 @@ The boss simulation clamps damage at the 66% and 33% thresholds and begins an aw
 - `art.js` owns reusable geometry, materials, and articulated procedural rigs.
 - `armorer.js` makes shared curved armor profiles and folded fabric. `warrior-detail.js` adds elemental crests and shape details. `buddy-art.js` builds companions on demand and uses the same instance batches.
 - `colosseum.js` groups masonry, terraces, flags, and floor inlays into instances and animates a bounded pool of environmental motes. The background combines a painted mountain vista with a 3D foothill mesh. Specials tint the vista and boss phases composite it into their own skies.
+- `crowd.js` limits spectator and torch animation to 12, 20, or 30 updates per second by graphics tier. Low draws half the seats as simpler silhouettes. Reduced Motion holds the spectator poses still and updates the torch glow only when the flare changes appreciably.
 - `textures.js` bakes stone, cloth banners, a shared armor finish, and a fallback sky. The local WebP matte replaces the fallback image in the same texture after decoding. The art resource tracker disposes of these assets on renderer switches. All graphics presets share the textures.
-- `effects.js` reuses fixed-size instanced batches and a dynamic line buffer. Telegraphs are allocated before optional effects. No shadows, post-processing, or render-to-texture passes run during a match.
+- `effects.js` combines opaque instances that share geometry and material. Each effect keeps its own slot budget, and translucent layers keep their draw order. Telegraphs are allocated before optional effects. GPU uploads cover the active instances and line segments, including the victory finale. No shadows, post-processing, or render-to-texture passes run during a match.
 - `spell-seals.js` draws up to six repeating runic seals as one instanced mesh. The detailed 3D accents are quality-gated and the 2D renderer draws its own lightweight Canvas seal. Both use presentation events from the actual cast.
-- `renderer.js` owns the camera, actor mapping, reusable HUD projection nodes, render sizing, and quality controls. Pool sizes and pixel budgets are capped. Auto reserves a callback for camera inference after expensive draws. Enemy rigs are reclaimed on replay, and the renderer disposes of GPU resources and the resize observer on switching.
+- `renderer.js` owns the camera, actor mapping, reusable HUD projection nodes, render sizing, and quality controls. Pixel ratio and buffer size are applied together. Pool sizes and pixel budgets are capped. With camera input active, Auto reserves a callback for inference after expensive draws or when the smoothed host interval exceeds 50 ms. Enemy rigs are reclaimed on replay, and the renderer disposes of GPU resources and the resize observer on switching.
 - `renderer-manager.js` keeps the existing 2D canvas available, loads the pinned Three.js module asynchronously, and creates a fresh WebGL canvas on retry. A renderer failure leaves game state and camera input connected to the original simulation.
 - `interface.css` styles the shared UI. `elemental-menu.js` draws the four elements with Canvas and updates only in the main menu. It caps resolution and animation cadence, supports Reduced Motion, and leaves the covered 3D scene idle.
 - `combat-display.js` normalizes health for the 3D and Classic 2D enemy bars. The boss HUD uses a progress bar. Both renderers use a slight gameplay zoom. The boss cinematics use their dedicated framing.
 - `rules.js` owns Waves Spirit rewards and exposes current skill ranks, caps, and offers for the shop. The chart presents the same purchases used in Boss Battle, where builds start with 150 Spirits.
+
+Active combat retains projectile order as it compacts live projectiles, particles, and damage text in place. Expired projectiles resolve only after they have been removed from the live list, so a boss awakening can still cancel the remaining impacts on that tick. The shared title and combo animations change transform and opacity without synchronously measuring layout.
 
 ## Next milestones
 
@@ -39,3 +42,16 @@ Headless Chromium with ANGLE SwiftShader, DPR 1, Auto graphics, a running match,
 | 1440 × 900 | Low, 484 × 252 | 66.7 ms | 82 | 17 / 0 |
 
 The narrow sample approached a 60 Hz host cadence while the Low graphics tier limited draw submissions. The wider sample missed the 30 FPS target in software WebGL. These figures do not establish rendering FPS on a physical device. Repeated replay and renderer-switch checks covered resource counts, canvas detachment, and context recovery. They did not sample driver memory or thermals.
+
+### Rendering performance review
+
+Compared main at `ee0786b` with the performance pass in headless Chromium 156 using ANGLE SwiftShader. Each sample ran for six seconds at an 844 × 390 viewport, DPR 1, a fixed 655 × 262 Low graphics buffer, and three enemies. MediaPipe Lite processed a local image fixture while the game ran. `benchmark_motion.py --mode 3d --effects` adds repeatable overlapping specials, impacts, and enemy status effects. The quiet run uses the same encounter without those effects.
+
+| Scene with Lite inference | Median draw calls | Median triangles | Host interval p95 | Inference p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Quiet | 105 → 103 | 48,269 → 45,973 | 199.8 → 209.0 ms | 198.8 → 215.9 ms |
+| Overlapping effects | 121 → 113 | 68,957 → 62,039 | 202.7 → 257.7 ms | 199.5 → 253.0 ms |
+
+Low graphics submitted fewer draws and triangles in both scenes. End-to-end timing regressed in these short software-rendered samples, so the review does not establish an input latency improvement. The Lite model produced image and world landmarks for every inference sample. The fixture does not exercise a physical camera, graphics driver, or Safari.
+
+An isolated Node 24 run used Three.js r170 to pose 81 spectators and 14 torches across 1,800 simulated Low frames at 30 Hz. Median CPU time over six runs fell from 34.66 to 5.60 ms for that loop, and matrix writes fell from 345,600 to 66,000. This excludes WebGL submission, rasterization, and all combat work.

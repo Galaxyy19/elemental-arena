@@ -391,8 +391,6 @@ button.skill-row:disabled { opacity: 1; }
 #comboMeter[data-tier="2"] { color: #ffc66b; text-shadow: 0 2px 0 #0009, 0 0 18px #ff7a2a99; }
 #comboMeter[data-tier="3"] { color: #ff9d5c; text-shadow: 0 2px 0 #0009, 0 0 22px #ff5a3acc; }
 #comboMeter[data-tier="4"] { color: #ffffff; text-shadow: 0 2px 0 #0009, 0 0 26px var(--accent), 0 0 8px var(--accent); }
-#comboMeter.bump { animation: combo-bump .22s ease-out; }
-@keyframes combo-bump { 0% { transform: scale(1.35); } 100% { transform: scale(1); } }
 
 /* Wave title card. */
 #waveBanner {
@@ -409,13 +407,6 @@ button.skill-row:disabled { opacity: 1; }
 #waveBanner span { font-size: clamp(11px, 1.4vw, 15px); color: #d8dde2; font-weight: 650; }
 #waveBanner[data-kind="guardian"] strong { color: #ffd48a; }
 #waveBanner[data-kind="clear"] strong { color: #9ff3c4; }
-#waveBanner.enter { animation: banner-in .45s cubic-bezier(.2, 1.4, .4, 1); }
-#waveBanner.enter strong { animation: banner-title .55s ease-out; }
-@keyframes banner-in { 0% { transform: translate(-50%, -50%) scaleX(.2); opacity: 0; } 100% { transform: translate(-50%, -50%) scaleX(1); } }
-@keyframes banner-title { 0% { letter-spacing: .5em; opacity: 0; } 100% { letter-spacing: .04em; opacity: 1; } }
-@media (prefers-reduced-motion: reduce) {
-  #comboMeter.bump, #waveBanner.enter, #waveBanner.enter strong { animation: none; }
-}
 
 /* Results card: outcome-tinted backdrop, a record badge and staggered stat tiles. */
 #end[data-outcome="victory"] { background: radial-gradient(ellipse at 50% 35%, #4a3a1599, #09101be6 70%); }

@@ -1114,12 +1114,16 @@ def verify_boss_awakenings(browser, base):
     page.locator('#leaveShop').tap()
     wait_game(page, "game.bossDifficulty === 'hard' && game.enemies[0].max === 3400")
     opening = page.evaluate("""async () => {
-      const {playerActions} = await import('/src/game.js');
+      const {update} = await import('/src/game.js');
       const {game} = inspectGame(), boss = game.enemies[0];
       boss.hp = boss.max * .66 + 1;
       game.charge = 100;
-      game.shots.push({kind: 'enemy', attack: 'colossus', lane: 1, move: 'meteor', life: .1, duration: 1, damage: 99});
-      playerActions.act('special');
+      game.shots.push(
+        {kind: 'player', element: 'fire', target: boss, life: .09, duration: .1},
+        {kind: 'enemy', attack: 'colossus', lane: 1, move: 'meteor', life: .09, duration: .1, damage: 99},
+        {kind: 'enemy', attack: 'colossus', lane: 1, move: 'meteor', life: .1, duration: 1, damage: 99}
+      );
+      update(.02);
       return [game.time, game.hp];
     }""")
     expect(page.locator('#bossTransformName')).to_have_text('Obsidian Ascendant')
@@ -1142,6 +1146,7 @@ def verify_boss_awakenings(browser, base):
     assert page.evaluate('(() => { const {game} = inspectGame(); return [game.time, game.hp]; })()') == opening
     wait_game(page, "state === 'play' && !game.bossAwakening && game.enemies[0].move === 'eruption'")
     expect(page.locator('#bossHealth')).to_be_visible()
+    assert page.evaluate('inspectGame().game.hp') == opening[1]
     page.evaluate("() => { inspectGame().game.enemies[0].hp = 1; }")
     expect(page.locator('#bossTransformName')).to_have_text('Void Incarnate')
     expect(page.locator('#bossTransformStage')).to_contain_text('33%')

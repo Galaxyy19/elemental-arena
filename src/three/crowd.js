@@ -1,8 +1,15 @@
 // Spectators on the upper tiers and flickering torches on the arena pillars.
-// Both are single instanced batches. `excitement` (0–1) comes from the renderer:
-// the crowd jumps and raises its arms, and the torches flare.
+// `excitement` (0–1) makes the crowd cheer and the torches flare.
 const CLOTH = [0x6b3a3a, 0x3a4f6b, 0x55603c, 0x5f456e, 0x7a5b37, 0x41615f, 0x704a5a, 0x4b4b58];
 const SKIN = [0xc79a7a, 0x9c6d50, 0xe0b897, 0x6e4a36];
+const AMBIENCE_INTERVAL = [1 / 12, 1 / 20, 1 / 30];
+
+function uploadMatrices(batch) {
+  const matrix = batch.instanceMatrix;
+  matrix.clearUpdateRanges();
+  matrix.addUpdateRange(0, batch.count * 16);
+  matrix.needsUpdate = true;
+}
 
 export function createCrowd(T, art, scene, seats, torches) {
   const { geo, own, flat, material } = art;
@@ -12,6 +19,7 @@ export function createCrowd(T, art, scene, seats, torches) {
   const heads = own(new T.InstancedMesh(geo.facet, material(0xffffff, { roughness: .9 }), n));
   const arms = own(new T.InstancedMesh(geo.limb, material(0xffffff, { roughness: .95 }), n * 2));
   for (const batch of [bodies, heads, arms]) {
+    batch.count = 0;
     batch.instanceMatrix.setUsage(T.DynamicDrawUsage);
     batch.frustumCulled = false;
     scene.add(batch);
@@ -19,6 +27,8 @@ export function createCrowd(T, art, scene, seats, torches) {
   seats.forEach((seat, i) => {
     seat.phase = (i * 2.39996) % (Math.PI * 2);
     seat.eager = .55 + ((i * 7) % 10) / 22;
+    seat.armX = Math.cos(seat.a) * .13;
+    seat.armZ = -Math.sin(seat.a) * .13;
     bodies.setColorAt(i, color.setHex(CLOTH[(i * 5) % CLOTH.length]));
     heads.setColorAt(i, color.setHex(SKIN[(i * 3) % SKIN.length]));
     arms.setColorAt(i * 2, color.setHex(CLOTH[(i * 5) % CLOTH.length]));
@@ -35,17 +45,15 @@ export function createCrowd(T, art, scene, seats, torches) {
   });
   scene.add(flames);
 
-  let drawn = -1;
-  function animate(t, quality, reduced, excitement) {
-    const still = reduced ? 0 : 1;
-    // Low quality seats every other spectator; the batch count trims the rest.
-    const step = quality === 0 ? 2 : 1;
+  let lastTime = -Infinity, lastQuality, lastReduced, lastFlare;
+  function poseCrowd(t, low, reduced, excitement) {
+    const step = low ? 2 : 1;
     let count = 0;
     for (let i = 0; i < n; i += step) {
       const seat = seats[i];
-      const cheer = excitement * seat.eager * still;
-      const bounce = Math.max(0, Math.sin(t * 8.5 + seat.phase)) * cheer * .22;
-      const sway = Math.sin(t * 1.3 + seat.phase) * .03 * still;
+      const cheer = reduced ? 0 : excitement * seat.eager;
+      const bounce = cheer ? Math.max(0, Math.sin(t * 8.5 + seat.phase)) * cheer * .22 : 0;
+      const sway = reduced ? 0 : Math.sin(t * 1.3 + seat.phase) * .03;
       const y = seat.y + bounce;
       transform.rotation.set(0, seat.a, sway);
       transform.position.set(seat.x, y + .2, seat.z);
@@ -57,11 +65,10 @@ export function createCrowd(T, art, scene, seats, torches) {
       transform.updateMatrix();
       heads.setMatrixAt(count, transform.matrix);
       // Arms hang at rest and swing overhead as excitement builds.
-      for (const side of [-1, 1]) {
-        const lift = Math.min(1, cheer * 1.6) * (.7 + .3 * Math.sin(t * 7 + seat.phase + side));
+      for (let side = -1; !low && side <= 1; side += 2) {
+        const lift = cheer ? Math.min(1, cheer * 1.6) * (.7 + .3 * Math.sin(t * 7 + seat.phase + side)) : 0;
         const angle = side * (.25 + lift * 2.5);
-        const ox = Math.cos(seat.a) * side * .13, oz = -Math.sin(seat.a) * side * .13;
-        transform.position.set(seat.x + ox, y + .34 + lift * .1, seat.z + oz);
+        transform.position.set(seat.x + seat.armX * side, y + .34 + lift * .1, seat.z + seat.armZ * side);
         transform.rotation.set(0, seat.a, angle);
         transform.scale.set(.05, .28, .05);
         transform.translateY(-.14);
@@ -71,15 +78,19 @@ export function createCrowd(T, art, scene, seats, torches) {
       count++;
     }
     bodies.count = heads.count = count;
-    arms.count = count * 2;
-    if (count !== drawn || !reduced) {
-      drawn = count;
-      bodies.instanceMatrix.needsUpdate = heads.instanceMatrix.needsUpdate = arms.instanceMatrix.needsUpdate = true;
+    arms.count = low ? 0 : count * 2;
+    for (const batch of [bodies, heads, arms]) {
+      batch.visible = batch.count > 0;
+      if (batch.visible) uploadMatrices(batch);
     }
+  }
 
+  function poseTorches(t, reduced, excitement) {
+    if (!flames.count) return;
+    const still = reduced ? 0 : 1;
+    const flare = 1 + excitement * 1.3;
     torches.forEach((torch, i) => {
       const flicker = reduced ? .5 : .5 + .25 * Math.sin(t * 13 + i * 1.7) + .25 * Math.sin(t * 21.3 + i * 4.1);
-      const flare = 1 + excitement * 1.3;
       for (let layer = 0; layer < 2; layer++) {
         const inner = layer === 1;
         const h = (inner ? .2 : .34) * (.8 + flicker * .45) * flare;
@@ -90,7 +101,26 @@ export function createCrowd(T, art, scene, seats, torches) {
         flames.setMatrixAt(i * 2 + layer, transform.matrix);
       }
     });
-    flames.instanceMatrix.needsUpdate = true;
+    uploadMatrices(flames);
+  }
+
+  function animate(t, quality, reduced, excitement) {
+    const changed = quality !== lastQuality || reduced !== lastReduced;
+    const rewound = t < lastTime;
+    if (changed || rewound || (!reduced && t - lastTime >= AMBIENCE_INTERVAL[quality])) {
+      poseCrowd(t, quality === 0, reduced, excitement);
+      lastTime = t;
+      lastQuality = quality;
+      lastReduced = reduced;
+      if (!reduced) poseTorches(t, false, excitement);
+    }
+    if (reduced) {
+      const flare = Math.round(excitement * 12);
+      if (changed || flare !== lastFlare) {
+        poseTorches(0, true, flare / 12);
+        lastFlare = flare;
+      }
+    }
   }
   return { animate };
 }

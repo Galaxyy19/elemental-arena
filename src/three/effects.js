@@ -19,13 +19,18 @@ export function createEffects(T, scene, art) {
   bolts.frustumCulled = false;
   scene.add(bolts);
 
+  const pools = [], groups = [];
   function pool(geometry, material, limit) {
-    const batch = own(new T.InstancedMesh(geometry, material, limit));
-    batch.count = 0;
-    batch.frustumCulled = false;
-    batch.instanceMatrix.setUsage(T.DynamicDrawUsage);
-    scene.add(batch);
-    return { batch, limit };
+    // Transparent layers keep their own meshes to preserve their draw order.
+    let group = material.transparent ? null : groups.find(group => group.geometry === geometry && group.material === material);
+    if (!group) {
+      group = { geometry, material, capacity: 0, batch: null };
+      groups.push(group);
+    }
+    group.capacity += limit;
+    const slots = { group, limit, count: 0 };
+    pools.push(slots);
+    return slots;
   }
   const sparks = pool(geo.facet, vivid, 220);
   const stones = pool(geo.stone, vivid, 44);
@@ -58,8 +63,15 @@ export function createEffects(T, scene, art) {
   const auraMotes = pool(geo.gem, afterglow, 18);
   const statusFlames = pool(geo.wedge, vivid, 40);
   const frost = pool(geo.gem, vivid, 60);
-  const pools = [sparks, stones, shards, rings, marks, flames, vapor, wisps, riftHalos, riftBlades, pips, heroGlow, ghosts, debris, prints,
-    floorGlow, floorCore, hits, hitFlames, auraMotes, statusFlames, frost];
+  for (const group of groups) {
+    const batch = group.batch = own(new T.InstancedMesh(group.geometry, group.material, group.capacity));
+    batch.count = 0;
+    batch.visible = false;
+    batch.frustumCulled = false;
+    batch.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    batch.instanceColor = new T.InstancedBufferAttribute(new Float32Array(group.capacity * 3), 3).setUsage(T.DynamicDrawUsage);
+    scene.add(batch);
+  }
   const steps = [];
   let lastStep = -Infinity;
   const heroTrail = Array.from({ length: 8 }, () => ({ x: 0, time: -Infinity }));
@@ -90,8 +102,9 @@ export function createEffects(T, scene, art) {
   );
   scene.add(phoenixForm);
   function add(pool, x, y, z, sx, sy, sz, tint, rx = 0, ry = 0, rz = 0) {
-    const { batch, limit } = pool;
-    if (batch.count >= limit) return;
+    if (pool.count >= pool.limit) return;
+    pool.count++;
+    const { batch } = pool.group;
     const i = batch.count++;
     transform.position.set(x, y, z);
     transform.rotation.set(rx, ry, rz);
@@ -961,8 +974,15 @@ export function createEffects(T, scene, art) {
     }
   }
 
-  function sync(game, chosen, quality, reduced) {
-    for (const { batch } of pools) batch.count = 0;
+  function upload(attribute, count) {
+    attribute.clearUpdateRanges();
+    attribute.addUpdateRange(0, count * attribute.itemSize);
+    attribute.needsUpdate = true;
+  }
+
+  function sync(game, chosen, quality, reduced, finale, shatter, bossZ) {
+    for (const pool of pools) pool.count = 0;
+    for (const { batch } of groups) batch.count = 0;
     seals.begin();
     phoenixForm.visible = false;
     tide.visible = false;
@@ -997,24 +1017,18 @@ export function createEffects(T, scene, art) {
           worldZ(fx.y), size, size * 1.5, size, fx.color, time * 5 + i);
       }
     }
+    if (finale >= 0) finaleDraw(finale, shatter, bossZ, quality, reduced);
+    bolts.visible = segments > 0;
     lightning.setDrawRange(0, segments * 2);
     seals.finish();
-    if (segments) positions.needsUpdate = true;
-    for (const { batch } of pools) {
+    if (segments) upload(positions, segments * 2);
+    for (const { batch } of groups) {
+      batch.visible = batch.count > 0;
       if (!batch.count) continue;
-      batch.instanceMatrix.needsUpdate = true;
-      batch.instanceColor.needsUpdate = true;
+      upload(batch.instanceMatrix, batch.count);
+      upload(batch.instanceColor, batch.count);
     }
   }
 
-  function finale(...args) {
-    finaleDraw(...args);
-    for (const { batch } of pools) {
-      if (!batch.count) continue;
-      batch.instanceMatrix.needsUpdate = true;
-      batch.instanceColor.needsUpdate = true;
-    }
-  }
-
-  return { sync, finale };
+  return { sync };
 }
