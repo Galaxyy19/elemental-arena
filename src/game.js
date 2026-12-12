@@ -6,6 +6,7 @@ import { BOSS_BUDGET, BOSS_DIFFICULTIES, BOSS_FORMS, BOSS_MOVES, BOSS_NAME,
   beginAwakening, makeColossus, tickColossus } from './boss.js';
 import { $, clamp, lanes, playerY as py } from './shared.js';
 import { E, D, SPECIALS, buyWithSpirits, enemySpirits, spiritSkills, waveSpirits } from './rules.js';
+import { SKILL_GROUP, skillReadout } from './shop-display.js';
 let chosen = 'fire', state = 'mode', game = null, held = new Set(), blocks = new Set();
 let shopBetweenWaves = false;
 let bossLoadout;
@@ -142,7 +143,7 @@ function prepareBoss(loadout) {
   $('modeMenu').hidden = true;
   $('menu').hidden = true;
   $('end').hidden = true;
-  showSpiritShop('Build for Boss Battle', 'Spend up to 150 Spirits', 'Fight boss', true);
+  showSpiritShop('Build for Boss Battle', 'Pick your element, then build for the duel.', 'Fight boss', true);
 }
 
 function updateBossDifficulty() {
@@ -647,18 +648,22 @@ function showSpiritShop(title, intro, action, build = false) {
   renderSpiritShop();
   hud();
   panel.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  $('shopTitle').focus({ preventScroll: true });
 }
 
 function renderSpiritShop(focusId, fromMotion = false) {
   setText($('shopBalance'), `${game.spirits} Spirits`);
+  const spent = $('buildSpent');
+  spent.hidden = game.mode !== 'boss';
+  if (!spent.hidden) setText(spent, `${BOSS_BUDGET - game.spirits} / ${BOSS_BUDGET} spent`);
+  const body = $('shopBrowse');
+  const top = body.scrollTop;
   const buddies = $('buddyChoices');
   const blends = $('blendChoices');
   const buddyOffers = $('shopBuddyOffers');
-  const offers = $('shopOffers');
   buddies.replaceChildren();
   blends.replaceChildren();
-  buddyOffers.replaceChildren();
-  offers.replaceChildren();
+  for (const id of new Set(Object.values(SKILL_GROUP))) $(id).replaceChildren();
   buddies.parentElement.hidden = !game.buddyUnlocked || Boolean(game.buddy);
   buddyOffers.parentElement.hidden = !game.buddy;
   blends.parentElement.hidden = !game.blendUnlocked || Boolean(game.blend);
@@ -701,41 +706,39 @@ function renderSpiritShop(focusId, fromMotion = false) {
     }
   }
   for (const skill of spiritSkills(game, chosen)) {
-    const { id, name, current, level, max, color, offer } = skill;
+    const { id, name, current: equipped, level, max, color, offer } = skill;
+    const readout = skillReadout(game, chosen, skill);
     const row = document.createElement(offer ? 'button' : 'div');
     row.className = 'skill-row';
     row.dataset.skill = id;
     if (color) row.style.setProperty('--skill-color', color);
     const shortfall = offer ? Math.max(0, offer.cost - game.spirits) : 0;
-    const progressValue = max ? level : Math.min(game.spirits, offer.cost);
-    const progressMax = max ?? offer.cost;
-    const progressLabel = max ? `${name} rank ${level} of ${max}` : `Spirits saved for ${name}`;
-    const rank = max ? `${level} / ${max}` : `Lv. ${level}`;
-    const next = offer && (id === 'special' || id === 'buddy') ? `${offer.name} · ` : '';
-    row.innerHTML = `<strong class="skill-name">${name}${current ? ` <span>· ${current}</span>` : ''}</strong>
-      <span class="shop-price">${offer ? `${offer.cost} Spirits` : 'Max'}</span>
-      <span class="skill-progress"><span>${rank}</span><progress value="${progressValue}" max="${progressMax}" aria-label="${progressLabel}"></progress></span>
-      ${offer ? `<small>${next}${offer.desc}${shortfall ? ` <span class="shop-shortfall">· Need ${shortfall} more</span>` : ''}</small>` : ''}`;
+    row.innerHTML = `<strong class="skill-name">${name}${equipped ? ` <span>· ${equipped}</span>` : ''}</strong>
+      <span class="shop-price">${offer ? `${offer.cost} Spirits` : 'Max'}${shortfall ? `<span class="shop-shortfall">Need ${shortfall} more</span>` : ''}</span>
+      <span class="skill-progress"><span>${level} / ${max}</span><progress value="${level}" max="${max}" aria-label="${name} rank ${level} of ${max}"></progress></span>
+      <small class="skill-details"><span class="skill-compare">${readout.current}${offer ? ` <span aria-label="becomes">→</span> <b>${readout.next}</b>` : ''}</span>
+      ${readout.effect ? `<span class="skill-effect">${readout.effect}</span>` : ''}</small>`;
     if (offer) {
       row.type = 'button';
       row.dataset.upgrade = id;
       row.disabled = shortfall > 0;
       row.onclick = () => {
         if (state !== 'upgrade' || !buyWithSpirits(game, chosen, id)) return;
-        if (id === 'buddy') setText($('upgradeIntro'), `${buddyProfile(game).name} reached Lv. ${game.buddyLevel}`);
+        setText($('upgradeIntro'), `${name} upgraded · ${readout.next}`);
         renderSpiritShop(id, row.classList.contains('motion-selected'));
         hud();
         tone(550, .18);
       };
     }
-    (id === 'buddy' ? buddyOffers : offers).append(row);
+    $(SKILL_GROUP[id]).append(row);
   }
+  body.scrollTop = top;
   const area = $('upgrades');
   const nextFocus = focusId && area.querySelector(`[data-upgrade="${focusId}"]:not(:disabled)`);
   const button = nextFocus || area.querySelector('button:not(:disabled)') || $('leaveShop');
-  button.focus({ preventScroll: true });
-  if (fromMotion) {
-    button.classList.add('motion-selected');
+  if (focusId || fromMotion) button.focus({ preventScroll: true });
+  if (fromMotion) button.classList.add('motion-selected');
+  if (fromMotion || (focusId === 'buddy' && nextFocus)) {
     button.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 }
@@ -772,6 +775,8 @@ function showShopStats(show) {
   $('shopBrowse').hidden = show;
   $('shopStats').hidden = !show;
   const button = $('viewStats');
+  const longShop = game.mode === 'boss' || game.buddyUnlocked || game.blendUnlocked;
+  $('jumpSkills').hidden = show || !longShop;
   button.setAttribute('aria-expanded', String(show));
   setText(button, show ? 'Back to shop' : 'View stats');
   $('upgrade').querySelectorAll('.motion-selected').forEach(node => node.classList.remove('motion-selected'));
@@ -780,6 +785,14 @@ function showShopStats(show) {
     $('shopStats').scrollTop = 0;
     $('statsTitle').focus({ preventScroll: true });
   }
+}
+
+function jumpToSkills() {
+  if (state !== 'upgrade' || $('shopBrowse').hidden) return;
+  const browse = $('shopBrowse');
+  const heading = $('skillPathHeading');
+  browse.scrollTop += heading.getBoundingClientRect().top - browse.getBoundingClientRect().top - 7;
+  heading.focus({ preventScroll: true });
 }
 
 function toggleShopStats() {
@@ -1024,6 +1037,7 @@ $('start').onclick = start;
 $('spiritShop').onclick = () => openSpiritShop();
 $('leaveShop').onclick = leaveSpiritShop;
 $('viewStats').onclick = toggleShopStats;
+$('jumpSkills').onclick = jumpToSkills;
 $('pause').onclick = pause;
 function retry() {
   if (state === 'paused') pause();

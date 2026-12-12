@@ -34,7 +34,7 @@ export function specialUpgrade(element, level) {
   if (!next) return null;
   return {
     id: 'special',
-    cost: level === 1 ? 20 : 50,
+    cost: level === 1 ? 28 : 65,
     name: `Special Lv. ${level + 1} · ${next.name}`,
     desc: `${next.damage} base damage. ${next.description}`,
     apply: game => { game.specialLevel = level + 1; }

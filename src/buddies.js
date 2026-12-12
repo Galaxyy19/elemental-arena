@@ -34,7 +34,7 @@ const BUDDY_TIERS = {
     { ...BUDDIES.thornback, passive: '26% less health damage from enemy attacks', damageTaken: .74, damage: 60, interval: 10, delay: 2.5 }]
 };
 
-const BUDDY_COSTS = [20, 45];
+const BUDDY_COSTS = [30, 60];
 
 export function buddyProfile(game) {
   return BUDDY_TIERS[game.buddy]?.[(game.buddyLevel || 1) - 1];
@@ -45,8 +45,13 @@ export function buddyMaxRank(id) {
 }
 
 export function buddyAttackSummary(buddy) {
-  const status = buddy.burn ? `burn ${buddy.burn}s` : buddy.slow ? `slow ${buddy.slow}s` : `delay ${buddy.delay}s`;
-  return `${buddy.damage} damage / ${buddy.interval}s · ${status}`;
+  return `${buddy.damage} damage / ${buddy.interval}s · ${buddyAttackStatus(buddy)}`;
+}
+
+export function buddyAttackStatus(buddy) {
+  if (buddy.burn) return `burn ${buddy.burn}s`;
+  if (buddy.slow) return `slow ${buddy.slow}s`;
+  return `delay ${buddy.delay}s`;
 }
 
 export function buddyUpgrade(game) {

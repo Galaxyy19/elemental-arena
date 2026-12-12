@@ -1,6 +1,7 @@
 import { getGameState, playerActions, update } from './game.js';
 import { createRendererManager } from './renderer-manager.js';
 import { createMotionControls } from './motion.js';
+import { playOpening } from './opening.js';
 
 const renderer = createRendererManager();
 const motionActive = createMotionControls(playerActions, getGameState);
@@ -19,4 +20,4 @@ function frame(time) {
     reported = true;
   }
 }
-requestAnimationFrame(frame);
+playOpening(() => requestAnimationFrame(frame));

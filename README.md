@@ -1,10 +1,12 @@
 # Elemental Arena — v0.4: The 3D Update
 
-A three-lane elemental survival game with optional camera motion controls and interchangeable Three.js and Canvas 2D graphics. Publish the repository root with `index.html`, both stylesheets, `src/`, and `assets/` together. No build step. The existing local high score storage keys are unchanged.
+A three-lane elemental survival game with optional camera motion controls and interchangeable Three.js and Canvas 2D graphics. Publish the repository root with `index.html`, its stylesheets, `src/`, and `assets/` together. No build step. The existing local high score storage keys are unchanged.
 
 The 3D Colosseum features layered, weathered armor, carved stone archways, and a painted mountain backdrop. Take a closer look at the four warriors on the element selection screen.
 
 ## Choose a mode
+
+The game opens with a 4.2-second Colosseum title sequence. Select **Skip intro** or press Escape to go straight to the main menu. Reduced Motion shows a still title card.
 
 - **Waves** is the survival run. Choose an element and earn Spirits as you clear waves.
 - **Boss Battle** is a duel with the **Rift Colossus**. Choose an element and difficulty, then spend up to **150 Spirits** on the normal blessings, special ranks, and companion ranks. You can also pick one free blend and one free spirit buddy. **View stats** shows the build, **Reset build** restores the budget, and **Fight boss** starts the duel. **Rematch** reuses the build after the fight, and **Edit build** lets you adjust it.
@@ -41,9 +43,11 @@ Experimental gestures are isolated from combat. Lite remains the default, with F
 
 ## Spirit Shop
 
-In Waves, earn **3 Spirits per clear**, plus **1** for each Caster or Charger, **2** for a Heavy, and **7** for a Guardian. Tap the **Spirits** counter to pause and open the shop. The shop also appears after even waves and guardians. The skill chart shows your current rank and how many ranks remain. Repeatable skills show your progress toward affording the next purchase. Use **View stats** to check health, spell damage, and run totals. Buy multiple upgrades or leave and save your balance. Spirits and purchases reset each run.
+In Waves, earn **3 Spirits per clear**, plus **1** for each Caster or Charger, **2** for a Heavy, and **7** for a Guardian. Tap the **Spirits** counter to pause and open the shop. The shop also appears after even waves and guardians. Skills are grouped by elemental power, basic spells, and survival. Compare current and next values, check rank progress, and see exactly how many more Spirits a locked purchase needs. Use **View stats** to check health, spell damage, and run totals. Buy multiple upgrades or leave and save your balance. Spirits and purchases reset each run.
 
-Standard blessings start at 8–12 Spirits, and repeat purchases cost 3 more each time. Arcane Force caps at 8 ranks, Vital Heart at 6 and Elemental Focus at 3. Basic spells build special charge at the same rate per second for every element and casting speed. Waves grow tougher without limit: enemy health compounds after wave 25, and enemy damage rises after wave 10. Special Level 2 costs 20 Spirits and the Level 3 ultimate costs 50. Specials still need full charge. Higher levels also transform the arena for longer after a cast, with changes to the sky, floor, lighting, and elemental scenery.
+Standard blessings start at 8–12 Spirits, and repeat purchases cost 3 more each time. Arcane Force caps at 8 ranks, Vital Heart at 6 and Elemental Focus at 3. Basic spells build special charge at the same rate per second for every element and casting speed. Waves grow tougher without limit: enemy health compounds after wave 25, and enemy damage rises after wave 10. Special Level 2 costs 28 Spirits and the Level 3 ultimate costs 65. Specials still need full charge. Higher levels also transform the arena for longer after a cast, with changes to the sky, floor, lighting, and elemental scenery.
+
+The Boss Battle build screen shows both your remaining and spent Spirits. For example, a max-level Special and a Level 2 buddy cost 123 combined, leaving 27 for basic spells or defenses. Taking a buddy to Level 3 instead costs 90, leaving room for a Level 2 Special and other upgrades.
 
 | Element | Level 2 | Level 3 |
 |---|---|---|
@@ -69,7 +73,7 @@ After clearing wave 10, the Spirit Shop offers three compatible second elements.
 
 Defeat the wave-15 Guardian to choose one free spirit buddy at level 1. You can make the choice on a later visit. The buddy stays for the run and attacks automatically while enemies are present.
 
-Buy level 2 for **20 Spirits** and level 3 for **45 Spirits**. Each level improves your buddy’s passive, attack damage, status duration, and attack interval. The Spirit Shop shows the next level’s stats and cost, and **View stats** shows your current level and effects.
+Buy level 2 for **30 Spirits** and level 3 for **60 Spirits**. Each level improves your buddy’s passive, attack damage, status duration, and attack interval. The Spirit Shop shows the next level’s stats and cost, and **View stats** shows your current level and effects.
 
 | Buddy | Passive | Automatic attack |
 | --- | --- | --- |
@@ -105,6 +109,7 @@ Camera is opt-in, video only. The game has no frame upload or recording code. It
 Run `python -m http.server 8000` from the project root and visit `http://localhost:8000`. GitHub Pages uses HTTPS for camera access. The game uses native browser modules and has no bundling step.
 
 - `src/game.js` owns run state, game rules, the HUD, and keyboard/touch bindings.
+- `src/opening.js` runs the one-shot intro. `src/shop-display.js` previews upgrades with the same rules used to apply purchases.
 - `src/render.js` implements the Canvas 2D renderer. `src/renderer-manager.js` selects the renderer and handles lifecycle. `src/three/` owns procedural scenery, rigs, GPU resources, and effects.
 - `src/motion.js` manages the camera and detector, draws the skeleton, and translates gesture commands into player actions. `src/gestures.js` contains landmark geometry, calibration, and gesture timing without a camera or DOM dependency.
 - The motion adapter owns calibration and gesture history per input source. A future two-player implementation needs stable pose assignment and player-specific action routing before increasing the detector's pose count. The current gameplay and detector both use one player.
