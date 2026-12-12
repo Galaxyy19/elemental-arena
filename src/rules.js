@@ -1,10 +1,10 @@
 import { buddyMaxRank, buddyProfile, buddyUpgrade } from './buddies.js';
 
 export const E = {
-  fire: { name: 'Fire', title: 'Inferno', glyph: '🔥', color: '#ffaf59', desc: 'Powerful bursts and burning damage.', role: 'Burn damage', damage: 22, cd: .50, shield: .46 },
+  fire: { name: 'Fire', title: 'Inferno', glyph: '🔥', color: '#ffaf59', desc: 'Powerful bursts and burning damage.', role: 'Burn damage', damage: 24, cd: .50, shield: .46 },
   water: { name: 'Water', title: 'Frost', glyph: '❄', color: '#72ddff', desc: 'Fast ice shards slow the enemy attack cycle.', role: 'Slow enemies', damage: 17, cd: .39, shield: .38 },
   earth: { name: 'Earth', title: 'Titan', glyph: '◆', color: '#a5e78d', desc: 'Heavy rocks and the strongest shield.', role: 'Strong shield', damage: 31, cd: .74, shield: .22 },
-  lightning: { name: 'Lightning', title: 'Storm', glyph: 'ϟ', color: '#d0a3ff', desc: 'Rapid bolts chain to a second nearby enemy.', role: 'Chain damage', damage: 15, cd: .32, shield: .52 }
+  lightning: { name: 'Lightning', title: 'Storm', glyph: 'ϟ', color: '#d0a3ff', desc: 'Rapid bolts chain to a second nearby enemy.', role: 'Chain damage', damage: 14, cd: .36, shield: .52 }
 };
 export const SPECIALS = {
   fire: [
@@ -18,9 +18,9 @@ export const SPECIALS = {
     { name: 'Crystal Storm', damage: 84, slow: 9, delay: 4.5, description: 'Jagged crystal crowns interrupt attacks and slow enemies for 9 seconds.' }
   ],
   earth: [
-    { name: 'Ground Slam', damage: 78, heal: 8 },
-    { name: 'Faultline', damage: 94, heal: 14, description: 'Rising stone fractures the arena, restores your shield, and heals 14 health.' },
-    { name: 'Monolith Rise', damage: 110, heal: 22, description: 'Emerald monoliths erupt, restore your shield, and heal 22 health.' }
+    { name: 'Ground Slam', damage: 78, heal: 6 },
+    { name: 'Faultline', damage: 94, heal: 10, description: 'Rising stone fractures the arena, restores your shield, and heals 10 health.' },
+    { name: 'Monolith Rise', damage: 110, heal: 14, description: 'Emerald monoliths erupt, restore your shield, and heal 14 health.' }
   ],
   lightning: [
     { name: 'Chain Shock', damage: 48, delay: 2.2 },

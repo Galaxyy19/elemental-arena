@@ -169,7 +169,9 @@ function spawn() {
   let occupied = new Set(g.enemies.map(e => e.lane)), free = [0, 1, 2].filter(i => !occupied.has(i));
   if (!free.length) return false;
   let lane = type === 'guardian' ? 1: free[Math.floor(Math.random()*free.length)];
-  let hp = Math.round(((type === 'guardian' ? 220: type === 'heavy' ? 86: type === 'charger' ? 48: 38)+(g.wave-1)*(type === 'guardian' ? 20: 6))*D[difficulty].hp);
+  // Linear growth, then +4% compounding per wave after wave 25 so endless runs end.
+  const late = Math.pow(1.04, Math.max(0, g.wave - 25));
+  let hp = Math.round(((type === 'guardian' ? 220: type === 'heavy' ? 86: type === 'charger' ? 48: 38)+(g.wave-1)*(type === 'guardian' ? 20: 6))*D[difficulty].hp*late);
   g.enemies.push({ lane, x: lanes[lane], y: type === 'guardian' ? 155: type === 'heavy' ? 153: type === 'charger' ? 173: 135, hp, max: hp, type, wind: 0, timer: rnd(1.2, 2.1), target: 1, targets: [], burn: 0, slow: 0, flash: 0 });
   return true
 }
@@ -242,13 +244,17 @@ function awaken(enemy) {
 }
 
 // The Rift Colossus cannot be interrupted mid-windup and only loses up to a second of recovery.
+// After an interrupt, enemies resist further interrupts for 5 s, so stuns can't chain forever.
 function interrupt(enemy, delay) {
+  if (enemy.stunGuard > 0) return;
   if (enemy.type === 'colossus') {
     if (enemy.wind <= 0) enemy.timer = Math.max(enemy.timer, Math.min(delay, 1));
+    enemy.stunGuard = 5;
     return;
   }
   enemy.wind = 0;
   enemy.timer = Math.max(enemy.timer, delay);
+  enemy.stunGuard = 5;
 }
 
 function moveToLane(next) {
@@ -298,7 +304,7 @@ function act(a) {
     if (special.heal) {
       g.shield = 100;
       g.shieldLock = 0;
-      g.hp = Math.min(g.maxHp, g.hp + special.heal + g.mastery * 3);
+      g.hp = Math.min(g.maxHp, g.hp + special.heal + g.mastery * 2);
     }
     g.shots = g.shots.filter(s => s.kind !== 'enemy');
     fx(g.x, py, e.color, 45);
@@ -395,13 +401,13 @@ function impact(s) {
     hurt(t, E[element].damage * power, element);
     audio.spell([element], 'impact');
     // Charge per second, not per hit: fast casters and Quick Casting no longer multiply special uptime.
-    gainCharge(6 * E[element].cd * g.haste / .5);
+    gainCharge(5 * E[element].cd * g.haste / .5);
     if (element === 'fire') t.burn = 2.2+g.mastery*.5;
     if (element === 'water') t.slow = 2.4+g.mastery*.7;
     if (element === 'lightning') {
-      for (const other of g.enemies.filter(x => x !== t).slice(0, g.mastery >= 2 ? 2: 1)) {
+      for (const other of g.enemies.filter(x => x !== t).slice(0, g.mastery >= 3 ? 2: 1)) {
         recordChain(g, t, other);
-        hurt(other, (7+g.mastery*3)*power, 'lightning');
+        hurt(other, (5+g.mastery*2)*power, 'lightning');
       }
     }
     return
@@ -494,9 +500,10 @@ function update(dt) {
   for (const t of [...g.enemies]) {
     t.flash = Math.max(0, t.flash-dt);
     t.slow = Math.max(0, t.slow-dt);
+    t.stunGuard = Math.max(0, (t.stunGuard || 0)-dt);
     if (t.burn > 0) {
       t.burn -= dt;
-      hurt(t, (5+g.mastery*2)*dt, 'fire', true);
+      hurt(t, (7+g.mastery*2.5)*dt, 'fire', true);
       if (g.bossAwakening) { hud(); return; }
       if (!g.enemies.includes(t)) continue
     }
@@ -515,10 +522,10 @@ function update(dt) {
         // Late waves hit harder: +2% per wave after wave 10, up to double damage.
         let d = (t.type === 'guardian' ? 31: t.type === 'heavy' ? 25: t.type === 'charger' ? 21: 15) * Math.min(2, 1 + Math.max(0, g.wave - 10) * .02);
         for (const lane of t.targets) g.shots.push({ kind: 'enemy', x: t.x, y: t.y+18, tx: lanes[lane], ty: py-25, lane, damage: d, life: 0, duration: t.type === 'charger'?.36: .72, attack: t.type });
-        t.timer = rnd(1.7, 2.9)/(Math.min(1.7, 1+(g.wave-1)*.06)*D[difficulty].pace)
+        t.timer = rnd(1.7, 2.9)/(Math.min(2.2, 1+(g.wave-1)*.05)*D[difficulty].pace)
       }
     } else {
-      t.timer -= dt*(t.slow > 0?.48: 1);
+      t.timer -= dt*(t.slow > 0?.65: 1);
       if (t.timer <= 0) {
         // windMax lets renderers ease the windup pose from 0 to 1 over the real duration.
         t.wind = t.windMax = t.type === 'charger'?.65: t.type === 'guardian' ? 1.15: .8;

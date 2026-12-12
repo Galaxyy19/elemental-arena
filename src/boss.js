@@ -3,9 +3,9 @@ import { lanes, playerY } from './shared.js';
 export const BOSS_NAME = 'Rift Colossus';
 export const BOSS_BUDGET = 150;
 export const BOSS_DIFFICULTIES = {
-  easy: { name: 'Easy', hp: 2400, damage: .76, pace: .82, telegraph: 1.20 },
-  normal: { name: 'Normal', hp: 3000, damage: 1, pace: 1, telegraph: 1 },
-  hard: { name: 'Hard', hp: 3800, damage: 1.24, pace: 1.24, telegraph: .90 }
+  easy: { name: 'Easy', hp: 2000, damage: .76, pace: .82, telegraph: 1.20 },
+  normal: { name: 'Normal', hp: 2500, damage: 1, pace: 1, telegraph: 1 },
+  hard: { name: 'Hard', hp: 3400, damage: 1.24, pace: 1.24, telegraph: .90 }
 };
 
 export const BOSS_FORMS = [
@@ -70,7 +70,7 @@ export function tickColossus(boss, lane, dt, { pace, telegraph }) {
       life: 0, duration: move.flights[i], damage: move.damage * form.damage
     })) };
   }
-  boss.timer -= dt * (boss.slow > 0 ? .56 : 1);
+  boss.timer -= dt * (boss.slow > 0 ? .7 : 1);
   if (boss.timer > 0) return;
   const pattern = patterns[boss.phase - 1];
   const move = pattern[boss.sequence++ % pattern.length];
