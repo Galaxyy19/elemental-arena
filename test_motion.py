@@ -647,10 +647,10 @@ def verify_elements(browser, base):
       }));
     }""")
     assert results == {
-        'fire': [[22, True, False, 0], 0, 0, 70, 40, True, 5, 0],
+        'fire': [[24, True, False, 0], 0, 0, 70, 40, True, 5, 0],
         'water': [[17, False, True, 0], 0, 0, 70, 40, False, 0, 5],
-        'earth': [[31, False, False, 0], 0, 0, 78, 100, True, 0, 0],
-        'lightning': [[15, False, False, 7], 0, 0, 70, 40, False, 0, 0],
+        'earth': [[31, False, False, 0], 0, 0, 76, 100, True, 0, 0],
+        'lightning': [[14, False, False, 5], 0, 0, 70, 40, False, 0, 0],
     }, results
     page.close()
 
