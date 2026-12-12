@@ -2,6 +2,7 @@ import { specialEvent } from '../presentation.js';
 import { BOSS_FORMS, bossAppearance } from '../boss.js';
 import { awakeningShot, bossAtmosphere } from '../boss-cinematic.js';
 import { healthPercent } from '../combat-display.js';
+import { WAVE_ATTACKS } from '../wave-attacks.js';
 import { createArt } from './art.js';
 import { createBossWorld } from './boss-world.js';
 import { createBuddyArt } from './buddy-art.js';
@@ -30,6 +31,30 @@ function pose(actor, { time, idle, cast = 0, guard = false, dodge = 0, special =
   arms[0].rotation.x = -(guard ? 1.23 : special * .77 + wind * .42);
   arms[1].rotation.x = -(guard ? .71 : cast * 1.71 + special * .72 + wind * 1.23);
   shield.visible = guard;
+}
+
+function poseWaveAttack(actor, enemy, time, wind) {
+  const style = WAVE_ATTACKS[enemy.waveMove]?.style;
+  const release = Math.max(0, 1 - (time - (enemy.releasedAt ?? -Infinity)) / .36);
+  if (style === 'rush') {
+    actor.body.position.y -= wind * .12;
+    actor.body.rotation.x += wind * .24 + release * .48;
+    actor.arms[1].rotation.x -= release * 1.35;
+    actor.root.position.z += release * 1.12;
+  } else if (style === 'stone') {
+    actor.arms[0].rotation.x -= wind * 1.68;
+    actor.arms[1].rotation.x -= wind * 1.31;
+    actor.body.rotation.x -= wind * .36;
+    actor.body.rotation.x += release * .68;
+    actor.body.position.y -= release * .33;
+    actor.arms[1].rotation.x -= release * .95;
+  } else if (style === 'rune' || style === 'pulse') {
+    const lift = wind * .74 + release * .82;
+    actor.arms[0].rotation.z -= lift * 1.42;
+    actor.arms[1].rotation.z += lift * 1.42;
+    actor.body.position.y += lift * .28;
+    if (enemy.waveMove === 'sweep') actor.upper.rotation.y += wind * .52 - release * .68;
+  }
 }
 
 function labelLayer(T, container) {
@@ -176,6 +201,7 @@ export function createThreeRenderer(T, canvas, labels) {
         actor.root.position.set(worldX(enemy.x), .045, worldZ(enemy.y) - entrance * 1.62 + charge);
         pose(actor, { time: t + enemy.lane, idle: motion ? 1 : 0, wind, cast: wind,
           hit: enemy.flash / .13, dodge: entrance * .24 });
+        if (motion && enemy.type !== 'colossus') poseWaveAttack(actor, enemy, t, wind);
         if (actor.crown) {
           const phase = bossAppearance(game);
           const shift = game.bossAwakening;

@@ -21,6 +21,17 @@ export function recordBossImpact(game, shot) {
 
 export const bossImpacts = game => colossusImpacts.get(game) ?? [];
 
+const waveHits = new WeakMap();
+
+export function recordWaveImpact(game, shot) {
+  let events = waveHits.get(game);
+  if (!events) waveHits.set(game, events = []);
+  if (events.length === 10) events.shift();
+  events.push({ move: shot.waveMove, x: shot.tx, y: shot.ty, time: game.time });
+}
+
+export const waveImpacts = game => waveHits.get(game) ?? [];
+
 const buddyAttacks = new WeakMap();
 
 export function recordBuddyAttack(game, primary, victims) {

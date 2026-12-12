@@ -1,4 +1,5 @@
-import { recordBlend, recordBossImpact, recordBuddyAttack, recordChain, recordSpecial } from './presentation.js';
+import { recordBlend, recordBossImpact, recordBuddyAttack, recordChain, recordSpecial, recordWaveImpact } from './presentation.js';
+import { beginWaveAttack, releaseWaveAttack, waveThreats } from './wave-attacks.js';
 import { createGameAudio } from './audio.js';
 import { BLENDS, BLEND_WAVE, BLEND_COOLDOWN, blendDamage, blendOptions, blendVictims, selectBlend } from './blends.js';
 import { BUDDIES, BUDDY_WAVE, buddyAttackSummary, buddyProfile, buddyTargets, chooseBuddy } from './buddies.js';
@@ -161,7 +162,7 @@ function newWave() {
   g.waveText = 2;
   g.shield = 100;
   g.shieldLock = 0;
-  say(g.bossWave ? `Wave ${g.wave} — Colosseum Guardian! Watch for two-lane attacks.`: `Wave ${g.wave} — watch the marked lanes. Shield just before impact for a perfect block.`)
+  say(g.bossWave ? `Wave ${g.wave} — Colosseum Guardian! Follow its attack cues.`: `Wave ${g.wave} — watch the marked lanes. Shield just before impact for a perfect block.`)
 }
 
 function spawn() {
@@ -400,6 +401,7 @@ function impact(s) {
     return
   }
   if (s.attack === 'colossus') recordBossImpact(g, s);
+  if (s.waveMove && s.waveMove !== 'bolt') recordWaveImpact(g, s);
   if (s.lane !== null && (s.lane !== g.lane || g.dodge > 0)) {
     g.score += 20;
     gainCharge(4);
@@ -504,18 +506,15 @@ function update(dt) {
     if (t.wind > 0) {
       t.wind -= dt;
       if (t.wind <= 0) {
-        let d = t.type === 'guardian' ? 31: t.type === 'heavy' ? 25: t.type === 'charger' ? 21: 15;
-        for (const lane of t.targets) g.shots.push({ kind: 'enemy', x: t.x, y: t.y+18, tx: lanes[lane], ty: py-25, lane, damage: d, life: 0, duration: t.type === 'charger'?.36: .72, attack: t.type });
-        t.timer = rnd(1.7, 2.9)/(Math.min(1.7, 1+(g.wave-1)*.06)*D[difficulty].pace)
+        const shots = releaseWaveAttack(t);
+        g.shots.push(...shots);
+        t.releasedAt = g.time;
+        const recover = rnd(1.7, 2.9) / (Math.min(1.7, 1 + (g.wave - 1) * .06) * D[difficulty].pace);
+        t.timer = Math.max(recover, (shots.at(-1)?.duration ?? 0) + .18);
       }
     } else {
       t.timer -= dt*(t.slow > 0?.48: 1);
-      if (t.timer <= 0) {
-        t.wind = t.type === 'charger'?.65: t.type === 'guardian' ? 1.15: .8;
-        t.target = g.lane;
-        t.targets = [g.lane];
-        if (t.type === 'guardian') t.targets.push([0, 1, 2].filter(x => x !== g.lane)[Math.floor(Math.random()*2)])
-      }
+      if (t.timer <= 0) beginWaveAttack(t, g.lane, g.wave);
     }
   }
   for (const s of g.shots) s.life += dt;
@@ -785,6 +784,11 @@ function hud() {
   let g = game;
   const boss = g.mode === 'boss' ? g.enemies[0] : null;
   const bossMode = g.mode === 'boss';
+  const waveThreat = $('waveThreat');
+  const indicators = state === 'play' && !bossMode ? waveThreats(g) : null;
+  g.waveIndicators = indicators;
+  waveThreat.hidden = !indicators?.featured;
+  if (indicators?.featured) setText(waveThreat, `${indicators.featured.name} · ${indicators.featured.cue}`);
   const awakening = g.bossAwakening;
   const scene = $('bossCinematic');
   scene.hidden = !awakening || state !== 'play';
@@ -905,6 +909,7 @@ function menu(main = false) {
   $('upgrade').hidden = true;
   $('bossHud').hidden = true;
   $('bossCinematic').hidden = true;
+  $('waveThreat').hidden = true;
   $('waveSetup').append($('elementSetup'));
   $('waveDifficulty').hidden = false;
   $('bossDifficultyRow').hidden = true;

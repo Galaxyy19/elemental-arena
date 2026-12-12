@@ -4,13 +4,13 @@ import { spiritOffers, spiritSkills, buyWithSpirits, enemySpirits, waveSpirits }
 import { recordSpecial, specialEvent, specialWorld } from '../src/presentation.js';
 
 test('Spirits can be saved, spent on multiple purchases, and cannot go negative', () => {
-  const game = { spirits: 27, spiritPurchases: {}, upgrades: 0, specialLevel: 1 };
+  const game = { spirits: 35, spiritPurchases: {}, upgrades: 0, specialLevel: 1 };
   assert.equal(buyWithSpirits(game, 'fire', 'special'), true);
   assert.equal(game.spirits, 7);
   assert.equal(game.specialLevel, 2);
   assert.equal(buyWithSpirits(game, 'fire', 'special'), false);
   assert.equal(buyWithSpirits(game, 'fire', 'power'), false);
-  game.spirits += 51;
+  game.spirits += 66;
   game.power = 1;
   assert.equal(buyWithSpirits(game, 'fire', 'power'), true);
   assert.equal(spiritOffers(game, 'fire').find(item => item.id === 'power').cost, 11);

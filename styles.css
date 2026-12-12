@@ -156,6 +156,26 @@ canvas {
 .boss-hud progress { width: 100%; height: 9px; accent-color: #ff8dbe; }
 #bossWarning { color: #ffe5bc; font-weight: 750; }
 #bossWarning:empty { display: none; }
+.wave-threat:not([hidden]) {
+  position: absolute;
+  top: 25px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1;
+  width: max-content;
+  max-width: calc(100% - 18px);
+  padding: 4px 7px;
+  border: 1px solid #dbad7988;
+  border-radius: 5px;
+  background: #171717eb;
+  color: #ffe2b0;
+  text-align: center;
+  font: 650 clamp(10px, 1.4vw, 13px) / 1.25 system-ui, sans-serif;
+  pointer-events: none;
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .game-screen:has(.motion-strip:not([hidden])) .wave-threat { top: 36px; }
+}
 .boss-cinematic:not([hidden]) {
   display: grid;
   gap: 2px;
@@ -1006,7 +1026,7 @@ canvas {
 .combat-label.enemy {
   display: block;
   width: 44px;
-  width: clamp(38px, 17cqh, 74px);
+  width: clamp(30px, 17cqh, 74px);
   padding: 3px;
   border: 1px solid #eee3ce85;
   border-radius: 5px;

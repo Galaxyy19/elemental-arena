@@ -197,7 +197,7 @@ def play_with_motion(browser, base, errors):
     }""")
     set_pose(page, 'special')
     wait_game(page, 'game.charge < 100 && game.specialFx > 0')
-    page.evaluate('() => { inspectGame().game.spirits = 25; }')
+    page.evaluate('() => { inspectGame().game.spirits = 33; }')
     page.locator('#spiritShop').click()
     set_pose(page, 'neutral')
     page.wait_for_timeout(300)
@@ -588,7 +588,7 @@ def play_with_touch(browser, base, errors):
     wait_game(page, 'state === "upgrade"')
     expect(page.locator('#arena3d')).to_be_hidden()
     expect(page.locator('[data-upgrade=special]')).to_be_disabled()
-    expect(page.locator('[data-upgrade=special]')).to_contain_text('Need 20 more')
+    expect(page.locator('[data-upgrade=special]')).to_contain_text('Need 28 more')
     expect(page.locator('[data-skill=special] progress')).to_have_attribute('value', '1')
     expect(page.locator('[data-skill=special] progress')).to_have_attribute('max', '3')
     page.locator('#viewStats').tap()
@@ -671,14 +671,14 @@ def verify_special_upgrades(browser, base):
         playerActions.start();
         const {game} = getGameState();
         const levels = [];
-        Object.assign(game, {spirits: 69, wave: 2});
+        Object.assign(game, {spirits: 92, wave: 2});
         update(0);
         shop.click();
-        if (getGameState().state !== 'upgrade' || !offer().textContent.includes('20 Spirits')) {
+        if (getGameState().state !== 'upgrade' || !offer().textContent.includes('28 Spirits')) {
           throw new Error('Missing Spirit Shop');
         }
         offer().click();
-        if (game.spirits !== 49 || !offer().disabled || !offer().textContent.includes('50 Spirits')) {
+        if (game.spirits !== 64 || !offer().disabled || !offer().textContent.includes('65 Spirits')) {
           throw new Error('The ultimate should cost more and be locked when funds are short');
         }
         leave.click();
@@ -912,7 +912,7 @@ def verify_buddy_upgrades(browser, base):
       window.inspectGame = getGameState;
       playerActions.start();
       const {game} = getGameState();
-      Object.assign(game, {wave: 15, bossWave: true, spirits: 65, spawnLeft: 0, breakTimer: .001});
+      Object.assign(game, {wave: 15, bossWave: true, spirits: 90, spawnLeft: 0, breakTimer: .001});
       update(.01);
     }""")
     captures = os.environ.get('SHOP_CAPTURES')
@@ -935,7 +935,7 @@ def verify_buddy_upgrades(browser, base):
     page.locator('[data-buddy=moonjelly]').tap()
     offer = page.locator('[data-upgrade=buddy]')
     expect(offer).to_contain_text('Moonjelly · Lv. 2')
-    expect(offer).to_contain_text('20 Spirits')
+    expect(offer).to_contain_text('30 Spirits')
     expect(offer).to_contain_text('39 damage / 10s')
     page.set_viewport_size({'width': 390, 'height': 844})
     card = offer.bounding_box()
@@ -947,8 +947,8 @@ def verify_buddy_upgrades(browser, base):
     if captures:
         page.screenshot(path=Path(captures) / 'shop-landscape.png')
     offer.tap()
-    expect(page.locator('#shopBalance')).to_have_text('45 Spirits')
-    expect(offer).to_contain_text('45 Spirits')
+    expect(page.locator('#shopBalance')).to_have_text('60 Spirits')
+    expect(offer).to_contain_text('60 Spirits')
     offer.tap()
     expect(page.locator('[data-skill=buddy]')).to_contain_text('3 / 3')
     expect(page.locator('[data-skill=buddy]')).to_contain_text('Max')
@@ -971,7 +971,7 @@ def verify_buddy_upgrades(browser, base):
           // Create another run to buy and measure this pet independently.
           playerActions.start();
           const {game: run} = getGameState();
-          Object.assign(run, {buddyUnlocked: true, spirits: 65});
+          Object.assign(run, {buddyUnlocked: true, spirits: 90});
           chooseBuddy(run, id);
           buyWithSpirits(run, 'fire', 'buddy');
           buyWithSpirits(run, 'fire', 'buddy');
@@ -1006,7 +1006,7 @@ def verify_buddy_upgrades(browser, base):
     page.close()
 
 
-def verify_boss_battle(browser, base):
+def verify_boss_battle(browser, base, boss_difficulty='normal'):
     page = browser.new_page(viewport={'width': 844, 'height': 390}, is_mobile=True, has_touch=True)
     page.goto(base)
     page.evaluate("async () => { window.inspectGame = (await import('/src/game.js')).getGameState; }")
@@ -1014,19 +1014,21 @@ def verify_boss_battle(browser, base):
     page.locator('#bossMode').tap()
     expect(page.locator('#shopBalance')).to_have_text('150 Spirits')
     expect(page.locator('#shopTitle')).to_have_text('Build for Boss Battle')
+    page.locator('#bossDifficulty').select_option(boss_difficulty)
     page.locator('[data-element=earth]').tap()
     page.locator('[data-buddy=thornback]').tap()
     page.locator('[data-blend=quake]').tap()
     page.locator('[data-upgrade=buddy]').tap()
-    page.locator('[data-upgrade=buddy]').tap()
     page.locator('[data-upgrade=special]').tap()
     page.locator('[data-upgrade=special]').tap()
+    expect(page.locator('[data-upgrade=buddy]')).to_be_disabled()
     page.locator('[data-upgrade=power]').tap()
-    expect(page.locator('#shopBalance')).to_have_text('7 Spirits')
+    page.locator('[data-upgrade=power]').tap()
+    expect(page.locator('#shopBalance')).to_have_text('8 Spirits')
     expect(page.locator('[data-upgrade=power]')).to_be_disabled()
     page.locator('#viewStats').tap()
     expect(page.locator('#statsSpecial')).to_contain_text('Monolith Rise · Lv. 3')
-    expect(page.locator('#statsBuddy')).to_contain_text('Thornback · Lv. 3')
+    expect(page.locator('#statsBuddy')).to_contain_text('Thornback · Lv. 2')
     expect(page.locator('#statsBlend')).to_contain_text('Thunderquake')
     page.locator('#leaveShop').tap()
     wait_game(page, "state === 'play' && game.mode === 'boss' && game.enemies.length === 1")
@@ -1047,7 +1049,7 @@ def verify_boss_battle(browser, base):
       const forms = new Set();
       const showcased = [['cleave', 'meteor'], ['eruption', 'singularity'], ['void']];
       let radiantBlocks = 0;
-      for (let i = 0; i < 2100 && inspectGame().state === 'play'; i++) {
+      for (let i = 0; i < 3200 && inspectGame().state === 'play'; i++) {
         const next = game.shots.find(s => s.attack === 'colossus' && s.lane === null && s.duration - s.life <= .15);
         if (next) playerActions.blockOn('test');
         else {
@@ -1061,6 +1063,7 @@ def verify_boss_battle(browser, base):
           // otherwise cancel windups or cross the next health threshold early.
           if (showcased[boss.phase - 1].every(move => seen.has(move))) {
             if (game.charge === 100 && !game.shots.some(s => s.lane === null)) playerActions.act('special');
+            if (game.blendCooldown <= 0) playerActions.act('blend');
             playerActions.act('cast');
           }
         }
@@ -1070,20 +1073,21 @@ def verify_boss_battle(browser, base):
         if (game.perfect > before && next) radiantBlocks++;
         for (const impact of bossImpacts(game)) seen.add(impact.move);
       }
-      return [game.won, game.kills, [...seen].sort(), radiantBlocks > 0, game.enemies.length, [...forms]];
+      return [game.won, game.kills, [...seen].sort(), radiantBlocks > 0, game.enemies.length, [...forms],
+        {time: game.time, hp: game.hp, bossHp: boss.hp, wind: boss.wind, move: boss.move, shift: game.bossAwakening}];
     }""")
-    assert results == [True, 1, ['cleave', 'eruption', 'meteor', 'singularity', 'void'], True, 0, [2, 3]], results
+    assert results[:-1] == [True, 1, ['cleave', 'eruption', 'meteor', 'singularity', 'void'], True, 0, [2, 3]], results
     expect(page.locator('#endTitle')).to_have_text('Rift Colossus defeated')
     assert page.evaluate("localStorage.getItem('elementalArenaBest2:normal')") is None
     page.locator('#retry').tap()
-    wait_game(page, "state === 'play' && game.hp === game.maxHp && game.spirits === 7 && game.buddyLevel === 3 && game.specialLevel === 3")
+    wait_game(page, "state === 'play' && game.hp === game.maxHp && game.spirits === 8 && game.buddyLevel === 2 && game.specialLevel === 3")
     page.evaluate('() => { inspectGame().game.hp = 0; }')
     expect(page.locator('#endTitle')).to_have_text('The Colossus wins')
     page.locator('#editBuild').tap()
-    expect(page.locator('#shopBalance')).to_have_text('7 Spirits')
+    expect(page.locator('#shopBalance')).to_have_text('8 Spirits')
     page.locator('[data-element=fire]').tap()
-    wait_game(page, "chosen === 'fire' && game.blend === null && game.specialLevel === 3 && game.buddyLevel === 3")
-    expect(page.locator('#shopBalance')).to_have_text('7 Spirits')
+    wait_game(page, "chosen === 'fire' && game.blend === null && game.specialLevel === 3 && game.buddyLevel === 2")
+    expect(page.locator('#shopBalance')).to_have_text('8 Spirits')
     page.locator('[data-blend=plasma]').tap()
     wait_game(page, "game.blend === 'plasma'")
     page.locator('#buildReset').tap()
@@ -1094,6 +1098,35 @@ def verify_boss_battle(browser, base):
     page.locator('#start').tap()
     wait_game(page, "state === 'play' && game.mode === 'waves' && game.wave === 1 && game.spirits === 0")
     expect(page.locator('#bossHud')).to_be_hidden()
+    page.close()
+
+
+def verify_guardian_pulse(browser, base):
+    page = browser.new_page()
+    page.goto(base)
+    results = page.evaluate("""async () => {
+      const {playerActions, getGameState, update} = await import('/src/game.js');
+      const {waveImpacts} = await import('/src/presentation.js');
+      return [false, true].map(shield => {
+        playerActions.start();
+        const {game} = getGameState();
+        const guardian = {type:'guardian', attackSequence:2, lane:1, x:480, y:155, hp:500, max:500,
+          wind:0, timer:0, targets:[], flash:0, slow:0, burn:0};
+        Object.assign(game, {wave:10, bossWave:true, spawnLeft:0, enemies:[guardian]});
+        update(.01);
+        const warning = document.querySelector('#waveThreat').textContent;
+        for (let i = 0; i < 60 && !game.shots.length; i++) update(.033);
+        const shot = game.shots[0];
+        if (!shot) throw new Error('Guardian pulse never fired');
+        for (let i = 0; i < 25 && shot.duration - shot.life > .12; i++) update(.033);
+        if (shield) playerActions.blockOn('test');
+        else playerActions.selectMotionLane(0);
+        for (let i = 0; i < 15 && game.shots.length; i++) update(.033);
+        return [warning, shot.lane, game.hp, game.perfect, waveImpacts(game).length];
+      });
+    }""")
+    cue = 'Guardian Pulse · All lanes · shield the wave'
+    assert results == [[cue, None, 67, 0, 1], [cue, None, 100, 1, 1]], results
     page.close()
 
 
@@ -1108,11 +1141,11 @@ def verify_boss_awakenings(browser, base):
     expect(page.locator('#difficulty')).to_be_hidden()
     assert page.locator('#bossDifficulty option').all_text_contents() == ['Easy', 'Normal', 'Hard']
     page.locator('#bossDifficulty').select_option('easy')
-    expect(page.locator('#bossDifficultyDetail')).to_contain_text('820 HP')
+    expect(page.locator('#bossDifficultyDetail')).to_contain_text('960 HP')
     page.locator('#bossDifficulty').select_option('hard')
-    expect(page.locator('#bossDifficultyDetail')).to_contain_text('1,320 HP')
+    expect(page.locator('#bossDifficultyDetail')).to_contain_text('1,880 HP')
     page.locator('#leaveShop').tap()
-    wait_game(page, "game.bossDifficulty === 'hard' && game.enemies[0].max === 1320")
+    wait_game(page, "game.bossDifficulty === 'hard' && game.enemies[0].max === 1880")
     opening = page.evaluate("""async () => {
       const {playerActions} = await import('/src/game.js');
       const {game} = inspectGame(), boss = game.enemies[0];
@@ -1151,7 +1184,7 @@ def verify_boss_awakenings(browser, base):
     expect(page.locator('#bossHealth')).to_be_visible()
     page.evaluate('() => { inspectGame().game.hp = 0; }')
     page.locator('#retry').tap()
-    wait_game(page, "game.enemies[0].phase === 1 && game.enemies[0].max === 1320 && !game.bossAwakening")
+    wait_game(page, "game.enemies[0].phase === 1 && game.enemies[0].max === 1880 && !game.bossAwakening")
     page.close()
 
 
@@ -1219,6 +1252,8 @@ def main():
         print(f'{engine}: verify_spirit_buddies passed', flush=True)
         verify_buddy_upgrades(classic, base)
         print(f'{engine}: verify_buddy_upgrades passed', flush=True)
+        verify_guardian_pulse(classic, base)
+        print(f'{engine}: verify_guardian_pulse passed', flush=True)
         verify_motion_boss_menu(classic, base, errors)
         print(f'{engine}: verify_motion_boss_menu passed', flush=True)
         verify_boss_battle(classic, base)

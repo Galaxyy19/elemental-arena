@@ -34,7 +34,7 @@ const BUDDY_TIERS = {
     { ...BUDDIES.thornback, passive: '26% less health damage from enemy attacks', damageTaken: .74, damage: 60, interval: 10, delay: 2.5 }]
 };
 
-const BUDDY_COSTS = [20, 45];
+const BUDDY_COSTS = [30, 60];
 
 export function buddyProfile(game) {
   return BUDDY_TIERS[game.buddy]?.[(game.buddyLevel || 1) - 1];

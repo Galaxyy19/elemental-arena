@@ -4,8 +4,9 @@ import { E } from './rules.js';
 import { BUDDIES, BUDDY_OFFSET } from './buddies.js';
 import { BOSS_FORMS, BOSS_MOVES, bossAppearance, bossWarnings } from './boss.js';
 import { BOSS_SKIES, awakeningShot, bossAtmosphere } from './boss-cinematic.js';
+import { WAVE_ATTACKS } from './wave-attacks.js';
 import { paintBossSky } from './boss-sky.js';
-import { bossImpacts, buddyAttack, specialEvent, specialWorld } from './presentation.js';
+import { bossImpacts, buddyAttack, specialEvent, specialWorld, waveImpacts } from './presentation.js';
 
 export function createCanvasRenderer(canvas) {
   let ctx = canvas.getContext('2d');
@@ -563,6 +564,64 @@ export function createCanvasRenderer(canvas) {
     }
   }
 
+  function waveProjectile(shot, move, p) {
+    const x = shot.x + (shot.tx - shot.x) * p, y = shot.y + (shot.ty - shot.y) * p;
+    const { color, style } = move;
+    if (style === 'rush') {
+      poly([[x - 30, y - 12], [x, y + 4], [x + 33, y - 17], [x + 7, y + 16], [x - 16, y + 12]], color);
+      line(x - 23, y - 24, x - 6, y + 10, '#c3f9df', 3);
+      line(x + 23, y - 30, x + 12, y + 8, '#c3f9df', 2);
+    } else if (style === 'stone') {
+      for (let i = 0; i < 4; i++) {
+        const h = 35 - i * 5, dx = x + (i % 2 ? -11 : 14), dy = y - i * 23;
+        poly([[dx - 16, dy + 7], [dx - 8, dy - h * .62], [dx + 6, dy - h], [dx + 15, dy + 7]], '#764938');
+        line(dx - 10, dy + 5, dx + 6, dy - h, color, 3);
+      }
+    } else if (style === 'pulse') {
+      ctx.lineWidth = 5;
+      ellipse(480, shot.y + p * 170, 70 + p * 372, 19 + p * 115, '#c69c3630', color);
+      ellipse(480, shot.y + p * 161, 56 + p * 286, 15 + p * 91, null, '#ffdd8c');
+    } else if (shot.waveMove === 'volley') {
+      const height = Math.max(16, (1 - p) * 157), dy = shot.ty - height;
+      ctx.lineWidth = 3;
+      ellipse(shot.tx, shot.ty + 7, 21 + p * 18, 9 + p * 6, '#ffd49528', color);
+      poly([[shot.tx, dy - 27], [shot.tx + 17, dy], [shot.tx, dy + 22], [shot.tx - 17, dy]], color);
+      line(shot.tx, dy - 33, shot.tx, dy - 56, '#ffedc8', 3);
+    } else {
+      ctx.lineWidth = 5;
+      ellipse(x, y, 34, 13, '#ffe1902b', color);
+      poly([[x - 32, y + 4], [x - 8, y - 15], [x + 31, y + 2], [x + 4, y + 10]], color);
+    }
+    ctx.lineWidth = 1;
+  }
+
+  function waveStage(game, reduced) {
+    game.waveIndicators?.warnings.forEach((timer, lane) => {
+      if (!Number.isFinite(timer)) return;
+      const x = lanes[lane];
+      const tint = timer < .26 ? '#ffdeb8' : '#ff9da5';
+      ctx.fillStyle = '#da4a5f40';
+      ctx.fillRect(x - 41, 161, 82, 247);
+      ellipse(x, py + 16, 45, 14, '#ff80825e', tint);
+      label('!', x, py + 23, '#fff3da', 25);
+    });
+    for (const event of waveImpacts(game)) {
+      const p = (game.time - event.time) / .42;
+      if (p >= 1) continue;
+      const { color, style } = WAVE_ATTACKS[event.move];
+      const radius = style === 'pulse' ? 135 + p * 235 : 24 + p * 85;
+      ctx.save();
+      ctx.globalAlpha = 1 - p;
+      ctx.lineWidth = 3;
+      ellipse(event.x, event.y + 12, radius, 12 + p * 24, null, color);
+      for (let i = 0; i < (reduced ? 2 : 6); i++) {
+        const x = event.x + Math.cos(i * 2.4) * radius, y = event.y - 8 - p * (22 + i * 5);
+        poly([[x - 4, y + 5], [x, y - 7], [x + 5, y + 2]], color);
+      }
+      ctx.restore();
+    }
+  }
+
   function drawFrame({ game: g, chosen }, reduced) {
     const world = bossAtmosphere(g);
     arena(world);
@@ -573,20 +632,11 @@ export function createCanvasRenderer(canvas) {
     }
     drawSpecialWorld(g, reduced);
     if (world) bossStage(g, reduced, world);
+    else waveStage(g, reduced);
     for (const a of g.enemies) {
       if (a.type === 'colossus') {
         colossus(a, g, reduced);
         continue;
-      }
-      if (a.wind > 0) {
-        for (const lane of a.targets) {
-          let x = lanes[lane];
-          ctx.fillStyle = '#ff6b6b26';
-          ctx.fillRect(x-38, 167, 76, 239);
-          ellipse(x, py+16, 48, 18, '#ff727c55', '#ff9090');
-          label('!', x, py+22, '#fff', 25);
-          line(a.x, a.y+12, x, py-15, '#ff7c7c88', 2)
-        }
       }
       let col = a.type === 'guardian' ? '#ffce75': a.type === 'heavy' ? '#f9ad70': a.type === 'charger' ? '#70e0b0': '#dc8fc1';
       if (a.type === 'guardian') {
@@ -594,7 +644,21 @@ export function createCanvasRenderer(canvas) {
         ellipse(a.x, a.y-20, 65, 58, '#ffbd6320', '#ffc870aa');
         ctx.lineWidth = 1
       }
-      character(a.x, a.y, col, true, a.type === 'heavy' || a.type === 'guardian', a.flash > 0);
+      const move = WAVE_ATTACKS[a.waveMove];
+      const wind = a.wind > 0 ? (reduced ? .35 : 1 - a.wind / (a.windMax ?? 1.15)) : 0;
+      const release = reduced ? 0 : Math.max(0, 1 - (g.time - (a.releasedAt ?? -Infinity)) / .36);
+      ctx.save();
+      ctx.translate(a.x, a.y);
+      if (move?.style === 'rush') ctx.transform(1, 0, -wind * .26 - release * .42, 1, 0, release * 15);
+      else if (move?.style === 'stone') ctx.scale(1 + release * .13, 1 + wind * .23 - release * .12);
+      else if (move?.color) ctx.translate(0, -wind * 9 - release * 10);
+      character(0, 0, col, true, a.type === 'heavy' || a.type === 'guardian', a.flash > 0);
+      ctx.restore();
+      if (move?.color && a.wind > 0) {
+        ctx.lineWidth = 2;
+        ellipse(a.x, a.y + 14, 34 + wind * 18, 11 + wind * 8, null, move.color);
+        ctx.lineWidth = 1;
+      }
       label(a.type.toUpperCase(), a.x, a.y+34, col, 11);
       const percent = healthPercent(a);
       const barY = Math.max(55, a.y - (a.type === 'guardian' ? 102 : 83));
@@ -611,6 +675,11 @@ export function createCanvasRenderer(canvas) {
       let p = clamp(s.life/s.duration, 0, 1), x = s.x+(s.tx-s.x)*p, y = s.y+(s.ty-s.y)*p, px = s.x+(s.tx-s.x)*Math.max(0, p-.17), pyy = s.y+(s.ty-s.y)*Math.max(0, p-.17);
       if (s.attack === 'colossus') {
         bossProjectile(s, p, reduced);
+        continue;
+      }
+      const move = WAVE_ATTACKS[s.waveMove];
+      if (move?.color) {
+        waveProjectile(s, move, p);
         continue;
       }
       let col = s.kind === 'enemy' ? (s.attack === 'charger' ? '#81f0b0': s.attack === 'guardian' ? '#ffc470': '#ff8aa1'): E[s.element].color;

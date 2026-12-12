@@ -3,9 +3,9 @@ import { lanes, playerY } from './shared.js';
 export const BOSS_NAME = 'Rift Colossus';
 export const BOSS_BUDGET = 150;
 export const BOSS_DIFFICULTIES = {
-  easy: { name: 'Easy', hp: 820, damage: .76, pace: .82, telegraph: 1.20 },
-  normal: { name: 'Normal', hp: 1050, damage: 1, pace: 1, telegraph: 1 },
-  hard: { name: 'Hard', hp: 1320, damage: 1.24, pace: 1.24, telegraph: .90 }
+  easy: { name: 'Easy', hp: 960, damage: .85, pace: .90, telegraph: 1.17 },
+  normal: { name: 'Normal', hp: 1420, damage: 1.16, pace: 1.17, telegraph: .98 },
+  hard: { name: 'Hard', hp: 1880, damage: 1.45, pace: 1.42, telegraph: .86 }
 };
 
 export const BOSS_FORMS = [
@@ -62,6 +62,7 @@ export function tickColossus(boss, lane, dt, { pace, telegraph }) {
     boss.wind = Math.max(0, boss.wind - dt);
     if (boss.wind > 0) return;
     const move = BOSS_MOVES[boss.move];
+    boss.sequence++;
     boss.timer = Math.max(form.recovery / pace, move.flights[move.flights.length - 1] + .16);
     const targetLanes = boss.move === 'singularity' ? [null] : boss.targets;
     return { shots: targetLanes.map((target, i) => ({
@@ -73,11 +74,13 @@ export function tickColossus(boss, lane, dt, { pace, telegraph }) {
   boss.timer -= dt * (boss.slow > 0 ? .56 : 1);
   if (boss.timer > 0) return;
   const pattern = patterns[boss.phase - 1];
-  const move = pattern[boss.sequence++ % pattern.length];
+  // A knockback or interrupt should delay the intended move. Advancing on
+  // release prevents a phase's signature attack from being skipped entirely.
+  const move = pattern[boss.sequence % pattern.length];
   boss.move = move;
   boss.wind = boss.windMax = BOSS_MOVES[move].wind * form.windScale * telegraph;
   if (move === 'cleave' || move === 'eruption') {
-    boss.targets = [lane, lane === 1 ? (boss.sequence % 2 ? 0 : 2) : 1];
+    boss.targets = [lane, lane === 1 ? (boss.sequence % 2 ? 2 : 0) : 1];
   } else if (move === 'meteor') {
     boss.targets = [lane, ...allLanes.filter(other => other !== lane)];
   } else if (move === 'void') boss.targets = [0, 2, 1];

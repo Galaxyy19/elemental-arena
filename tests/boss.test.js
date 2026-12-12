@@ -6,6 +6,18 @@ import { awakeningShot, bossAtmosphere } from '../src/boss-cinematic.js';
 
 const normal = BOSS_DIFFICULTIES.normal;
 
+test('an interrupted phase opener is retried before the pattern advances', () => {
+  const boss = makeColossus('hard');
+  boss.hp = boss.max * .66;
+  beginAwakening(boss);
+  assert.equal(tickColossus(boss, 0, 1, normal).move, 'eruption');
+  boss.wind = 0;
+  boss.timer = 0;
+  assert.equal(tickColossus(boss, 2, .01, normal).move, 'eruption');
+  assert.deepEqual(tickColossus(boss, 2, 2, normal).shots.map(shot => shot.lane), [2, 1]);
+  assert.equal(tickColossus(boss, 1, 3, normal).move, 'singularity');
+});
+
 test('Rift Cleave locks two lanes and does not retarget during its windup', () => {
   const boss = makeColossus();
   assert.equal(BOSS_BUDGET, 150);
@@ -95,7 +107,7 @@ test('both cinematics sustain the close-up, replace the sky, and return to the g
 });
 
 test('the new moves lock distinct patterns and difficulty settings scale health, telegraphs and pace', () => {
-  for (const [key, hp] of [['easy', 820], ['normal', 1050], ['hard', 1320]]) {
+  for (const [key, hp] of [['easy', 960], ['normal', 1420], ['hard', 1880]]) {
     const boss = makeColossus(key);
     assert.equal(boss.max, hp);
     assert.equal(tickColossus(boss, 1, 2, BOSS_DIFFICULTIES[key]).move, 'cleave');

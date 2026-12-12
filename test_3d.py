@@ -59,7 +59,7 @@ def enemy_health(browser, base, errors):
           const boxes = [...document.querySelectorAll('.combat-label.enemy:not([hidden])')]
             .map(label => label.getBoundingClientRect());
           return boxes.length === 3 && boxes.every((box, i) => box.left >= stage.left && box.right <= stage.right &&
-            box.top >= stage.top && box.bottom <= stage.bottom && box.width >= 36 &&
+            box.top >= stage.top && box.bottom <= stage.bottom && box.width >= 30 &&
             (i === 0 || box.left >= boxes[i - 1].right));
         }""")
         if height < width:
@@ -312,7 +312,7 @@ def motion(browser, base, errors):
     set_pose(page, 'neutral')
     page.evaluate("""() => {
       const {game} = inspectGame();
-      Object.assign(game, {wave: 15, bossWave: true, spirits: 20, spawnLeft: 0,
+      Object.assign(game, {wave: 15, bossWave: true, spirits: 30, spawnLeft: 0,
         breakTimer: .001, enemies: [], shots: []});
     }""")
     expect(page.locator('#upgrade')).to_be_visible()
@@ -470,6 +470,44 @@ def boss_battle(browser, base, errors):
     print('Boss awakenings, new attacks, reduced motion, mobile layout and renderer switching passed.', flush=True)
 
 
+def wave_attacks(browser, base, errors):
+    context = browser.new_context(viewport={'width': 844, 'height': 390}, device_scale_factor=1, has_touch=True)
+    configure(context)
+    page = context.new_page()
+    page.on('pageerror', lambda error: errors.append(str(error)))
+    page.goto(base)
+    wait_renderer(page, '3d')
+    enter_waves(page)
+    inspect(page)
+    page.locator('#start').tap()
+    for kind, sequence, move, name in [
+        ('charger', 1, 'return', 'Rebound Dash'), ('heavy', 1, 'fault', 'Fault Line'),
+        ('guardian', 1, 'volley', 'Rune Volley'), ('guardian', 2, 'pulse', 'Guardian Pulse')
+    ]:
+        page.evaluate("""([type, attackSequence]) => {
+          const {game} = inspectGame();
+          game.spawnLeft = 0;
+          game.wave = 10;
+          game.waveText = 0;
+          game.hp = game.maxHp;
+          game.shots = [];
+          game.enemies = [{type, attackSequence, lane: 1, x: 480, y: 148, hp: 500, max: 500,
+            timer: 0, wind: 0, targets: [], flash: 0, burn: 0, slow: 0}];
+        }""", [kind, sequence])
+        expect(page.locator('#waveThreat')).to_contain_text(name)
+        save(page, f'wave-tell-{move}')
+        if move != 'pulse' and page.evaluate('inspectGame().game.lane === 1'):
+            page.keyboard.press('d')
+        wait_game(page, f"game.shots.some(shot => shot.waveMove === '{move}' && shot.life >= .21)")
+        save(page, f'wave-attack-{move}')
+    page.locator('.graphics summary').click()
+    page.locator('#rendererChoice').select_option('2d')
+    wait_renderer(page, '2d')
+    expect(page.locator('#arena')).to_be_visible()
+    context.close()
+    print('Four strong-enemy attacks and their lane cues rendered in 3D.', flush=True)
+
+
 def main():
     with serve() as base, sync_playwright() as playwright:
         browser = playwright.chromium.launch(
@@ -483,6 +521,7 @@ def main():
             combat(browser, base, errors)
             blends(browser, base, errors)
             spirit_buddies(browser, base, errors)
+            wave_attacks(browser, base, errors)
             boss_battle(browser, base, errors)
         else:
             failures(browser, base)
@@ -490,6 +529,7 @@ def main():
             combat(browser, base, errors)
             blends(browser, base, errors)
             spirit_buddies(browser, base, errors)
+            wave_attacks(browser, base, errors)
             boss_battle(browser, base, errors)
             motion(browser, base, errors)
         assert not errors, errors

@@ -1,8 +1,9 @@
 import { PALETTES } from './art.js';
 import { BUDDIES, BUDDY_OFFSET } from '../buddies.js';
 import { BOSS_FORMS, BOSS_MOVES, bossWarnings } from '../boss.js';
+import { WAVE_ATTACKS } from '../wave-attacks.js';
 import { LANE_X, PLAYER_Z, worldX, worldZ } from './colosseum.js';
-import { bossImpacts, buddyAttack, chainEvents, specialEvent } from '../presentation.js';
+import { bossImpacts, buddyAttack, chainEvents, specialEvent, waveImpacts } from '../presentation.js';
 import { createSpellSeals } from './spell-seals.js';
 
 export function createEffects(T, scene, art) {
@@ -110,10 +111,82 @@ export function createEffects(T, scene, art) {
     add(rings, x, .11, PLAYER_Z, .86, .86, .32, 0xffa273, -Math.PI / 2);
   }
 
+  function waveProjectile(shot, attack, p, quality, reduced) {
+    const x = worldX(shot.x + (shot.tx - shot.x) * p);
+    const z = worldZ(shot.y + (shot.ty - shot.y) * p);
+    const endZ = worldZ(shot.ty);
+    const { color, style } = attack;
+    if (style === 'rush') {
+      add(riftBlades, x, .63, z, 1.04, .76, 1, color, -.25, 0, shot.waveMove === 'return' ? -.42 : .23);
+      add(shards, x, .44, z + .25, .16, .81, .13, 0xe2ffeb, Math.PI / 2);
+      for (let i = 1; i <= (quality ? 5 : 3); i++) {
+        add(sparks, x - (i % 2 ? .29 : -.29), .21 + i * .04, z - i * .44, .1, .16, .15, color);
+      }
+    } else if (style === 'stone') {
+      for (let i = 0; i < (quality ? 6 : 4); i++) {
+        const h = .27 + (1 - i / 6) * (.65 + p * .35);
+        const offset = i % 2 ? .28 : -.28;
+        add(stones, x + offset, h * .37, z - i * .58, .29, h, .34, .14, i * 1.8, offset);
+        if (i < 3) add(shards, x + offset, h * .85, z - i * .58, .10, h * .49, .10, color, .25, 0, offset);
+      }
+      add(riftHalos, x, .125, z, .59, .48, 1, color, -Math.PI / 2);
+    } else if (style === 'pulse') {
+      const radius = .85 + p * 11;
+      add(rings, 0, .36, worldZ(shot.y), radius, radius * .8, .75, color, -Math.PI / 2);
+      add(riftHalos, 0, .165, worldZ(shot.y), radius, radius * .77, 1, color, -Math.PI / 2);
+      add(rings, 0, .27, worldZ(shot.y), radius * .79, radius * .61, .57, 0xffdd7f, -Math.PI / 2);
+    } else if (shot.waveMove === 'volley') {
+      const tx = worldX(shot.tx), y = 1.0 + (1 - p) * 4.4;
+      add(shards, tx, y, endZ, .29, .66, .29, color, 0, reduced ? 0 : p * 3);
+      add(rings, tx, .16, endZ, .66 + p * .46, .66 + p * .46, .7, color, -Math.PI / 2);
+      add(shards, tx, y + .88, endZ, .13, .47, .13, 0xffedb2);
+    } else {
+      add(riftBlades, x, 1.3, z, 1.38, .85, 1, color, -.19, 0, .14);
+      add(riftHalos, x, .18, z, 1.12, .99, 1, color, -Math.PI / 2);
+      add(shards, x, 1.47, z - .35, .17, .58, .19, 0xffedb2, -Math.PI / 2);
+    }
+  }
+
+  function waveVisuals(game, quality, reduced) {
+    for (const enemy of game.enemies) {
+      const attack = WAVE_ATTACKS[enemy.waveMove];
+      if (!attack?.color || !(enemy.wind > 0)) continue;
+      const x = worldX(enemy.x), z = worldZ(enemy.y);
+      const wind = 1 - enemy.wind / enemy.windMax;
+      const radius = .57 + wind * .63;
+      add(rings, x, .14, z, radius, radius, .64, attack.color, -Math.PI / 2);
+      if (attack.style === 'stone') {
+        add(stones, x, 2.32 + wind * .77, z + .15, .23, .25 + wind * .20, .24, attack.color, .2, wind);
+      } else if (attack.style === 'rune' || attack.style === 'pulse') {
+        add(rings, x, 2.73, z + .22, radius, radius * .71, .65, attack.color);
+        add(shards, x, 2.73, z + .37, .22, .39, .19, attack.color, .2, reduced ? 0 : wind * 2);
+      }
+    }
+    for (const event of waveImpacts(game)) {
+      const p = (game.time - event.time) / .42;
+      if (p >= 1) continue;
+      const attack = WAVE_ATTACKS[event.move];
+      const x = worldX(event.x), z = worldZ(event.y);
+      const radius = (attack.style === 'pulse' ? 3 : .46) + p * (attack.style === 'pulse' ? 3.7 : 1.5);
+      add(rings, x, .18, z, radius, radius * .79, (1 - p) * .76, attack.color, -Math.PI / 2);
+      for (let i = 0; i < (reduced ? 2 : quality ? 7 : 4); i++) {
+        const a = i * 2.39996;
+        const h = (1 - p) * (.19 + (i % 3) * .26);
+        add(attack.style === 'stone' ? stones : shards, x + Math.cos(a) * radius, .12 + h,
+          z + Math.sin(a) * radius * .79, .105, h + .13, .10, attack.color, p * 2, a);
+      }
+    }
+  }
+
   function projectile(shot, time, quality, reduced) {
     const p = Math.min(1, shot.life / shot.duration);
     if (shot.attack === 'colossus') {
       colossusProjectile(shot, p, time, quality, reduced);
+      return;
+    }
+    const move = WAVE_ATTACKS[shot.waveMove];
+    if (move?.color) {
+      waveProjectile(shot, move, p, quality, reduced);
       return;
     }
     const x = worldX(shot.x + (shot.tx - shot.x) * p);
@@ -531,15 +604,11 @@ export function createEffects(T, scene, art) {
     segments = 0;
     if (game) {
       const time = game.time;
-      const warnings = bossWarnings(game);
-      for (const enemy of game.enemies) {
-        if (enemy.type !== 'colossus' && enemy.wind > 0) {
-          for (const lane of enemy.targets) warnings[lane] = Math.min(warnings[lane], enemy.wind);
-        }
-      }
+      const warnings = game.waveIndicators?.warnings ?? bossWarnings(game);
       for (let lane = 0; lane < 3; lane++) if (Number.isFinite(warnings[lane])) marker(lane, warnings[lane]);
       for (const shot of game.shots) projectile(shot, time, reduced ? 0 : quality, reduced);
       if (game.mode === 'boss') colossusVisual(game, quality, reduced);
+      else waveVisuals(game, quality, reduced);
       aura(game, chosen, reduced);
       specialVisual(game, quality, reduced);
       spiritVisual(game, quality, reduced);

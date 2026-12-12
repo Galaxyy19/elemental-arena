@@ -16,7 +16,15 @@ The Rift Colossus powers up at **66%** and **33%** health. The first transformat
 | 66% | **Obsidian Ascendant** grows a molten crown and heavy obsidian armor. | **Obsidian Eruption** raises two staggered pillars in nearby lanes. |
 | 33% | **Void Incarnate** gains a silver mask, a violet halo, and serrated wings. | **Void Crossfire** strikes both outer lanes, then the center. |
 
-Each power-up shortens recovery and makes attacks stronger. Dodge Rift Cleave into the unmarked lane, move between the staggered Meteor Crown impacts, and shield when Singularity marks all three lanes. Choose **Easy**, **Normal**, or **Hard** in the boss build screen. Difficulty scales boss health, damage, and attack timing. Waves has a separate difficulty setting and high scores.
+Each power-up shortens recovery and makes attacks stronger. Dodge Rift Cleave into the unmarked lane, move between the staggered Meteor Crown impacts, and shield when Singularity marks all three lanes. Choose **Easy (960 HP)**, **Normal (1,420 HP)**, or **Hard (1,880 HP)** in the boss build screen. Difficulty also scales damage and attack timing. Waves has a separate difficulty setting and high scores.
+
+### Strong enemies in Waves
+
+| Enemy | Attacks |
+| --- | --- |
+| Charger | Lancer Rush hits one marked lane. From wave 4, Rebound Dash strikes a second lane after a short delay. |
+| Heavy | Hammerfall drives a fracture down one lane. Fault Line follows it with a second fracture in a neighboring lane. |
+| Guardian | Solar Sweep marks two lanes together. Rune Volley drops runes on three lanes in sequence. From wave 10, shield the arena-wide Guardian Pulse. |
 
 ## Play on iPhone
 1. Open the HTTPS GitHub Pages site in Safari. Use **Graphics → Auto** for the first match. If the view stutters, try **Low** or **Classic 2D**. The match and controls carry over.
@@ -43,7 +51,7 @@ Experimental gestures are isolated from combat. Lite remains the default, with F
 
 In Waves, earn **3 Spirits per clear**, plus **1** for each Caster or Charger, **2** for a Heavy, and **7** for a Guardian. Tap the **Spirits** counter to pause and open the shop. The shop also appears after even waves and guardians. The skill chart shows your current rank and how many ranks remain. Repeatable skills show your progress toward affording the next purchase. Use **View stats** to check health, spell damage, and run totals. Buy multiple upgrades or leave and save your balance. Spirits and purchases reset each run.
 
-Standard blessings start at 8–12 Spirits, and repeat purchases cost 3 more each time. Special Level 2 costs 20 Spirits and the Level 3 ultimate costs 50. Specials still need full charge. Higher levels also transform the arena for longer after a cast, with changes to the sky, floor, lighting, and elemental scenery.
+Standard blessings start at 8–12 Spirits, and repeat purchases cost 3 more each time. Special Level 2 costs 28 Spirits and the Level 3 ultimate costs 65. Specials still need full charge. Higher levels also transform the arena for longer after a cast, with changes to the sky, floor, lighting, and elemental scenery.
 
 | Element | Level 2 | Level 3 |
 |---|---|---|
@@ -69,7 +77,7 @@ After clearing wave 10, the Spirit Shop offers three compatible second elements.
 
 Defeat the wave-15 Guardian to choose one free spirit buddy at level 1. You can make the choice on a later visit. The buddy stays for the run and attacks automatically while enemies are present.
 
-Buy level 2 for **20 Spirits** and level 3 for **45 Spirits**. Each level improves your buddy’s passive, attack damage, status duration, and attack interval. The Spirit Shop shows the next level’s stats and cost, and **View stats** shows your current level and effects.
+Buy level 2 for **30 Spirits** and level 3 for **60 Spirits**. Each level improves your buddy’s passive, attack damage, status duration, and attack interval. The Spirit Shop shows the next level’s stats and cost, and **View stats** shows your current level and effects.
 
 | Buddy | Passive | Automatic attack |
 | --- | --- | --- |
