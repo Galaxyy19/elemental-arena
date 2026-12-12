@@ -116,8 +116,9 @@ def verify_dual_match(browser, base, errors):
     page.evaluate("pair('neutral', 'block')")
     page.locator('.dual-enable').tap()
     expect(page.locator('.dual-player-status [data-player=p1]')).to_contain_text('100% calibrated', timeout=12000)
-    expect(page.locator('.dual-player-status [data-player=p2]')).to_contain_text('0% calibrated')
-    expect(page.get_by_role('button', name='Player 2 ready')).to_be_disabled()
+    # P2 has raised arms: the panel says exactly what to fix, and readiness is never camera-gated.
+    expect(page.locator('.dual-player-status [data-player=p2]')).to_contain_text('lower both arms')
+    expect(page.get_by_role('button', name='Player 2 ready')).to_be_enabled()
     page.evaluate('pair()')
     expect(page.locator('.dual-status')).to_have_text('Both players tracked.', timeout=12000)
     assert page.evaluate('requestedPoseCounts.join() === "2"')
@@ -140,14 +141,15 @@ def verify_dual_match(browser, base, errors):
 
     page.evaluate("pair('neutral', null)")
     expect(page.get_by_text('Versus paused', exact=True)).to_be_visible(timeout=4000)
-    expect(page.locator('#versusResume')).to_be_disabled()
+    # Players may resume with touch at once; camera actions stay off until Recalibrate.
+    expect(page.locator('#versusResume')).to_be_enabled()
     expect(page.locator('#versusCamera')).to_have_text('Camera · Recalibrate')
     for player in (1, 2):
         expect(action(page, player, 'shield')).not_to_have_class('active')
     page.locator('#versusCamera').tap()
     page.evaluate("pair('cast')")
     page.locator('.dual-reset').tap()
-    expect(page.locator('.dual-player-status [data-player=p1]')).to_contain_text('0% calibrated')
+    expect(page.locator('.dual-player-status [data-player=p1]')).to_contain_text('lower both arms')
     page.evaluate('pair()')
     expect(page.locator('.dual-status')).to_have_text('Both players tracked.', timeout=12000)
     page.locator('.dual-done').tap()
@@ -164,7 +166,7 @@ def verify_dual_match(browser, base, errors):
     page.locator('#versusResume').tap()
     page.evaluate('window.stallCamera = true')
     expect(page.get_by_text('Versus paused', exact=True)).to_be_visible(timeout=5000)
-    expect(page.locator('#versusResume')).to_be_disabled()
+    expect(page.locator('#versusResume')).to_be_enabled()
 
     page.evaluate("cameraTrack.stop(); cameraTrack.dispatchEvent(new Event('ended'))")
     expect(page.locator('#versusResume')).to_be_enabled()

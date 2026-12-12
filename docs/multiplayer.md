@@ -37,6 +37,18 @@ Rendering has its own pacing path. Setup and pause draw only on change. Rounds c
 
 In software WebGL (headless Chromium with SwiftShader, not a device), a duel frame drew 88 calls, compared with 103 for Waves. Memory, thermals and frame time alongside two-pose inference on iPhone and Nex are unmeasured.
 
+## v0.5.3 calibration fixes
+
+Field report: two players could not calibrate, and Ready stayed locked, so the match never started.
+
+- **Never camera-gated.** Ready and Resume always work. Camera actions stay off until both players are calibrated and neutral, and after a tracking fault until Recalibrate, so the safety rules are unchanged.
+- **Per-side calibration.** Before calibration, a problem on one side (a body in the middle band, arms reaching across, two people on one side) restarts only that side. After calibration, any ambiguity still pauses the whole duel.
+- **Jitter-tolerant calibration.** Shared-camera calibration compares samples with the running mean, not the first sample, and allows 30% of shoulder width of drift (single player keeps 20% and the first-sample anchor). In a seeded check with landmark noise of ±0.8% of the frame, the old rule calibrated within 3 s in 15 of 40 runs, and in 0 of 40 at ±1.1%. The new rule calibrated in 40 of 40 at both levels.
+- **Guidance.** Each player's line says what to fix: not detected, step back until your hips are in view, move out of the middle, one person per side, take a step outward, keep both arms in view, lower both arms. A portrait camera frame asks to turn the device sideways.
+- **Detection threshold.** The two-pose detector accepts detection, presence and tracking confidence of 0.4 instead of 0.55, because the second player usually stands further back. Gesture code still requires each landmark's own visibility.
+
+**Setup tips:** Put the device in landscape at about chest height, 2.5–3 m from the players. Stand side by side about an arm's length apart, each in your own half of the preview, with hips visible. Use even, front-facing light.
+
 ## Shared-camera review notes
 
 - **Main-thread inference.** `detectForVideo` runs synchronously on the main thread, at about 100 ms per frame in the Cloud sample. It blocks rendering and input while it runs. The 3D duel now yields to it, but moving detection into a Web Worker (with a transferred `ImageBitmap`) would remove the stall. That change needs device validation.

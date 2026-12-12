@@ -81,7 +81,7 @@ export function createVersusUI({ enter, leave, stopMotion, playSound }) {
     const ready = controlButton('Ready');
     ready.className = 'versus-ready';
     ready.setAttribute('aria-label', `${name} ready`);
-    ready.addEventListener('click', () => { if (!match || (motion.active && !motion.ready)) return; match.ready(id, !match.state.players[i].ready); sync(); });
+    ready.addEventListener('click', () => { if (!match) return; match.ready(id, !match.state.players[i].ready); sync(); });
     pick.append(ready);
     $('versusPicks').append(pick);
 
@@ -227,7 +227,6 @@ export function createVersusUI({ enter, leave, stopMotion, playSound }) {
   }
 
   function togglePause(value) {
-    if (match?.state.paused && value !== true && motion.active && !motion.ready) return;
     if (match?.pause(value)) {
       keys.clear();
       if (!match.state.paused) cameraNotice = '';
@@ -249,9 +248,11 @@ export function createVersusUI({ enter, leave, stopMotion, playSound }) {
     }
     if (cameraBadge.hidden !== finished) cameraBadge.hidden = finished;
     text(cameraBadge, motion.label);
-    const waiting = motion.active && !motion.ready;
-    if ($('versusResume').disabled !== waiting) $('versusResume').disabled = waiting;
-    for (const row of rows) if (row.ready.disabled !== waiting) row.ready.disabled = waiting;
+    // The camera is never required to play: players can ready up and resume while it is
+    // still calibrating or after a tracking fault. Camera actions stay off until both
+    // players are calibrated and neutral, and after a fault until Recalibrate.
+    for (const row of rows) if (row.ready.disabled) row.ready.disabled = false;
+    if ($('versusResume').disabled) $('versusResume').disabled = false;
     if (changed) {
       setup.hidden = !selecting;
       hud.hidden = selecting;

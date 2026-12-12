@@ -1,8 +1,10 @@
-import { features, classify, calibrationSample, createCalibration, createGestureTracker } from './gestures.js';
+import { features, classify, calibrationSample, createCalibration, createGestureTracker, visible as seen } from './gestures.js';
 import { PLAYER_IDS } from './versus-rules.js';
 
 export const DUAL_SOURCE = 'dual-motion';
-export const DUAL_TIMING = Object.freeze({ gap: 250, loss: 500, calibrationGap: 550, neutral: 130, castDwell: 100 });
+export const DUAL_TIMING = Object.freeze({ gap: 250, loss: 500, calibrationGap: 800, neutral: 130, castDwell: 100 });
+// Two bodies at a distance jitter more than one close player, so calibration tolerates more drift.
+export const DUAL_CALIBRATION_TOLERANCE = .3;
 export const DUAL_ZONES = Object.freeze([
   Object.freeze({ min: .08, max: .43, reachMin: .015, reachMax: .49 }),
   Object.freeze({ min: .57, max: .92, reachMin: .51, reachMax: .985 })
@@ -20,34 +22,68 @@ function isContinuous(body, anchor, last, aspect) {
       && Math.abs(body.hc.y - last.hc.y) <= Math.max(.08, last.torso * .42));
 }
 
+// Why a zone has no usable player, for on-screen guidance (most actionable first).
+export const DUAL_HINTS = Object.freeze({
+  missing: 'not detected. Stand in your half of the preview, upper body and hips in view.',
+  hips: 'step back until your hips are in view.',
+  middle: 'move further toward your side, out of the middle.',
+  crowded: 'only one person per side.',
+  reach: 'take a step outward. Your arms cross into the middle.',
+  arms: 'keep both arms in view.',
+  relax: 'lower both arms and stand still.',
+  hold: 'hold still…',
+  ready: 'ready.'
+});
+
+const zoneOf = x => DUAL_ZONES.findIndex(zone => inRange(x, zone.min, zone.max));
+
 // Player identity is a calibrated home slot. Array order carries no identity.
 // Reject ambiguous geometry instead of assigning a body through a crossing.
+// `unsafeZones` names the zones involved so calibration can keep the other side going.
 function inspectPoses(poses, aspect, mirror, slots) {
-  const readings = [null, null];
-  if (!Array.isArray(poses) || !Number.isFinite(aspect) || aspect <= 0) return { readings };
+  const readings = [null, null], hints = ['missing', 'missing'];
+  const unsafeZones = new Set();
+  if (!Array.isArray(poses) || !Number.isFinite(aspect) || aspect <= 0) return { readings, hints, unsafeZones, unsafe: false };
   const claimed = [false, false];
   let unsafe = false;
+  const flag = (index, hint) => {
+    unsafe = true;
+    if (index >= 0) { unsafeZones.add(index); hints[index] = hint; }
+  };
   for (const pose of poses) {
     const body = features(pose, aspect, mirror);
-    if (!body) continue;
-    const x = body.hc.x / aspect;
-    const index = DUAL_ZONES.findIndex(zone => inRange(x, zone.min, zone.max));
-    if (index < 0 || claimed[index]) { unsafe = true; continue; }
-    claimed[index] = true;
-    const zone = DUAL_ZONES[index], slot = slots[index];
-    if (!isContinuous(body, slot.baseline, slot.lastBody, aspect)
-      || !inRange(body.ls.x / aspect, zone.reachMin, zone.reachMax)
-      || !inRange(body.rs.x / aspect, zone.reachMin, zone.reachMax)) {
-      unsafe = true;
+    if (!body) {
+      // Shoulders but no hips: the player is too close to the camera.
+      if (seen(pose, 11, .55) && seen(pose, 12, .55)) {
+        const x = (mirror ? 1 - (pose[11].x + pose[12].x) / 2 : (pose[11].x + pose[12].x) / 2);
+        const index = zoneOf(x);
+        if (index >= 0 && hints[index] === 'missing') hints[index] = 'hips';
+      }
       continue;
     }
-    if (!body.l || !body.r) continue;
+    const x = body.hc.x / aspect;
+    const index = zoneOf(x);
+    if (index < 0) {
+      // In the middle band: guide whichever side it leans toward.
+      flag(-1);
+      const near = x < .5 ? 0 : 1;
+      if (hints[near] === 'missing' || hints[near] === 'hips') hints[near] = 'middle';
+      continue;
+    }
+    if (claimed[index]) { flag(index, 'crowded'); continue; }
+    claimed[index] = true;
+    const zone = DUAL_ZONES[index], slot = slots[index];
+    if (!isContinuous(body, slot.baseline, slot.lastBody, aspect)) { flag(index, 'middle'); continue; }
+    if (!inRange(body.ls.x / aspect, zone.reachMin, zone.reachMax)
+      || !inRange(body.rs.x / aspect, zone.reachMin, zone.reachMax)) { flag(index, 'reach'); continue; }
+    if (!body.l || !body.r) { hints[index] = 'arms'; continue; }
     const elbowX = i => mirror ? 1 - pose[i].x : pose[i].x;
     if (![body.l.wr.x / aspect, body.r.wr.x / aspect, elbowX(13), elbowX(14)]
-      .every(value => inRange(value, zone.reachMin, zone.reachMax))) continue;
+      .every(value => inRange(value, zone.reachMin, zone.reachMax))) { hints[index] = 'reach'; continue; }
+    hints[index] = 'ready';
     readings[index] = { body, pose };
   }
-  return { readings, unsafe };
+  return { readings, hints, unsafeZones, unsafe };
 }
 
 function relaxedArms(body) {
@@ -58,8 +94,8 @@ const MOVE_OR_SPECIAL = ['left', 'right', 'special'];
 
 export function createDualTracking({ send, clear, fault }) {
   const slots = PLAYER_IDS.map(id => ({
-    id, calibration: createCalibration(), tracker: createGestureTracker(), baseline: null,
-    lastBody: null, progress: 0, gesture: 'uncertain', castSince: null
+    id, calibration: createCalibration(DUAL_CALIBRATION_TOLERANCE, { average: true }), tracker: createGestureTracker(), baseline: null,
+    lastBody: null, progress: 0, gesture: 'uncertain', castSince: null, hint: 'missing'
   }));
   let lastSample = null, lastPair = null, lastValidSample = null, missingSince = null, neutralSince = null;
   let fighting = false, armed = false, needsReset = false, visible = [false, false], reason = '';
@@ -133,7 +169,7 @@ export function createDualTracking({ send, clear, fault }) {
       return null;
     }
     lastValidSample = time;
-    const { readings, unsafe } = inspectPoses(poses, aspect, mirror, slots);
+    const { readings, hints, unsafeZones, unsafe } = inspectPoses(poses, aspect, mirror, slots);
     if (unsafe && calibrated()) {
       invalid(time, 'Players crossed, overlapped, or changed positions.', true);
       return null;
@@ -142,8 +178,11 @@ export function createDualTracking({ send, clear, fault }) {
       visible = readings.map(Boolean);
       for (let i = 0; i < slots.length; i++) {
         const slot = slots[i], body = readings[i]?.body;
-        if (slot.baseline) continue;
-        const neutral = !unsafe && body && relaxedArms(body) && calibrationSample(body);
+        if (slot.baseline) { slot.hint = 'ready'; continue; }
+        // Only a problem on this player's own side restarts their calibration.
+        const relaxed = body && relaxedArms(body);
+        const neutral = !unsafeZones.has(i) && relaxed && calibrationSample(body);
+        slot.hint = neutral ? 'hold' : body ? 'relax' : hints[i];
         if (!neutral) {
           slot.calibration.reset();
           slot.progress = 0;
@@ -154,11 +193,14 @@ export function createDualTracking({ send, clear, fault }) {
         if (result.baseline) {
           slot.baseline = { ...result.baseline, hipY: body.hc.y, torso: body.torso };
           slot.lastBody = body;
+          slot.hint = 'ready';
         }
       }
       if (calibrated() && readings.every(Boolean)) lastPair = time;
       if (missingSince !== null) missingSince = null;
       reason = unsafe ? 'Keep players on separate sides of the preview.' : '';
+      // One person on each side is needed for two pose slots; a portrait frame is too narrow.
+      if (aspect < 1) reason = 'Turn the device sideways so both players fit side by side.';
       return readings;
     }
     if (!readings.every(Boolean)) {
@@ -218,6 +260,6 @@ export function createDualTracking({ send, clear, fault }) {
     get ready() { return armed && !needsReset; },
     get needsReset() { return needsReset; },
     get reason() { return reason; },
-    get status() { return slots.map(({ id, progress, gesture }, i) => ({ id, progress, gesture, visible: visible[i] })); }
+    get status() { return slots.map(({ id, progress, gesture, hint }, i) => ({ id, progress, gesture, hint, visible: visible[i] })); }
   };
 }
