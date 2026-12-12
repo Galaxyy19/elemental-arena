@@ -33,6 +33,7 @@ export function createRendererManager() {
   let request = 0;
   let removeLossListener;
   let settings = read();
+  let versus = false, singleMode = '2d', singleMessage = '';
   select.value = settings.mode;
   quality.value = settings.quality;
   reduce.checked = settings.reduced;
@@ -59,11 +60,17 @@ export function createRendererManager() {
   }
 
   function show(mode, message = '') {
+    singleMode = mode;
+    singleMessage = message;
+    if (versus) {
+      mode = '2d';
+      message = 'Local Versus uses Classic 2D.';
+    }
     stage.dataset.renderer = mode;
     canvas.hidden = mode === '2d';
     canvas2d.hidden = mode === '3d';
     labels.hidden = mode === '2d';
-    $('graphicsSummary').textContent = mode === '3d' ? '· 3D' : '· 2D';
+    $('graphicsSummary').textContent = versus ? '· 2D Versus' : mode === '3d' ? '· 3D' : '· 2D';
     $('graphicsStatus').textContent = message;
   }
 
@@ -196,11 +203,21 @@ export function createRendererManager() {
 
   return {
     render(time, snapshot, motionActive) {
+      const duel = Boolean(snapshot.versus);
+      if (duel !== versus) {
+        versus = duel;
+        select.disabled = duel;
+        show(singleMode, singleMessage);
+      }
       menuArt(time, snapshot.state === 'mode', settings.reduced, snapshot.chosen);
       if (stageReduced !== settings.reduced) stage.toggleAttribute('data-reduced', stageReduced = settings.reduced);
       edgeFeedback(time, snapshot);
       comboFeedback(snapshot);
       bannerFeedback(snapshot);
+      if (duel) {
+        fallback.render(time, snapshot, settings);
+        return;
+      }
       try {
         active.render(time, snapshot, settings, motionActive);
       } catch (error) {

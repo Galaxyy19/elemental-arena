@@ -5,8 +5,10 @@
 - Keep camera access opt-in and video-only. Never record footage, upload frames or landmarks, or make camera access a prerequisite for play. Stop tracks on explicit stop, page hide, and tab backgrounding.
 - Keep pose classification and dwell logic independent of the DOM and MediaPipe. Test changes with synthetic frames, including short transients, occlusion, recovery, mirroring, and neutral rearming.
 - Until physically playtested, keep Motion Engine 2.0 drills in the Training Room without a combat dispatch path. Keep motion history bounded and clear it on session or mode changes. Record the renderer, browser, input source, and environment for any model comparison.
-- Keep rendering behind the renderer interface, and accept gameplay state as input. Keep motion calibration and gesture history per input source. Preserve the one-player default until a second-player game model and stable pose assignment exist.
+- Keep rendering behind the renderer interface, and accept gameplay state as input. Keep motion calibration and gesture history per input source. Preserve one-player camera tracking for Waves and Boss Battle until a shared camera can assign stable poses to both players.
 - Run `npm test` with Node 22+ and `npm run test:browser` with Python Playwright and Chromium before opening a PR. Record any untested device or browser behavior. For camera or gesture changes, validate on physical iPhone Safari when hardware is available.
 
 - 3D lives in `src/three/`. Preserve the Canvas 2D fallback and keep gameplay updates, gesture dispatch, and renderer pacing independent. Record any new presentation events at the actual gameplay impact.
 - Use original procedural artwork or add source and license information to `docs/credits.md`. Run `npm run test:3d` for rendering changes and inspect captures in landscape and portrait. Mark clearly whether performance data comes from software WebGL or a physical device.
+
+- Keep Versus inputs routed by stable player ID through the simulation adapter. Keep PvP tuning in `src/versus-rules.js`. Resolve all same-tick attacks before deciding knockouts. Run `npm run test:versus` for duel or input changes.

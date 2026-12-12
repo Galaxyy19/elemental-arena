@@ -7,6 +7,7 @@ import { BOSS_BUDGET, BOSS_DIFFICULTIES, BOSS_FORMS, BOSS_MOVES, BOSS_NAME,
 import { $, clamp, lanes, playerY as py } from './shared.js';
 import { E, D, SPECIALS, buyWithSpirits, enemySpirits, spiritSkills, waveSpirits } from './rules.js';
 import { SKILL_GROUP, skillReadout } from './shop-display.js';
+import { collectArrivals, createCombatant, spendShield, updateShield, usePerfectBlock } from './combat-core.js';
 let chosen = 'fire', state = 'mode', game = null, held = new Set(), blocks = new Set();
 let shopBetweenWaves = false;
 let bossLoadout;
@@ -63,6 +64,7 @@ for (const [k, e] of Object.entries(E)) {
 
 function select(k) {
   chosen = k;
+  if (game) game.element = k;
   const e = E[k];
   document.documentElement.style.setProperty('--accent', e.color);
   $('selectedName').textContent = e.name+' / '+e.title;
@@ -80,11 +82,9 @@ function select(k) {
 function createRun(mode = 'waves') {
   const boss = mode === 'boss';
   return {
-    mode, hp: 100, maxHp: 100, wave: 1, score: 0, charge: 0, shield: 100,
-    lane: 1, x: lanes[1], cd: 0, dodge: 0, hit: 0, time: 0,
-    combo: 0, kills: 0, perfect: 0, upgrades: 0, spirits: boss ? BOSS_BUDGET : 0, spiritPurchases: {},
-    power: 1, haste: 1, guard: 1, focus: 1, mastery: 0, specialLevel: 1, specialFx: 0,
-    blockAge: 99, shieldLock: 0, block: false, blend: null, blendUnlocked: boss, blendCooldown: 0,
+    ...createCombatant({ element: chosen }), mode, wave: 1, score: 0, time: 0,
+    combo: 0, kills: 0, spirits: boss ? BOSS_BUDGET : 0, specialFx: 0,
+    blend: null, blendUnlocked: boss, blendCooldown: 0,
     buddy: null, buddyLevel: 0, buddyUnlocked: boss, buddyTimer: 0,
     enemies: [], shots: [], fx: [], texts: [],
     spawnLeft: 0, spawnTimer: 0, breakTimer: -1, waveText: 0
@@ -435,11 +435,9 @@ function impact(s) {
   const scaling = g.mode === 'boss' ? BOSS_DIFFICULTIES[g.bossDifficulty].damage : D[difficulty].damage;
   const d = Math.ceil(s.damage * scaling) * (buddy?.damageTaken ?? 1);
   if (g.block && g.shield > 0) {
-    if (g.blockAge <= .26) {
-      g.perfect++;
+    if (usePerfectBlock(g)) {
       g.score += 75;
       gainCharge(16);
-      g.blockAge = 99;
       float(g.x, py-55, 'PERFECT +75', '#ffe4a4');
       recordMoment(g, 'perfect', g.x, py, chosen);
       audio.perfect();
@@ -447,8 +445,7 @@ function impact(s) {
       return
     }
     g.hp = Math.max(0, g.hp-Math.ceil(d*e.shield*(chosen === 'earth' ? Math.max(.55, 1-g.mastery*.10): 1)));
-    g.shield = Math.max(0, g.shield-15*g.guard);
-    if (g.shield === 0) g.shieldLock = 1.6;
+    spendShield(g, 15);
     gainCharge(6);
     float(g.x, py-55, 'BLOCK', '#9fe5ff');
     fx(g.x, py-30, e.color, 15)
@@ -489,19 +486,12 @@ function update(dt) {
   g.specialFx = Math.max(0, (g.specialFx || 0)-dt);
   g.blendCooldown = Math.max(0, g.blendCooldown - dt);
   g.x += (lanes[g.lane]-g.x)*Math.min(1, dt*15);
-  g.blockAge += dt;
-  g.shieldLock = Math.max(0, g.shieldLock-dt);
   if ((held.has('motion') || blocks.has('motion')) && performance.now() >= motionHoldUntil) {
     releaseMotionCast();
     blockOff('motion');
   }
-  g.block = blocks.size > 0 && g.shield > 0 && g.shieldLock <= 0;
   const shieldRecovery = 22 * (buddyProfile(g)?.shieldRecovery ?? 1);
-  g.shield = clamp(g.shield+(g.block ? -27*g.guard: blocks.size ? 0: shieldRecovery)*dt, 0, 100);
-  if (g.block && g.shield === 0) {
-    g.shieldLock = 1.6;
-    g.block = false
-  }
+  updateShield(g, blocks.size > 0, dt, shieldRecovery);
   if (held.size > 0) act('cast');
   if (g.spawnLeft > 0) {
     g.spawnTimer -= dt;
@@ -549,14 +539,7 @@ function update(dt) {
       }
     }
   }
-  let activeShots = 0;
-  for (const s of g.shots) {
-    s.life += dt;
-    if (s.life >= s.duration) finishedShots.push(s);
-    else if (s.life < s.duration) g.shots[activeShots++] = s;
-  }
-  // Keep impact order and detach all finished shots before damage can change the run.
-  g.shots.length = activeShots;
+  collectArrivals(g.shots, finishedShots, dt);
   try {
     for (const s of finishedShots) {
       if (s.attack !== 'colossus' || g.enemies.length) impact(s);
@@ -1066,7 +1049,7 @@ function menu(main = false) {
   blendButton.hidden = true;
   blendButton.parentElement.classList.remove('has-blend');
   $('block').querySelector('small').textContent = 'Hold S';
-  say(main ? 'Choose Waves or Boss Battle.' : 'Choose an element to begin.');
+  say(main ? 'Choose a battle mode.' : 'Choose an element to begin.');
   (main ? $('wavesMode') : document.querySelector('[data-element="'+chosen+'"]')).focus();
 }
 $('wavesMode').onclick = () => menu();
@@ -1177,6 +1160,22 @@ for (const button of combatButtons) button.disabled = true;
 
 export function getGameState() {
   return { state, chosen, game };
+}
+
+export function enterVersus() {
+  if (state !== 'mode') return false;
+  state = 'versus';
+  $('modeMenu').hidden = true;
+  return true;
+}
+
+export function leaveVersus() {
+  if (state === 'versus') menu(true);
+}
+
+export function duelSound(kind, element) {
+  if (kind === 'Perfect block') audio.perfect();
+  else if (kind === 'cast' || kind === 'special') audio.spell([element], kind);
 }
 
 export const playerActions = { act, blockOn, blockOff, holdMotion, releaseMotionCast, selectMotionLane, pause, start, retry, select };
