@@ -22,10 +22,31 @@ The input contract is `setAction(playerId, action, down, source)`. A player can 
 
 Both players get separate calibration and gesture dwell state. The tracker releases only the shared-camera action source when a pose temporarily disappears or processing is stale. Both players must return to neutral before camera actions can resume. Loss lasting about half a second or an ambiguous assignment pauses the whole simulation, which releases all inputs and freezes the round clock. Players can recalibrate and resume or stop the camera and continue with keyboard or touch. Versus uses small shoulder leans within a player's zone. The three full-body step zones in the single-player Motion Lab stay independent.
 
+## v0.5.2 two-warrior 3D presentation
+
+Versus now follows the player's renderer choice. In 3D (`src/three/duel.js`), the same match snapshot drives two warrior rigs keyed by player ID and element, so mirror matches get two distinct rigs. P1 fights from the near side with its back to the camera, and P2 faces it from across the arena, at the same depths as the Classic 2D duel. The renderer reads the snapshot and never mutates it.
+
+- **Camera.** It sits higher than the single-player view, so P2 stays visible over P1's shoulders when both share a lane.
+- **Team cues.** Each fighter has a team ring under its feet, a P1 or P2 tag overhead, and the latest callout (Dodge, Blocked, Perfect block, or damage taken).
+- **Projectiles.** Each spell travels in an arc in its element's style: a flame orb with a fire trail, an ice shard with vapor, a tumbling stone, or a lightning bolt from the caster.
+- **Lane warnings.** Every lane in a shot's mask gets a warning strip that brightens as the shot closes in.
+- **Defense and state.** Guards raise a team-colored ward facing the opponent. Perfect blocks flash a ring. Burns and slows use the PvE status visuals, a halo marks full charge, and dodges leave afterimages.
+- **Hits and results.** Hits throw sparks. A decided round raises the winner's arms, drops the loser, and makes the crowd roar.
+
+Rendering has its own pacing path. Setup and pause draw only on change. Rounds cap at 30 FPS on Low or outside the fight phase. When the shared camera runs and Graphics is Auto, the renderer applies the same tracking priority as the single-player camera: low tier, yielding frames to pose inference, and stepping down resolution under contention. Classic 2D remains available and can be selected mid-match.
+
+In software WebGL (headless Chromium with SwiftShader, not a device), a duel frame drew 88 calls, compared with 103 for Waves. Memory, thermals and frame time alongside two-pose inference on iPhone and Nex are unmeasured.
+
+## Shared-camera review notes
+
+- **Main-thread inference.** `detectForVideo` runs synchronously on the main thread, at about 100 ms per frame in the Cloud sample. It blocks rendering and input while it runs. The 3D duel now yields to it, but moving detection into a Web Worker (with a transferred `ImageBitmap`) would remove the stall. That change needs device validation.
+- **"Capture age" is inference time.** `tracker.sample(..., received - now)` passes inference duration, not frame age, as `captureAge`. The behavior is conservative (slow inference pauses the duel), but the name suggests otherwise.
+- **Brief tracking loss rearms only after both players return to neutral.** This matches the documented design. Expect a short dead time after a one-frame dropout in real lighting.
+
 ## Next milestones
 
 1. **On-device motion tuning.** Measure actual response time and sustained inference on iPhone and Nex with two players. Compare short/long reach, similar silhouettes, side lighting, and partial occlusion. Tune dwell, spacing, and cadence from those sessions.
-2. **Two-warrior 3D presentation.** Use the same snapshot to drive two opposed rigs keyed by player ID. Keep team cues, directional telegraphs, same-element readability, and the Classic 2D fallback. Measure memory and rendering costs alongside two-player inference on hardware before claiming support.
+2. **Two-warrior 3D on hardware.** The presentation exists (v0.5.2). Measure memory and rendering costs alongside two-pose inference on iPhone and Nex before calling it supported, and consider moving inference to a worker.
 3. **PvP builds.** Add separate budgets and available upgrade recipes per player in setup. Validate each build before readiness. The combatant already has independent upgrade fields, and round reset preserves them. Add special evolution profiles, then optional blends and spirit companions with local cooldowns, bounded effects, and independent PvP prices. Playtest each path against stock characters before enabling it by default.
 
 ## Playtest checklist

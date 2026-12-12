@@ -388,6 +388,8 @@ export function createVersusUI({ enter, leave, stopMotion, playSound }) {
 
   return {
     get state() { return match?.state; },
+    // Lets the 3D renderer give the shared camera's pose inference priority.
+    get cameraActive() { return motion.active; },
     update(dt) {
       if (!match) return;
       match.update(Math.min(dt, .25));

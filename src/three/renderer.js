@@ -1,4 +1,5 @@
 import { recentMoments, specialEvent } from '../presentation.js';
+import { createDuelStage } from './duel.js';
 import { BOSS_FORMS, bossAppearance } from '../boss.js';
 import { awakeningShot, bossAtmosphere } from '../boss-cinematic.js';
 import { healthPercent } from '../combat-display.js';
@@ -112,10 +113,11 @@ export function createThreeRenderer(T, canvas, labels) {
 
   const renderer = new T.WebGLRenderer({ canvas, context: gl, antialias: false });
   const art = createArt(T);
-  let observer, overlay;
+  let observer, overlay, duel;
   function dispose() {
     observer?.disconnect();
     overlay?.dispose();
+    duel?.dispose();
     art.dispose();
     renderer.dispose();
     renderer.forceContextLoss();
@@ -151,6 +153,8 @@ export function createThreeRenderer(T, canvas, labels) {
       actor.root.visible = false;
       players[type] = actor;
     }
+    duel = createDuelStage(T, art, labels);
+    let duelMatch, duelResult, duelResultAt = 0, duelExcitement = 0, lastDuelRender;
     const enemies = new Map();
     const spares = new Map();
     let previousGame, previousState, previousChoice, previousSettings, endTime = 0, previewStart = 0;
@@ -350,6 +354,74 @@ export function createThreeRenderer(T, canvas, labels) {
       camera.updateMatrixWorld();
     }
 
+    // Local Versus. The duel camera sits a little higher and further back than the
+    // single-player view so both fighters and every lane warning stay in frame.
+    function aimDuel(match, settings, time) {
+      // Higher than the single-player view, so P2 stays visible over P1's shoulders even
+      // when both fighters share a lane, and every lane warning stays in frame.
+      const portrait = aspect < 1.05, square = aspect < 1.55;
+      const viewBack = portrait ? 16.8 : square ? 14.2 : 12.4;
+      const height = portrait ? 10.2 : square ? 8.6 : 7.7;
+      const hit = Math.max(...match.players.map(player => player.hit));
+      const shake = !settings.reduced && settings.shake && match.phase === 'fight' ? hit * .18 : 0;
+      const zoom = portrait ? 1 : 1.06;
+      if (camera.zoom !== zoom) { camera.zoom = zoom; camera.updateProjectionMatrix(); }
+      camera.position.set(Math.sin(time * 83) * shake, height + Math.cos(time * 63) * shake, viewBack);
+      camera.lookAt(0, .9, portrait ? -.4 : -1.5);
+      camera.updateMatrixWorld();
+    }
+
+    function renderDuel(time, match, settings, prioritizeTracking) {
+      const seconds = time / 1000;
+      const changed = match !== duelMatch || previousState !== 'versus' || settings !== previousSettings || match.result !== duelResult;
+      const still = match.paused || match.phase === 'setup';
+      const cap30 = tier === 0 || match.phase !== 'fight';
+      const reserveFrame = prioritizeTracking && yieldToTracking;
+      yieldToTracking = false;
+      if (!changed && (reserveFrame || (!resize && (still || (cap30 && time - lastRender < 30) || time < nextRender)))) return;
+      const workStarted = performance.now();
+      if (previousState !== 'versus') {
+        // Leaving single player: clear its actors and effects state.
+        syncEnemies(null, false);
+        for (const actor of Object.values(players)) actor.root.visible = false;
+        specialWorld.setNight(0);
+        hemi.intensity = 1.52;
+        key.intensity = 2.68;
+        specialWorld.update(null, tier, settings.reduced);
+        bossWorld.update(null);
+        previousGame = undefined;
+      }
+      if (match.result !== duelResult) {
+        duelResult = match.result;
+        duelResultAt = seconds;
+      }
+      duelMatch = match;
+      previousState = 'versus';
+      previousSettings = settings;
+      lastRender = time;
+      if (resize) size(tier);
+      const step = lastDuelRender === undefined ? 0 : Math.min(.1, seconds - lastDuelRender);
+      lastDuelRender = seconds;
+      // The stands roar for a round win and murmur during a close fight.
+      const target = match.result ? 1 : match.phase === 'fight' ? .12 : 0;
+      duelExcitement += (target - duelExcitement) * Math.min(1, step * 4);
+      arena.animate(settings.reduced ? 0 : match.time, tier, settings.reduced, duelExcitement, 0);
+      const roots = duel.sync(match, seconds, settings, pose, duelResultAt);
+      rigs.begin();
+      for (const root of roots) rigs.add(root);
+      rigs.end();
+      effects.sync(null, null, tier, settings.reduced, -1, 0, 0, match);
+      aimDuel(match, settings, match.time);
+      overlay.sync({ state: 'versus' }, camera);
+      duel.labels(match, camera, canvas.clientWidth, canvas.clientHeight, settings.reduced);
+      const started = performance.now();
+      renderer.render(scene, camera);
+      const cpu = performance.now() - started;
+      nextRender = cpu > 22 ? performance.now() + Math.min(52, cpu * .85) : 0;
+      const frameWork = performance.now() - workStarted;
+      yieldToTracking = prioritizeTracking && (budget > 50 || frameWork > 20 || (budget > 34 && frameWork > 9));
+    }
+
     function render(time, snapshot, settings, motionActive) {
       const prioritizeTracking = settings.quality === 'auto' && motionActive;
       if (prioritizeTracking !== trackingBudget) {
@@ -393,6 +465,11 @@ export function createThreeRenderer(T, canvas, labels) {
         resize = true;
         canvas.dataset.tier = ['low', 'medium', 'high'][tier];
       }
+      if (snapshot.versus) {
+        renderDuel(time, snapshot.versus, settings, prioritizeTracking);
+        return;
+      }
+      if (previousState === 'versus') duel.hide();
       const changed = snapshot.game !== previousGame || snapshot.state !== previousState
         || snapshot.chosen !== previousChoice || settings !== previousSettings;
       const cap30 = snapshot.state !== 'play' || settings.quality === 'low'

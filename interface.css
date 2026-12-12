@@ -642,3 +642,17 @@ button.skill-row:disabled { opacity: 1; }
 }
 .stage[data-reduced] #upgrade .skill-row.shop-bought { animation: none; }
 @media (prefers-reduced-motion: reduce) { #upgrade .skill-row.shop-bought { animation: none; } }
+
+/* Local Versus 3D: team tags over each fighter with the latest callout. */
+.combat-label.duel-tag {
+  display: grid; justify-items: center; gap: 2px; pointer-events: none; transform-origin: 50% 100%;
+}
+.duel-tag strong {
+  padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 900; letter-spacing: .08em;
+  color: #0c1117; background: var(--team); box-shadow: 0 0 12px color-mix(in srgb, var(--team) 60%, transparent);
+}
+.duel-callout { font-size: 15px; font-weight: 900; color: #f4f1e8; text-shadow: 0 2px 0 #000a, 0 0 10px #000; white-space: nowrap; }
+.duel-callout:empty { display: none; }
+.duel-callout[data-kind="hit"] { color: #ffc0bb; font-size: 18px; }
+.duel-callout[data-kind="perfect"] { color: #ffe9b5; }
+.duel-callout[data-kind="info"] { color: var(--team); }

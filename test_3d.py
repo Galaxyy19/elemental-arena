@@ -225,7 +225,8 @@ def combat(browser, base, errors):
         wait_renderer(page, '3d')
         expect(page.locator('#arena3d')).to_have_attribute('data-textures', str(BASE_TEXTURES))
         old_canvas = page.locator('#arena3d').element_handle()
-        assert page.locator('#combatLabels > div').count() == 30
+        # 6 enemy labels, 24 damage numbers and 2 Versus player tags, with none leaked by rebuilds.
+        assert page.locator('#combatLabels > div').count() == 32
         wait_game(page, "state === 'play' && game.lane === 2")
 
     assert page.evaluate("""() => {
