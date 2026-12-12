@@ -160,10 +160,11 @@ export function createGestureTracker() {
   let candidate, since, active, ready, armed;
   reset();
 
-  function reset() {
-    candidate = active = 'uncertain';
+  function reset(neutral = false) {
+    candidate = 'uncertain';
+    active = neutral ? 'neutral' : 'uncertain';
     since = 0;
-    ready = armed = false;
+    ready = armed = neutral;
   }
 
   function observe(gesture, time) {

@@ -41,23 +41,33 @@ export function createVersusUI({ enter, leave, stopMotion, playSound }) {
   const keyPanel = $('versusBindings'), keyStatus = $('versusKeyStatus');
   const actionBar = $('versusOutcomeActions');
   text($('versusRules'), `Best of ${VERSUS_RULES.bestOf} · ${VERSUS_RULES.roundSeconds}-second rounds · Classic 2D`);
-  let match, capture, previousPhase, previousPaused;
+  let match, capture, previousPhase, previousPaused, cameraNotice = '';
   const keys = new Map();
   const motion = createVersusMotion({
     send: (...args) => match?.setAction(...args),
-    clear: () => { match?.clearInputs(); keys.clear(); },
-    fault: () => { if (match?.state.phase === 'setup') for (const p of match.state.players) match.ready(p.id, false); else togglePause(true); },
+    clear: source => match?.clearSource(source),
+    fault: reason => {
+      if (!match) return;
+      cameraNotice = reason;
+      if (match.state.phase === 'setup') {
+        for (const player of match.state.players) match.ready(player.id, false);
+      } else togglePause(true);
+    },
     getState: () => match?.state,
-    onChange: () => sync()
+    onClose: closeCamera
   });
-  setup.querySelector('.versus-panel').insertBefore(motion.panel, keyPanel);
-  const cameraBadge = document.createElement('button');
-  cameraBadge.type = 'button'; cameraBadge.hidden = true;
-  cameraBadge.textContent = 'Camera';
+  setup.parentElement.append(motion.panel);
+  const cameraBadge = controlButton('Camera');
+  cameraBadge.id = 'versusCamera';
+  cameraBadge.hidden = true;
+  cameraBadge.setAttribute('aria-controls', 'versusCameraPanel');
+  cameraBadge.setAttribute('aria-expanded', 'false');
+  motion.panel.id = 'versusCameraPanel';
   pause.before(cameraBadge);
-  cameraBadge.onclick = () => { togglePause(true); };
-  const pauseCamera = document.createElement('div');
-  actionBar.before(pauseCamera);
+  cameraBadge.onclick = () => motion.open ? closeCamera() : openCamera();
+  const setupCamera = controlButton('Shared camera');
+  setupCamera.onclick = openCamera;
+  $('versusSetupBack').before(setupCamera);
 
   const rows = PLAYER_IDS.map((id, i) => {
     const name = PLAYER_NAME[id];
@@ -174,6 +184,7 @@ export function createVersusUI({ enter, leave, stopMotion, playSound }) {
     stopMotion();
     match = createVersusMatch();
     motion.panel.hidden = false;
+    cameraNotice = '';
     screen.toggleAttribute('data-versus', true);
     $('motionToggle').hidden = true;
     previousPhase = previousPaused = undefined;
@@ -187,8 +198,10 @@ export function createVersusUI({ enter, leave, stopMotion, playSound }) {
   function exit() {
     if (!match) return;
     motion.stop('', false);
+    motion.setOpen(false);
     motion.panel.hidden = true;
     cameraBadge.hidden = true;
+    cameraBadge.setAttribute('aria-expanded', 'false');
     match.clearInputs();
     match = capture = null;
     keys.clear();
@@ -198,10 +211,26 @@ export function createVersusUI({ enter, leave, stopMotion, playSound }) {
     leave();
   }
 
+  function openCamera() {
+    if (!match || match.state.phase === 'finished') return;
+    capture = null;
+    togglePause(true);
+    motion.setOpen(true);
+    cameraBadge.setAttribute('aria-expanded', 'true');
+  }
+
+  function closeCamera() {
+    motion.setOpen(false);
+    cameraBadge.setAttribute('aria-expanded', 'false');
+    if (match?.state.paused && !$('versusResume').disabled) $('versusResume').focus({ preventScroll: true });
+    else cameraBadge.focus({ preventScroll: true });
+  }
+
   function togglePause(value) {
     if (match?.state.paused && value !== true && motion.active && !motion.ready) return;
     if (match?.pause(value)) {
       keys.clear();
+      if (!match.state.paused) cameraNotice = '';
       sync();
     }
   }
@@ -213,17 +242,16 @@ export function createVersusUI({ enter, leave, stopMotion, playSound }) {
     const selecting = phase === 'setup';
     const fighting = phase === 'fight' && !paused;
     const finished = phase === 'finished';
-    cameraBadge.hidden = !motion.active || selecting || finished;
-    text(cameraBadge, motion.label || 'Camera');
-    $('versusResume').disabled = motion.active && !motion.ready;
-    for (const row of rows) row.ready.disabled = motion.active && !motion.ready;
-    if (selecting && motion.panel.parentElement !== setup.querySelector('.versus-panel')) {
-      setup.querySelector('.versus-panel').insertBefore(motion.panel, keyPanel);
-    } else if (paused && motion.panel.parentElement !== pauseCamera) {
-      pauseCamera.append(motion.panel);
+    motion.setFighting(fighting);
+    if (finished && motion.active) {
+      motion.stop('', false);
+      motion.setOpen(false);
     }
-    motion.panel.hidden = !selecting && !paused;
-    if (finished && motion.active) motion.stop('', false);
+    if (cameraBadge.hidden !== finished) cameraBadge.hidden = finished;
+    text(cameraBadge, motion.label);
+    const waiting = motion.active && !motion.ready;
+    if ($('versusResume').disabled !== waiting) $('versusResume').disabled = waiting;
+    for (const row of rows) if (row.ready.disabled !== waiting) row.ready.disabled = waiting;
     if (changed) {
       setup.hidden = !selecting;
       hud.hidden = selecting;
@@ -279,7 +307,10 @@ export function createVersusUI({ enter, leave, stopMotion, playSound }) {
     text($('versusClock'), `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`);
     if (fighting) return;
     let title, detail = '';
-    if (paused) title = 'Versus paused';
+    if (paused) {
+      title = 'Versus paused';
+      detail = cameraNotice;
+    }
     else if (finished) {
       title = `${PLAYER_NAME[winner]} wins the match`;
       detail = `${players[0].wins}–${players[1].wins} · ${result.reason === 'time' ? 'Time expired' : 'Knockout'}`;
@@ -315,6 +346,13 @@ export function createVersusUI({ enter, leave, stopMotion, playSound }) {
   });
   addEventListener('keydown', event => {
     if (!match || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (motion.open) {
+      if (event.code === 'Escape') {
+        event.preventDefault();
+        closeCamera();
+      }
+      return;
+    }
     if (capture) {
       event.preventDefault();
       if (event.repeat) return;

@@ -1,0 +1,265 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createDualTracking, DUAL_TIMING } from '../src/dual-tracking.js';
+import { createVersusMatch } from '../src/versus.js';
+import { dualPose, random } from './fixtures/dual-poses.js';
+
+const IDS = ['p1', 'p2'];
+const FRAME = 1000 / 30;
+const pair = (left, right = left, options = {}) => [dualPose(.25, left, options), dualPose(.75, right, options)];
+
+function harness(match) {
+  const events = [], faults = [];
+  let time = 0;
+  const tracker = createDualTracking({
+    send(id, action, down, source) {
+      if (down) events.push([id, action]);
+      match?.setAction(id, action, down, source);
+    },
+    clear(source) { match?.clearSource(source); },
+    fault(reason) { faults.push(reason); match?.pause(true); }
+  });
+  function frame(poses, dt = FRAME, age = 0, mirror = false) {
+    time += dt;
+    tracker.sample(poses, 4 / 3, mirror, time, age);
+  }
+  function feed(poses, count = 6, dt = FRAME) {
+    for (let i = 0; i < count; i++) frame(poses, dt);
+  }
+  function calibrate(poses = pair('neutral')) {
+    feed(poses, 58);
+    assert.equal(tracker.calibrated, true);
+    assert.equal(tracker.ready, true);
+  }
+  return { tracker, events, faults, frame, feed, calibrate, get time() { return time; } };
+}
+
+function startMatch(options) {
+  const match = createVersusMatch(options);
+  match.select('p2', 'fire');
+  for (const id of IDS) match.ready(id, true);
+  match.update(match.state.rules.countdownSeconds);
+  return match;
+}
+
+test('calibration is independent while combat is gated on both players being neutral', () => {
+  const h = harness();
+  h.feed(pair('neutral', 'block'), 55);
+  assert.deepEqual(h.tracker.status.map(slot => slot.progress), [100, 0]);
+  h.feed([dualPose(.75, 'neutral')], 54);
+  assert.deepEqual(h.tracker.status.map(slot => slot.progress), [100, 100]);
+  assert.equal(h.tracker.ready, false);
+  h.tracker.setFighting(true);
+  h.feed(pair('cast'), 10);
+  assert.deepEqual(h.events, []);
+  h.feed(pair('neutral'), 7);
+  assert.equal(h.tracker.ready, true);
+  h.feed(pair('cast'), 5);
+  assert.ok(h.events.some(([id, action]) => id === 'p1' && action === 'cast'));
+  assert.ok(h.events.some(([id, action]) => id === 'p2' && action === 'cast'));
+});
+
+test('detector array order and mirror setting cannot swap gesture ownership', () => {
+  for (const mirrored of [false, true]) {
+    const h = harness();
+    for (let i = 0; i < 58; i++) {
+      const poses = pair('neutral', 'neutral', { mirrored });
+      h.frame(i % 2 ? poses.reverse() : poses, FRAME, 0, mirrored);
+    }
+    h.tracker.setFighting(true);
+    for (let i = 0; i < 8; i++) {
+      const poses = pair('cast', 'block', { mirrored });
+      h.frame(i % 2 ? poses.reverse() : poses, FRAME, 0, mirrored);
+    }
+    assert.deepEqual([...new Set(h.events.map(event => event.join(':')))].sort(), ['p1:cast', 'p2:shield']);
+    assert.deepEqual(h.faults, []);
+  }
+});
+
+test('different body proportions calibrate separately and a changed silhouette cannot take over a slot', () => {
+  const h = harness();
+  const near = { scale: 1.17, y: .04 }, far = { scale: .66, y: -.06 };
+  h.calibrate([dualPose(.25, 'neutral', near), dualPose(.75, 'neutral', far)]);
+  h.tracker.setFighting(true);
+  h.feed([dualPose(.25, 'cast', near), dualPose(.75, 'block', far)], 7);
+  assert.deepEqual([...new Set(h.events.map(event => event.join(':')))].sort(), ['p1:cast', 'p2:shield']);
+  h.events.length = 0;
+  h.frame([dualPose(.25, 'cast', far), dualPose(.75, 'block', near)]);
+  assert.equal(h.tracker.needsReset, true);
+  assert.deepEqual(h.events, []);
+});
+
+test('same-side overlap, crossing, and sudden body swaps all latch a fault', () => {
+  for (const poses of [
+    [dualPose(.24, 'special'), dualPose(.30, 'block')],
+    [dualPose(.49, 'cast'), dualPose(.75)],
+    [dualPose(.25, 'cast', { y: .18 }), dualPose(.75)]
+  ]) {
+    const h = harness();
+    h.calibrate();
+    h.tracker.setFighting(true);
+    h.frame(poses);
+    assert.equal(h.tracker.needsReset, true);
+    assert.equal(h.faults.length, 1);
+    h.feed(pair('neutral'), 80);
+    h.feed(pair('special'), 12);
+    assert.deepEqual(h.events, []);
+    assert.equal(h.tracker.ready, false);
+    h.tracker.reset();
+    h.calibrate();
+  }
+});
+
+test('bad frames clear queued camera actions while preserving other inputs until a real pause', () => {
+  const match = startMatch();
+  const h = harness(match);
+  h.calibrate();
+  h.tracker.setFighting(true);
+  h.feed(pair('cast'), 5);
+  match.setAction('p1', 'cast', true, 'keyboard');
+  match.setAction('p2', 'shield', true, 17);
+  h.frame([dualPose(.75)]);
+  assert.equal(match.state.paused, false);
+  match.update(1 / 60);
+  assert.deepEqual(match.state.shots.map(shot => shot.ownerId), ['p1']);
+  assert.equal(match.state.players[1].block, true);
+  h.feed([dualPose(.75)], 18);
+  assert.equal(match.state.paused, true);
+  assert.equal(match.state.players[1].block, false);
+  for (const player of match.state.players) for (const sources of Object.values(player.input.held)) assert.equal(sources.size, 0);
+});
+
+test('recovery gates both players and drops stale or duplicate observations', () => {
+  const h = harness();
+  h.calibrate();
+  h.tracker.setFighting(true);
+  h.frame(pair('partial'));
+  h.feed(pair('cast', 'neutral'), 7);
+  assert.deepEqual(h.events, []);
+  h.feed(pair('neutral'), 7);
+  assert.equal(h.tracker.ready, true);
+  h.feed(pair('special'), 5);
+  for (let i = 0; i < 20; i++) h.tracker.sample(pair('special'), 4 / 3, false, h.time);
+  assert.deepEqual(h.events, []);
+  h.frame(pair('special'), FRAME, DUAL_TIMING.gap);
+  assert.equal(h.tracker.ready, false);
+  h.tracker.tick(h.time + DUAL_TIMING.loss + 1);
+  assert.equal(h.tracker.needsReset, true);
+  assert.deepEqual(h.events, []);
+});
+
+test('simultaneous camera casts, shields, dodges and specials resolve through the real duel', () => {
+  const match = startMatch();
+  const h = harness(match);
+  h.calibrate();
+  h.tracker.setFighting(true);
+  const both = (gesture, count) => {
+    for (let i = 0; i < count; i++) {
+      h.frame(pair(gesture));
+      match.update(1 / 30);
+    }
+  };
+  both('cast', 6);
+  assert.deepEqual(match.state.shots.map(shot => shot.ownerId), IDS);
+  both('block', 6);
+  assert.ok(match.state.players.every(player => player.block));
+  both('neutral', 7);
+  both('left', 5);
+  assert.deepEqual(match.state.players.map(player => player.lane), [0, 0]);
+  both('neutral', 13);
+  both('right', 5);
+  assert.deepEqual(match.state.players.map(player => player.lane), [1, 1]);
+  both('neutral', 7);
+  for (const player of match.state.players) player.charge = 100;
+  both('special', 7);
+  assert.deepEqual(match.state.shots.filter(shot => shot.special).map(shot => shot.ownerId), IDS);
+  assert.deepEqual(match.state.players.map(player => player.charge), [0, 0]);
+  assert.equal(h.faults.length, 0);
+});
+
+test('raising both arms for a special does not leak a basic cast', () => {
+  const h = harness();
+  h.calibrate();
+  h.tracker.setFighting(true);
+  h.feed(pair('special-start'), 9);
+  assert.deepEqual(h.events, []);
+  h.feed(pair('special'), 8);
+  assert.deepEqual(h.events, [['p1', 'special'], ['p2', 'special']]);
+});
+
+test('seeded jitter, reorder, occlusion, and one-frame spikes do not cast or dodge', () => {
+  const rng = random(318071);
+  const h = harness();
+  h.calibrate();
+  h.tracker.setFighting(true);
+  const gestures = ['cast', 'block', 'left', 'right', 'special', 'partial'];
+  const options = { jitter: () => (rng() - .5) * .007 };
+  for (let i = 0; i < 1000; i++) {
+    h.feed(pair('neutral', 'neutral', options), 7, 27 + 10 * rng());
+    const poses = pair(gestures[Math.floor(rng() * gestures.length)], gestures[Math.floor(rng() * gestures.length)], options);
+    if (rng() < .5) poses.reverse();
+    h.frame(poses, 27 + 10 * rng());
+  }
+  assert.deepEqual(h.events, []);
+  assert.deepEqual(h.faults, []);
+});
+
+test('12 seeded six-minute camera duels stay bounded through rounds and recoveries', () => {
+  const gestures = ['neutral', 'neutral', 'cast', 'cast', 'block', 'left', 'right', 'special'];
+  let attacks = 0, rounds = 0, recoveries = 0, specials = 0;
+  const seen = new WeakSet();
+  for (let seed = 1; seed <= 12; seed++) {
+    const rng = random(seed);
+    const match = startMatch();
+    const tracker = createDualTracking({
+      send(id, action, down, source) { match.setAction(id, action, down, source); },
+      clear(source) { match.clearSource(source); },
+      fault() { match.pause(true); }
+    });
+    let poses = pair('neutral'), lastResult = null, recovering = false;
+    for (let step = 1; step <= 6 * 60 * 30; step++) {
+      if (match.state.phase === 'finished') match.rematch();
+      const inFight = match.state.phase === 'fight' && !match.state.paused;
+      tracker.setFighting(inFight);
+      if (step % 2603 === 0 && inFight) {
+        poses = [dualPose(.49), dualPose(.75)];
+        recovering = true;
+      } else if (step % 9 === 0) {
+        poses = recovering || !tracker.ready || !inFight
+          ? pair('neutral')
+          : pair(gestures[Math.floor(rng() * gestures.length)], gestures[Math.floor(rng() * gestures.length)]);
+      }
+      tracker.sample(step % 2 ? poses : [...poses].reverse(), 4 / 3, false, step * FRAME);
+      if (tracker.needsReset) {
+        tracker.reset();
+        recoveries++;
+      }
+      if (recovering && tracker.ready) {
+        match.pause(false);
+        recovering = false;
+      }
+      match.update(1 / 30);
+      if (match.state.result && match.state.result !== lastResult) {
+        rounds++;
+        lastResult = match.state.result;
+      }
+      assert.ok(match.state.shots.length < 10);
+      for (const shot of match.state.shots) {
+        assert.ok(IDS.includes(shot.ownerId) && IDS.includes(shot.targetId) && shot.ownerId !== shot.targetId);
+        if (!seen.has(shot)) {
+          seen.add(shot);
+          attacks++;
+          if (shot.special) specials++;
+        }
+      }
+      for (const player of match.state.players) {
+        assert.ok(player.hp >= 0 && player.hp <= player.maxHp);
+        assert.ok(player.charge >= 0 && player.charge <= 100);
+        assert.ok(player.shield >= 0 && player.shield <= player.maxShield);
+        assert.ok(player.lane >= 0 && player.lane <= 2);
+        assert.ok(Object.values(player.input.held).every(sources => sources.size <= 1));
+      }
+    }
+  }
+  assert.ok(attacks > 1000 && rounds > 50 && recoveries > 20 && specials > 30, { attacks, rounds, recoveries, specials });
+});

@@ -5,13 +5,14 @@ import { PLAYER_IDS, VERSUS_ACTIONS, VERSUS_BALANCE as B, VERSUS_RULES } from '.
 const STEP = 1 / 60;
 const FEEDBACK_SECONDS = .65;
 const CENTER_MASK = 1 << 1;
+const actionSources = () => Object.fromEntries(VERSUS_ACTIONS.map(action => [action, new Set()]));
 
 function makePlayer(id, element, rules) {
   return {
     ...createCombatant({ id, element, health: rules.health, shield: rules.shield }),
     ready: false, wins: 0, moveCooldown: 0, shieldRearm: 0, burn: 0, burnDps: 0, slow: 0,
     feedback: '', feedbackTime: 0, feedbackCount: 0, castFlash: 0, castCount: 0, castKind: '',
-    input: { held: Object.fromEntries(VERSUS_ACTIONS.map(action => [action, new Set()])), pressed: new Set() }
+    input: { held: actionSources(), pressed: actionSources() }
   };
 }
 
@@ -29,10 +30,26 @@ export function createVersusMatch(overrides = {}) {
 
   function clearInputs() {
     for (const player of players) {
-      for (const action of VERSUS_ACTIONS) player.input.held[action].clear();
-      player.input.pressed.clear();
+      for (const action of VERSUS_ACTIONS) {
+        player.input.held[action].clear();
+        player.input.pressed[action].clear();
+      }
       player.block = false;
       player.blockAge = Infinity;
+    }
+  }
+
+  function clearSource(source) {
+    for (const player of players) {
+      const { held, pressed } = player.input;
+      for (const action of VERSUS_ACTIONS) {
+        held[action].delete(source);
+        pressed[action].delete(source);
+      }
+      if (player.block && !held.shield.size && !pressed.shield.size) {
+        player.block = false;
+        player.blockAge = Infinity;
+      }
     }
   }
 
@@ -57,7 +74,8 @@ export function createVersusMatch(overrides = {}) {
     const sources = input.held[action];
     if (!down) return sources.delete(source);
     if (state.phase !== 'fight' || state.paused || sources.has(source)) return false;
-    if (!sources.size) input.pressed.add(action);
+    const queued = input.pressed[action];
+    if (!sources.size || queued.size) queued.add(source);
     sources.add(source);
     return true;
   }
@@ -124,7 +142,7 @@ export function createVersusMatch(overrides = {}) {
     player.feedbackTime = Math.max(0, player.feedbackTime - STEP);
     player.castFlash = Math.max(0, player.castFlash - STEP);
     player.shieldRearm = Math.max(0, player.shieldRearm - STEP);
-    const step = Number(pressed.has('right')) - Number(pressed.has('left'));
+    const step = Number(pressed.right.size > 0) - Number(pressed.left.size > 0);
     if (step && player.moveCooldown <= 0) {
       const lane = clamp(player.lane + step, 0, lanes.length - 1);
       if (lane !== player.lane) {
@@ -134,7 +152,7 @@ export function createVersusMatch(overrides = {}) {
       }
     }
     player.x += (lanes[player.lane] - player.x) * Math.min(1, STEP * 18);
-    const wantsShield = held.shield.size > 0 || pressed.has('shield');
+    const wantsShield = held.shield.size > 0 || pressed.shield.size > 0;
     const canRaise = player.shieldRearm <= 0 && player.shieldLock <= 0 && player.shield > B.shieldRaiseCost;
     const raises = wantsShield && !player.block && canRaise;
     if (raises) {
@@ -148,9 +166,9 @@ export function createVersusMatch(overrides = {}) {
 
   function launch(player, opponent) {
     const { held, pressed } = player.input;
-    const special = pressed.has('special') && player.charge >= 100;
-    const cast = player.cd <= 0 && (held.cast.size > 0 || pressed.has('cast'));
-    pressed.clear();
+    const special = pressed.special.size > 0 && player.charge >= 100;
+    const cast = player.cd <= 0 && (held.cast.size > 0 || pressed.cast.size > 0);
+    for (const action of VERSUS_ACTIONS) pressed[action].clear();
     if (player.block || (!special && !cast)) return;
     const element = B.elements[player.element];
     const spell = special ? element.special : element.basic;
@@ -272,6 +290,6 @@ export function createVersusMatch(overrides = {}) {
     }
   }
 
-  return { state, select, ready, setAction, clearInputs, pause, update,
+  return { state, select, ready, setAction, clearInputs, clearSource, pause, update,
     rematch: () => resetMatch(false), changeElements: () => resetMatch(true) };
 }

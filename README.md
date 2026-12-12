@@ -1,4 +1,4 @@
-# Elemental Arena v0.5.0 — Local Versus
+# Elemental Arena v0.5.1 — Shared-Camera Versus
 
 A three-lane elemental combat game with optional camera motion controls and interchangeable Three.js and Canvas 2D graphics. Publish the repository root with `index.html`, its stylesheets, `src/`, and `assets/` together. No build step. The existing local high score storage keys are unchanged.
 
@@ -10,7 +10,7 @@ The game opens with a 4.2-second Colosseum title sequence. Select **Skip intro**
 
 - **Waves** is the survival run. Choose an element and earn Spirits as you clear waves.
 - **Boss Battle** is a duel with the **Rift Colossus**. Choose an element and difficulty, then spend up to **150 Spirits** on the normal blessings, special ranks, and companion ranks. You can also pick one free blend and one free spirit buddy. **View stats** shows the build, **Reset build** restores the budget, and **Fight boss** starts the duel. **Rematch** reuses the build after the fight, and **Edit build** lets you adjust it.
-- **Versus** is a two-player duel on one screen using keyboard or touch. Choose elements and confirm independently. Either player can pick any element.
+- **Versus** is a two-player duel on one screen using a shared camera, keyboard, or touch. Choose elements and confirm independently. Either player can pick any element.
 
 The Rift Colossus powers up at **66%** and **33%** health. The first transformation takes four seconds as the camera drops low and pushes in beneath a molten sun. The second takes just over four seconds as the camera sweeps around the levitating boss under a violet eclipse. Each sky stays through its combat phase. Combat stops during both reveals, incoming attacks clear, and large hits land at the next health threshold. Enable **Reduced motion** in Graphics to keep the camera steady and suppress moving atmospheric effects while retaining the new skies.
 
@@ -36,9 +36,18 @@ Use **Keyboard bindings** in the setup screen to change any binding. Each key be
 
 Attacks mark their target lanes before impact. Step into a clear lane or shield just before impact for a perfect block. Release shield to recover energy. Basic casts, clean hits, dodges, and blocks build charge independently. Fire burns, Water slows, Earth restores some shield on its special, and Lightning strikes quickly. Each round resets health, shield, and charge.
 
-Versus uses Classic 2D. Waves and Boss Battle use the saved graphics setting. Entering Versus stops the single-player camera. Shared-camera play, 3D duels, and custom PvP builds are future work. See the [multiplayer architecture and roadmap](docs/multiplayer.md) and [Versus screenshots](docs/screenshots/README.md#local-versus).
+Versus uses Classic 2D. Waves and Boss Battle use the saved graphics setting. Entering Versus stops the single-player camera. 3D duels and custom PvP builds are future work. See the [multiplayer architecture and roadmap](docs/multiplayer.md) and [Versus screenshots](docs/screenshots/README.md#local-versus).
 
-## Play on iPhone
+### Use a shared camera in Versus
+
+1. On the Versus setup screen, select **Shared camera → Enable camera**. Choose the front or rear camera before enabling it. In landscape, set the phone on a stable surface so both players can fit their shoulders, hips, elbows, and wrists in the preview with comfortable space between them.
+2. Player 1 stays on the left of the displayed preview and Player 2 stays on the right. Hold a relaxed stance for about 1.5 seconds each. The two calibrations can finish separately. Wait for **Both players tracked**, select **Done**, and confirm both **Ready** buttons.
+3. Extend one arm sideways to cast, cross your wrists near your chest to shield, lean gently toward an adjacent lane to dodge, or extend both arms sideways for a full-charge special. Lower both arms between dodges or specials. Stay in your own preview area, including when you lean or extend an arm.
+4. If tracking pauses the duel, return to your original sides, open **Camera**, and choose **Recalibrate**. Once both players are tracked, select **Done**, then **Resume**. Choose **Stop camera** to resume with keyboard or touch. **Show video** can hide the picture while retaining the skeleton and calibration feedback.
+
+The shared camera is optional and video-only. Pose inference stays on the device. The game stops the camera when you leave Versus, finish a match, or background the page. A brief tracking gap releases both players' camera actions together and requires a neutral stance from both before rearming. An overlap, crossing, or sustained loss pauses the duel for recalibration.
+
+## Play Waves and Boss Battle on iPhone
 1. Open the HTTPS GitHub Pages site in Safari. Use **Graphics → Auto** for the first match. If the view stutters, try **Low** or **Classic 2D**. The match and controls carry over.
 2. Tap Motion, then Enable camera. Allow camera access. First use downloads the tracking code, WebAssembly runtime and model.
 3. Set the phone on a stable surface, ideally in landscape, with shoulders, hips, elbows and wrists visible. The landscape layout expands the arena while keeping the HUD and touch buttons in view. Stand in the Center zone with relaxed arms until calibration completes (approximately 1.5 seconds of valid neutral frames).
@@ -131,7 +140,7 @@ Run `python -m http.server 8000` from the project root and visit `http://localho
 - `src/opening.js` runs the one-shot intro. `src/shop-display.js` previews upgrades with the same rules used to apply purchases.
 - `src/render.js` implements the Canvas 2D renderer. `src/renderer-manager.js` selects the renderer and handles lifecycle. `src/three/` owns procedural scenery, rigs, GPU resources, and effects.
 - `src/motion.js` manages the camera and detector, draws the skeleton, and translates gesture commands into player actions. `src/gestures.js` contains landmark geometry, calibration, and gesture timing without a camera or DOM dependency.
-- The motion adapter owns calibration and gesture history per input source. A future two-player implementation needs stable pose assignment and player-specific action routing before increasing the detector's pose count. The current gameplay and detector both use one player.
+- Versus uses the separate shared-camera adapter in `src/versus-motion.js`. Its device-independent tracker in `src/dual-tracking.js` assigns poses to calibrated preview zones and isolates motion input from keyboard and touch.
 
 ## Tracking safety
 
@@ -139,6 +148,7 @@ Switching cameras, enabling or stopping motion during combat, and changing calib
 
 ## Tests
 
+- Run `npm run test:dual-motion` for the shared-camera browser regression. Set `PLAYWRIGHT_ENGINE=webkit` for Playwright WebKit, or `DUAL_CAPTURES` to save calibration layouts. These runs use generated video and synthetic landmarks.
 - Run `npm run test:versus` for a full keyboard duel, input remapping, pause and replay, two touch players, mobile layouts, and return to Waves and 3D Boss Battle. Set `VERSUS_CAPTURES` to save screenshots.
 
 - `npm test` runs the landmark, calibration, and gesture timing tests with Node 22+.
@@ -153,4 +163,4 @@ Use HTTPS and a current version of iPhone Safari. The camera uses muted inline v
 
 MediaPipe inference and drawing both use the browser main thread. On iPhone, test all four elements, a Guardian wave, pause/replay, switching renderers mid-match, and stepping out of view. Repeat with the Motion panel collapsed and compare Auto, Low, and Classic 2D. Check both orientations and verify touch controls remain usable with the camera stopped.
 
-Live MediaPipe downloads, real-camera inference, and lighting and latency on physical iPhones require device testing. Two-player gameplay and native Nex publishing are future work.
+Physical iPhone and Nex camera performance, lighting tolerance, and end-to-end gesture latency require on-device testing.
