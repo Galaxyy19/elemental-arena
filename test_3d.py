@@ -342,6 +342,9 @@ def motion(browser, base, errors):
     page.wait_for_timeout(250)  # Finish the neutral dwell before the cast sample.
     set_pose(page, 'cast')
     wait_game(page, 'game.charge > 0')
+    # Release the cast and let tracking rearm if the first impact stalls software WebGL.
+    set_pose(page, 'neutral')
+    page.wait_for_timeout(550)
     set_pose(page, 'block')
     wait_game(page, 'game.block')
     set_pose(page, None)

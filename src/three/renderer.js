@@ -460,7 +460,8 @@ export function createThreeRenderer(T, canvas, labels) {
       // A late animation callback can already be past nextRender. Leave a
       // separate callback for camera inference when Auto detects contention.
       const frameWork = performance.now() - workStarted;
-      yieldToTracking = prioritizeTracking && (frameWork > 20 || (budget > 34 && frameWork > 9));
+      // The host interval also catches GPU backpressure after a quick CPU submission.
+      yieldToTracking = prioritizeTracking && (budget > 50 || frameWork > 20 || (budget > 34 && frameWork > 9));
       if (prioritizeTracking && frameWork > 23 && scale > .58 && time - lastTrackingScale >= 300) {
         scale = Math.max(.58, scale * .82);
         lastTrackingScale = time;
