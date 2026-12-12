@@ -80,7 +80,7 @@
 <canvas id="arena3d" width="960" height="500" hidden aria-label="3D arena combat field"></canvas>
 <div id="combatLabels" aria-hidden="true" hidden></div>
 <section id="bossHud" class="boss-hud" aria-label="Rift Colossus status" hidden>
-<div class="boss-hud-heading"><strong>Rift Colossus</strong><span id="bossPhase"></span></div>
+<div class="boss-hud-heading"><strong>Rift Colossus</strong><span id="bossPhase"></span><strong id="bossPercent">100%</strong></div>
 <progress id="bossHealth" aria-label="Boss health" value="100" max="100"></progress>
 <div id="bossWarning" role="status"></div>
 </section>
@@ -90,6 +90,7 @@
 <small id="bossTransformAttack"></small>
 </div>
 <div class="overlay mode-menu" id="modeMenu" aria-labelledby="modeTitle">
+<canvas id="elementalMenuArt" aria-hidden="true"></canvas>
 <div class="mode-panel">
 <h2 id="modeTitle">Choose your battle</h2>
 <div class="mode-cards" id="modeChoices">
@@ -152,20 +153,20 @@
 <div id="upgrades">
 <section class="shop-section" aria-labelledby="buddyChoicesTitle" hidden>
 <h3 id="buddyChoicesTitle">Choose a spirit buddy</h3>
-<div class="shop-grid shop-rewards" id="buddyChoices"></div>
+<div class="shop-rewards" id="buddyChoices"></div>
 </section>
 <section class="shop-section" aria-labelledby="buddyOfferTitle" hidden>
 <h3 id="buddyOfferTitle">Spirit buddy</h3>
-<div class="shop-grid" id="shopBuddyOffers"></div>
-<p id="shopBuddyMax" class="shop-rank" hidden></p>
+<div class="skill-chart" id="shopBuddyOffers"></div>
 </section>
 <section class="shop-section" aria-labelledby="blendChoicesTitle" hidden>
 <h3 id="blendChoicesTitle">Choose an elemental blend</h3>
-<div class="shop-grid shop-rewards" id="blendChoices"></div>
+<div class="shop-rewards" id="blendChoices"></div>
 </section>
+<p id="shopBlendEquipped" class="shop-equipped" hidden></p>
 <section class="shop-section" aria-labelledby="shopUpgradesTitle">
-<h3 id="shopUpgradesTitle">Upgrades</h3>
-<div class="shop-grid" id="shopOffers"></div>
+<h3 id="shopUpgradesTitle">Skill chart</h3>
+<div class="skill-chart" id="shopOffers"></div>
 </section>
 </div>
 </div>

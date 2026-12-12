@@ -1,4 +1,5 @@
 import { clamp, lanes, playerY as py } from './shared.js';
+import { healthPercent } from './combat-display.js';
 import { E } from './rules.js';
 import { BUDDIES, BUDDY_OFFSET } from './buddies.js';
 import { BOSS_FORMS, BOSS_MOVES, bossAppearance, bossWarnings } from './boss.js';
@@ -113,7 +114,6 @@ export function createCanvasRenderer(canvas) {
       line(x, 163, x, 402, '#c2d5f323', 2);
       ellipse(x, py+16, 42, 13, '#151d2c99', '#b9c8e04a')
     }
-    label('ELEMENTAL COLOSSEUM', 480, 28, '#d1dbef', 13);
   }
   function character(x, y, c, enemy = false, heavy = false, flash = false, element) {
     let scale = heavy ? 1.35: 1;
@@ -579,14 +579,18 @@ export function createCanvasRenderer(canvas) {
         ctx.lineWidth = 1
       }
       character(a.x, a.y, col, true, a.type === 'heavy' || a.type === 'guardian', a.flash > 0);
-      let w = a.type === 'guardian' ? 108: a.type === 'heavy' ? 76: 58;
       label(a.type.toUpperCase(), a.x, a.y+34, col, 11);
-      ctx.fillStyle = '#101729';
-      ctx.fillRect(a.x-w/2, a.y-72, w, 6);
-      ctx.fillStyle = '#f3a0a9';
-      ctx.fillRect(a.x-w/2, a.y-72, w*clamp(a.hp/a.max, 0, 1), 6);
-      if (a.wind > 0) label('CASTING', a.x, a.y-80, '#ffad9c', 12);
-      else if (a.slow > 0)label('SLOWED', a.x, a.y-80, '#a5e9ff', 11)
+      const percent = healthPercent(a);
+      const barY = Math.max(55, a.y - (a.type === 'guardian' ? 102 : 83));
+      ctx.fillStyle = '#101415f5';
+      ctx.fillRect(a.x - 62, barY - 36, 124, 51);
+      label(`${percent}%`, a.x, barY - 3, '#fff8e9', 31);
+      if (a.wind > 0) label('!', a.x + 48, barY - 14, '#ffcf9c', 22);
+      ctx.fillStyle = '#5b5253';
+      ctx.fillRect(a.x - 54, barY + 2, 108, 8);
+      ctx.fillStyle = percent <= 25 ? '#ffbf71' : '#ff8f91';
+      ctx.fillRect(a.x - 54, barY + 2, 1.08 * percent, 8);
+      if (a.slow > 0 && a.wind <= 0) label('SLOWED', a.x, barY - 33, '#a5e9ff', 15);
     }
     for (const s of g.shots) {
       let p = clamp(s.life/s.duration, 0, 1), x = s.x+(s.tx-s.x)*p, y = s.y+(s.ty-s.y)*p, px = s.x+(s.tx-s.x)*Math.max(0, p-.17), pyy = s.y+(s.ty-s.y)*Math.max(0, p-.17);
@@ -646,9 +650,14 @@ export function createCanvasRenderer(canvas) {
       ctx.translate(480 - shot.side * 19, 135 + shot.aim * 27);
       ctx.scale(1 + shot.push * .76, 1 + shot.push * .76);
       ctx.translate(-480, -135);
+    } else if (snapshot.game) {
+      ctx.save();
+      ctx.translate(W / 2, H / 2);
+      ctx.scale(1.055, 1.055);
+      ctx.translate(-W / 2, -H / 2);
     }
     drawFrame(snapshot, reduced);
-    if (shot) ctx.restore();
+    if (shot || snapshot.game) ctx.restore();
   }
   return { render };
 }

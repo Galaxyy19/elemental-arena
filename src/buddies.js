@@ -40,6 +40,10 @@ export function buddyProfile(game) {
   return BUDDY_TIERS[game.buddy]?.[(game.buddyLevel || 1) - 1];
 }
 
+export function buddyMaxRank(id) {
+  return BUDDY_TIERS[id]?.length ?? 0;
+}
+
 export function buddyAttackSummary(buddy) {
   const status = buddy.burn ? `burn ${buddy.burn}s` : buddy.slow ? `slow ${buddy.slow}s` : `delay ${buddy.delay}s`;
   return `${buddy.damage} damage / ${buddy.interval}s · ${status}`;

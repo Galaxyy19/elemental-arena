@@ -89,14 +89,24 @@ button:focus-visible, summary:focus-visible, select:focus-visible {
 .mode-menu {
   justify-content: flex-start;
   padding: clamp(22px, 5.5vw, 72px);
-  background-color: #101516;
-  background-image: linear-gradient(90deg, #121618 0%, #121618e8 27%, #12161848 61%, #12161800 82%),
-    url('./assets/colosseum-menu.webp');
-  background-size: cover;
-  background-position: center, 63% center;
+  background: #101417;
 }
 
-.mode-panel { width: min(440px, 58%); }
+.mode-menu > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.mode-menu::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #101417 1%, #101417e0 28%, #10141700 67%);
+  pointer-events: none;
+}
+.mode-panel { position: relative; z-index: 1; width: min(440px, 58%); }
 .mode-panel h2 {
   max-width: 11ch;
   margin: 0 0 clamp(15px, 3.3vw, 34px);
@@ -216,13 +226,86 @@ main:has(#modeMenu:not([hidden])) > .details { display: none; }
   border-radius: 10px;
 }
 .shop-heading, .shop-actions { background: #252c2b; border-color: #424b49; }
-.shop-heading p, .shop-section h3, .shop-grid small, .shop-stat-groups dt { color: #c5ceca; }
+.shop-heading p, .shop-section h3, .shop-rewards small, .shop-stat-groups dt { color: #c5ceca; }
 .shop-wallet { background: #392d23; border-color: #946c44; color: #f8cf9b; }
-#upgrade .shop-grid button { background: #222a29; border-color: #46524e; }
-#upgrade .shop-grid button[data-upgrade="special"] { background: #322b2b; }
 .shop-stat-groups section { background: #242c2a; border-color: #46514e; }
 .shop-stat-groups dl > div + div { border-top-color: #3d4642; }
 .motion-panel, .boss-hud:not([hidden]) { border-color: #535d58; background: #192121ea; }
+
+.skill-chart { position: relative; padding-left: 12px; }
+.skill-chart::before {
+  content: '';
+  position: absolute;
+  top: 12px;
+  bottom: 12px;
+  left: 4px;
+  width: 1px;
+  background: #4b625a;
+}
+.skill-row {
+  --skill-color: #9ecab8;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 2px 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 5px 3px 5px 6px;
+  border: 0;
+  border-bottom: 1px solid #394745;
+  border-radius: 0;
+  background: transparent;
+  text-align: left;
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.22;
+}
+.skill-row::before {
+  content: '';
+  position: absolute;
+  left: -11px;
+  top: 11px;
+  width: 7px;
+  height: 7px;
+  border: 1px solid var(--skill-color);
+  border-radius: 50%;
+  background: var(--panel);
+}
+button.skill-row:enabled:hover, button.skill-row.motion-selected { background: #2b3533; }
+button.skill-row:disabled { opacity: 1; }
+.skill-name span { color: #b4c4bf; font-weight: 550; }
+.skill-row .shop-price { justify-self: end; }
+.skill-progress {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 33px minmax(0, 150px);
+  align-items: center;
+  gap: 5px;
+  color: #c6d8d0;
+  font-size: 11px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.skill-progress progress {
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  border: 0;
+  background: #40504c;
+  accent-color: var(--skill-color);
+}
+.skill-progress progress::-webkit-progress-bar { background: #40504c; }
+.skill-progress progress::-webkit-progress-value { background: var(--skill-color); }
+.skill-progress progress::-moz-progress-bar { background: var(--skill-color); }
+.skill-row small { color: #c5ceca; font-size: 11px; }
+.shop-equipped { margin: 6px 0; color: #addaed; font-size: 12px; }
+
+@media (min-width: 720px) {
+  .skill-row { grid-template-columns: minmax(0, 1fr) minmax(95px, .44fr) auto; }
+  .skill-progress { grid-column: 2; grid-row: 1; }
+  .skill-row .shop-price { grid-column: 3; }
+}
 
 @media (min-height: 501px), (orientation: portrait) {
   .game-screen { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
@@ -243,10 +326,8 @@ main:has(#modeMenu:not([hidden])) > .details { display: none; }
   .mode-menu {
     align-items: flex-end;
     padding: clamp(15px, 6vw, 29px);
-    background-image: linear-gradient(0deg, #121618 0%, #121618ee 27%, #12161842 61%, #1216180d 88%),
-      url('./assets/colosseum-menu.webp');
-    background-position: center, 91% center;
   }
+  .mode-menu::after { background: linear-gradient(0deg, #101417 5%, #101417db 28%, #10141700 68%); }
   .mode-panel { width: 100%; }
   .mode-panel h2 { font-size: clamp(38px, 12vw, 57px); }
   .stage:has(#modeMenu:not([hidden])) > canvas { min-height: clamp(430px, 69svh, 620px); }
