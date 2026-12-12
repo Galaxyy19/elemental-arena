@@ -208,6 +208,12 @@ function hurt(e, d, kind = chosen, quiet = false) {
   if (!g.enemies.includes(e) || g.bossAwakening) return;
   const before = e.hp;
   e.hp -= d;
+  if (e.type === 'colossus') {
+    // Every twelfth of the Colossus's health breaks off an armor chunk (presentation only).
+    const chips = Math.floor((1 - Math.max(0, e.hp) / e.max) * 12);
+    for (let chip = e.chips ?? 0; chip < chips && chip < 12; chip++) recordMoment(g, 'chip', e.x, e.y, chip);
+    e.chips = Math.max(e.chips ?? 0, chips);
+  }
   if (e.type === 'colossus' && g.hp > 0) awaken(e);
   if (!quiet) {
     e.flash = .13;
@@ -835,6 +841,9 @@ function hud() {
     setText($('bossPhase'), `Phase ${boss.phase} · ${phase}`);
     setText($('bossWarning'), callout ? `${callout.name} · ${callout.cue}` : '');
     if ($('bossHealth').value !== 100 * boss.hp / boss.max) $('bossHealth').value = 100 * boss.hp / boss.max;
+    // The bar carries the phase colour and a trailing "damage taken" segment (CSS eases it).
+    if (bossHud.dataset.phase !== String(boss.phase)) bossHud.dataset.phase = boss.phase;
+    setWidth($('bossHealthTrail'), 100 * Math.max(0, boss.hp) / boss.max + '%');
   }
   setText($('hp'), Math.ceil(g.hp)+'/'+g.maxHp);
   setWidth($('healthBar'), 100*g.hp/g.maxHp+'%');
@@ -893,6 +902,8 @@ function finish(won = false) {
   const level = boss ? BOSS_DIFFICULTIES[game.bossDifficulty].name : $('difficulty').selectedOptions[0]?.textContent ?? difficulty;
   $('result').textContent = `${E[chosen].name} · ${level}${record ? '' : best ? ` · Best ${best.toLocaleString()}` : ''}`;
   $('end').dataset.outcome = won ? 'victory' : 'defeat';
+  $('end').dataset.mode = boss ? 'boss' : 'waves';
+  if (boss && won) audio.victory();
   $('newBest').hidden = !record;
   // Results tiles, revealed one after another by CSS.
   const minutes = Math.floor(game.time / 60), seconds = Math.floor(game.time % 60);

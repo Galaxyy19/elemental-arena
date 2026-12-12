@@ -232,5 +232,19 @@ export function createGameAudio() {
     } catch { /* Sound is optional. */ }
   }
 
-  return { setEnabled, tone, spell, kill, perfect, combo, cheer, setMusic };
+  // Boss victory: a rumble while the Colossus cracks, then a bright major chord as it shatters.
+  function victory() {
+    if (!ready()) return;
+    try {
+      const at = context.currentTime;
+      oscillator('sawtooth', 48, 30, at, 1.25, .05);
+      hiss('lowpass', 420, at, 1.25, .045);
+      hiss('highpass', 2600, at + 1.25, .5, .06);
+      oscillator('sine', 60, 32, at + 1.25, .7, .09);
+      [523, 659, 784, 1046].forEach((hz, i) => oscillator('triangle', hz, hz, at + 1.3 + i * .07, 1.4, .035));
+    } catch { /* Sound is optional. */ }
+    cheer();
+  }
+
+  return { setEnabled, tone, spell, kill, perfect, combo, cheer, setMusic, victory };
 }

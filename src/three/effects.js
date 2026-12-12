@@ -281,12 +281,87 @@ export function createEffects(T, scene, art) {
     }
   }
 
+  // Each form has its own presence: rift sparks, dripping magma, or orbiting void shards.
+  function bossPresence(boss, time, quality, reduced) {
+    const z = worldZ(boss.y);
+    if (boss.phase === 1) {
+      add(floorCore, 0, .05, z + .4, 2.3, .01, 1.8, 0x5c2a4a);
+      if (!reduced && quality > 0 && Math.sin(time * 7.3) > .55) {
+        const side = Math.sin(time * 2.1) > 0 ? 1 : -1;
+        bolt(side * 1.7, 2.3, z + .7, side * (2.2 + Math.sin(time * 5)), .1, z + 1.2, time, .25);
+      }
+    } else if (boss.phase === 2) {
+      add(floorGlow, 0, .06, z + .4, 3.2, 2.5, 1, 0xff7a2a, -Math.PI / 2);
+      add(floorCore, 0, .05, z + .4, 2.4, .01, 1.9, 0xff8f3a);
+      if (reduced) return;
+      for (let i = 0; i < [3, 5, 7][quality]; i++) {
+        const side = i % 2 ? 1 : -1;
+        const fall = (time * .9 + i * .37) % 1;
+        const x = side * (1.35 + (i % 3) * .25), y = 3.7 - fall * 3.6;
+        add(flames, x, y, z + .8, .09, .2 + fall * .14, .09, fall < .5 ? 0xffc067 : 0xff6a1f, 0, 0, Math.PI);
+        if (fall > .9) add(floorCore, x, .06, z + .8, .35, .01, .3, 0xff8a2a);
+      }
+      for (let i = 0; i < [1, 2, 3][quality]; i++) {
+        const rise = (time * .35 + i / 3) % 1;
+        add(wisps, (i % 2 ? 1.2 : -1.2) + Math.sin(time + i) * .2, 4.3 + rise * 2.5, z + .2, .4 + rise * .9, .3 + rise * .5, .4 + rise * .9, 0x4a3530);
+      }
+    } else {
+      add(floorGlow, 0, .06, z + .4, 3.4, 2.7, 1, 0x7d5cff, -Math.PI / 2);
+      const n = reduced ? 4 : [6, 8, 10][quality];
+      for (let i = 0; i < n; i++) {
+        const a = i / n * Math.PI * 2 + (reduced ? 0 : time * .8);
+        const y = 3 + Math.sin(a * 2 + time) * .9;
+        add(shards, Math.cos(a) * 2.5, y, z + .4 + Math.sin(a) * 1.4, .12, .5, .12,
+          i % 2 ? 0xc5aeff : 0xf6ebff, 0, a, Math.sin(time + i) * .6);
+      }
+    }
+  }
+
+  // Armor chunks breaking off (moments) and the rubble they leave around the boss's feet.
+  const CHIP_GEM = [0xff9cc8, 0xffa34d, 0xb49bff];
+  function chipRest(i, z) {
+    const a = (hash(i + 200) - .5) * 2.6;
+    const r = 1.7 + hash(i + 210) * 1.6;
+    return [Math.sin(a) * r, z + .6 + Math.cos(a) * r * .55];
+  }
+  function bossRubble(game, boss, z) {
+    const falling = new Set();
+    for (const moment of recentMoments(game)) {
+      if (moment.kind !== 'chip') continue;
+      const age = game.time - moment.time;
+      if (age < 0 || age > .75) continue;
+      falling.add(moment.type);
+      const i = moment.type;
+      const [rx, rz] = chipRest(i, z);
+      const sx = (hash(i + 220) - .5) * 2.4, sy = 2.6 + hash(i + 230) * 1.8;
+      const p = age / .75;
+      const y = Math.max(.15, sy * (1 - p * p) + Math.sin(p * Math.PI) * .6);
+      add(stones, sx + (rx - sx) * p, y, z + .8 + (rz - z - .8) * p, .32, .26, .3, 0x3a3040, p * 9, i, p * 6);
+      if (age < .2) {
+        const flash = 1 - age / .2;
+        add(hits, sx, sy, z + 1, .5 * flash, .5 * flash, .5 * flash, 0xffffff, age * 20, 0, 0);
+        for (let k = 0; k < 5; k++) {
+          const a = k / 5 * Math.PI * 2;
+          add(sparks, sx + Math.cos(a) * age * 4, sy + Math.sin(a) * age * 4, z + 1, .07, .07, .07, CHIP_GEM[Math.min(2, Math.floor(i / 4))]);
+        }
+      }
+    }
+    for (let i = 0; i < (boss?.chips ?? 0); i++) {
+      if (falling.has(i)) continue;
+      const [rx, rz] = chipRest(i, z);
+      add(stones, rx, .15, rz, .32, .24, .3, 0x3a3040, i, i * 2, i);
+      add(debris, rx + .08, .3, rz + .05, .08, .15, .08, CHIP_GEM[Math.min(2, Math.floor(i / 4))], 0, i, .4);
+    }
+  }
+
   function colossusVisual(game, quality, reduced) {
     const boss = game.enemies[0];
+    if (boss) bossRubble(game, boss, worldZ(boss.y));
     if (boss && game.bossAwakening) {
       awakeningVisual(boss, game.bossAwakening, quality, reduced);
       return;
     }
+    if (boss) bossPresence(boss, game.time, quality, reduced);
     if (boss?.wind > 0) {
       const p = 1 - boss.wind / boss.windMax;
       const z = worldZ(boss.y), y = 3.9 + p * .52;
@@ -663,7 +738,8 @@ export function createEffects(T, scene, art) {
     recentMoments(game).forEach((moment, index) => {
       const age = t - moment.time;
       if (moment.kind === 'kill') {
-        if (age > .9 || age < 0) return;
+        // The Colossus gets its own finale instead of the regular shatter.
+        if (age > .9 || age < 0 || moment.type === 'colossus') return;
         const palette = PALETTES[moment.type] ?? PALETTES.caster;
         const x = worldX(moment.x), z = worldZ(moment.y);
         const big = moment.type === 'guardian' || moment.type === 'heavy' || moment.type === 'colossus';
@@ -815,6 +891,76 @@ export function createEffects(T, scene, art) {
     }
   }
 
+  const hash = n => { const v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
+  const FINALE_TINTS = [0xc5aeff, 0xffa9cc, 0xffb453, 0xf6ebff];
+  // Boss victory: explosions crack across the Colossus, light breaks out of its core, then
+  // it shatters into a ring of debris, shockwaves roll out and golden dust drifts down at dawn.
+  function finaleDraw(elapsed, shatter, bossZ, quality, reduced) {
+    const z = bossZ + .9, core = 3.1;
+    if (elapsed < shatter) {
+      const build = elapsed / shatter;
+      const step = reduced ? .3 : .11;
+      const last = Math.floor(elapsed / step);
+      for (let j = Math.max(0, last - 3); j <= last; j++) {
+        const age = elapsed - j * step;
+        if (age < 0 || age > .3) continue;
+        const px = (hash(j) - .5) * 3.2, py = 1.2 + hash(j + 9) * 4.2, pz = z + hash(j + 17) * .6;
+        const r = .3 + age * 3;
+        add(hits, px, py, pz, r * .5, r * .5, r * .5, hash(j + 3) > .5 ? 0xffffff : FINALE_TINTS[j % 4], age * 9, j, 0);
+        add(rings, px, py, pz, r, r, (1 - age / .3) * .8 + .05, FINALE_TINTS[(j + 1) % 4]);
+      }
+      // Beams of light split the armor and lengthen as the finale builds.
+      const beams = reduced ? 4 : [6, 8, 10][quality];
+      for (let i = 0; i < beams; i++) {
+        const a = i / beams * Math.PI * 2 + .3;
+        const length = (.6 + build * 3.6) * (.7 + hash(i + 40) * .5);
+        add(hits, Math.sin(a) * length * .5, core + Math.cos(a) * length * .5, z + .3,
+          .07 + build * .08, length, .07 + build * .08, i % 2 ? 0xffffff : 0xffe2a8, 0, 0, -a);
+      }
+      add(floorCore, 0, .05, bossZ + .6, 2 + build * 3, .01, 1.6 + build * 2.4, 0x6e5232);
+      return;
+    }
+    const t = elapsed - shatter;
+    if (t < .5) {
+      const flash = 1 - t / .5;
+      // A rounded burst of light (facets, not gems) and a thin pillar into the sky.
+      add(sparks, 0, core, z, 2.6 * flash + .2, 2.6 * flash + .2, 2.6 * flash + .2, 0xffffff, t * 4, t * 3, 0);
+      for (let k = 0; k < 6; k++) {
+        const a = k / 6 * Math.PI * 2 + t * 2;
+        add(sparks, Math.cos(a) * 1.6 * (1 - flash * .5), core + Math.sin(a) * 1.6 * (1 - flash * .5), z, .7 * flash + .1, .7 * flash + .1, .7 * flash + .1, 0xffe9c2);
+      }
+      add(hits, 0, 9, z - .5, .38 * flash, 18, .38 * flash, 0xfff1cf);
+    }
+    for (let k = 0; k < 3; k++) {
+      const p = (t - k * .18) / 1.4;
+      if (p < 0 || p >= 1) continue;
+      const r = 1.5 + p * 14;
+      add(rings, 0, .14 + k * .03, bossZ + .6, r, r * .8, (1 - p) * 1.3 + .1, k === 1 ? 0xffe2a8 : 0xc5aeff, -Math.PI / 2);
+      if (k === 0) add(floorGlow, 0, .06, bossZ + .6, r, r * .8, 1, 0x8f78c8, -Math.PI / 2);
+    }
+    if (t < 1.6) {
+      const count = reduced ? 14 : [26, 40, 56][quality];
+      for (let i = 0; i < count; i++) {
+        const a = hash(i + 60) * Math.PI * 2;
+        const speed = 3 + hash(i + 80) * 6;
+        const rise = 3 + hash(i + 90) * 6;
+        const h = core + rise * t - 6 * t * t;
+        if (h < .1) continue;
+        const size = (.18 + hash(i + 70) * .3) * (1 - t / 1.8);
+        add(debris, Math.cos(a) * speed * t, h, z + Math.sin(a) * speed * t * .7,
+          size, size * 1.6, size, FINALE_TINTS[i % 4], t * 6 + i, a, t * 4);
+      }
+    }
+    if (reduced) return;
+    // Golden dust settles over the arena as the sky clears.
+    const motes = [8, 12, 18][quality];
+    for (let i = 0; i < motes; i++) {
+      const fall = (t * .45 + hash(i + 120)) % 1;
+      add(auraMotes, (hash(i + 130) - .5) * 16, 7 - fall * 7, (hash(i + 140) - .5) * 10 - 1,
+        .05, .05, .05, i % 2 ? 0xffe2a8 : 0xffffff, t + i, i, 0);
+    }
+  }
+
   function sync(game, chosen, quality, reduced) {
     for (const { batch } of pools) batch.count = 0;
     seals.begin();
@@ -861,5 +1007,14 @@ export function createEffects(T, scene, art) {
     }
   }
 
-  return { sync };
+  function finale(...args) {
+    finaleDraw(...args);
+    for (const { batch } of pools) {
+      if (!batch.count) continue;
+      batch.instanceMatrix.needsUpdate = true;
+      batch.instanceColor.needsUpdate = true;
+    }
+  }
+
+  return { sync, finale };
 }

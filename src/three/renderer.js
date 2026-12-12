@@ -151,7 +151,10 @@ export function createThreeRenderer(T, canvas, labels) {
     let budget = 0, aspect = 2, scale = 1, nextRender = 0, trackingBudget = false;
     let lastRender = -Infinity, previousRender, measured = 0, yieldToTracking = false;
     let lastTrackingScale = -Infinity;
-    let excitement = 0, lastExcite;
+    let excitement = 0, lastExcite, lastBossZ = worldZ(135);
+    // Boss victory finale: the Colossus staggers and cracks apart, then dawn breaks.
+    const FINALE = 3.4, SHATTER = 1.25;
+    const bossVictory = game => game?.mode === 'boss' && game.won;
     let night = 0, nightGame;
 
     // Waves run from sunset into night: wave 1 is dusk, full night by about wave 23.
@@ -229,6 +232,14 @@ export function createThreeRenderer(T, canvas, labels) {
       }
       for (const [enemy, actor] of enemies) {
         if (actor.present) continue;
+        // The defeated Colossus holds its ground, shuddering, until the finale shatters it.
+        if (actor.crown && game.won && endElapsed < SHATTER) {
+          const shake = motion ? Math.sin(endElapsed * 61) * .09 * (endElapsed / SHATTER) : 0;
+          actor.root.position.x = shake;
+          pose(actor, { time: game.time, idle: 0, hit: 1, wind: .4 + endElapsed / SHATTER * .6, cast: 0 });
+          actor.body.position.y -= endElapsed / SHATTER * .35;
+          continue;
+        }
         actor.removed ??= game.time;
         const fall = (game.time + endElapsed - actor.removed) / .43;
         if (fall >= 1 || !motion) reclaim(enemy, actor);
@@ -297,7 +308,7 @@ export function createThreeRenderer(T, canvas, labels) {
       } else {
         camera.position.set(Math.sin(time * 83) * shake, 5.85 + Math.cos(time * 63) * shake, viewBack);
         const game = snapshot.game;
-        if (!settings.reduced && game && !shot) {
+        if (!settings.reduced && game && !shot && snapshot.state !== 'end') {
           // Wave intro: start high and wide, then settle into the combat view over one second.
           if (game.waveText > 1) {
             const s = Math.min(1, game.waveText - 1);
@@ -380,7 +391,7 @@ export function createThreeRenderer(T, canvas, labels) {
         || (settings.quality === 'auto' && tier === 0);
       const staticView = snapshot.state === 'paused' || snapshot.state === 'upgrade'
         || snapshot.state === 'mode' || (snapshot.state === 'menu' && settings.reduced)
-        || (snapshot.state === 'end' && time / 1000 - endTime > .53);
+        || (snapshot.state === 'end' && time / 1000 - endTime > (bossVictory(snapshot.game) ? FINALE : .53));
       const reserveFrame = prioritizeTracking && yieldToTracking;
       yieldToTracking = false;
       if (!changed && (reserveFrame || (!resize && (staticView || (cap30 && time - lastRender < 30) || time < nextRender)))) return;
@@ -412,10 +423,13 @@ export function createThreeRenderer(T, canvas, labels) {
       key.intensity = 2.68 - night * .95;
       specialWorld.update(snapshot.game, tier, settings.reduced);
       const world = bossAtmosphere(snapshot.game);
+      const finale = bossVictory(snapshot.game) && snapshot.state === 'end' ? seconds - endTime : -1;
       if (world) {
         const { bossSceneTime = 0, bossAwakening, enemies: [boss] } = snapshot.game;
-        bossWorld.update(world, activeTime + bossSceneTime + (bossAwakening?.elapsed ?? 0),
-          tier, settings.reduced, boss ? worldZ(boss.y) : 0);
+        if (boss) lastBossZ = worldZ(boss.y);
+        if (finale >= 0) world.dawn = Math.min(1, Math.max(0, (finale - SHATTER) / 1.6));
+        bossWorld.update(world, activeTime + bossSceneTime + (bossAwakening?.elapsed ?? 0) + Math.max(0, finale),
+          tier, settings.reduced, lastBossZ);
       } else bossWorld.update(null);
       excitement += (crowdTarget(snapshot.game, snapshot.state) - excitement) * Math.min(1, step * 4);
       arena.animate(settings.reduced ? 0 : activeTime, tier, settings.reduced, excitement, night);
@@ -427,6 +441,7 @@ export function createThreeRenderer(T, canvas, labels) {
       buddies.sync(snapshot.game, rigs, settings.reduced);
       rigs.end();
       effects.sync(snapshot.game, snapshot.chosen, tier, settings.reduced);
+      if (finale >= 0) effects.finale(finale, SHATTER, lastBossZ, tier, settings.reduced);
       aim(activeTime, snapshot, settings);
       overlay.sync(snapshot, camera);
       const started = performance.now();
