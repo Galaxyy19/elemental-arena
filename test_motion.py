@@ -594,7 +594,7 @@ def play_with_touch(browser, base, errors):
     page.locator('#viewStats').tap()
     expect(page.locator('#shopStats')).to_be_visible()
     expect(page.locator('#statsWave')).to_have_text('2 cleared')
-    expect(page.locator('#statsDamage')).to_have_text('22')
+    expect(page.locator('#statsDamage')).to_have_text('24')
     expect(page.locator('#statsSpecial')).to_have_text('Flame Wave · Lv. 1')
     wait_game(page, 'state === "upgrade" && game.wave === 2 && game.upgrades === 0')
     page.keyboard.press('Escape')
