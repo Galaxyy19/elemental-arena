@@ -28,7 +28,7 @@ export function assignDualPoses(poses, aspect, mirror, anchors = [null, null]) {
   return result.every(Boolean) ? result : null;
 }
 
-export function createDualTracking({ send, fault }) {
+export function createDualTracking({ send, fault, clear = () => {} }) {
   const slots = DUAL_IDS.map(id => ({ id, calibration: createCalibration(), tracker: createGestureTracker(),
     baseline: null, progress: 0, gesture: 'uncertain', castSince: null }));
   let lastValid = null, badSince = null, lastTime = null, phase = '', ready = false, needsReset = false;
@@ -48,6 +48,7 @@ export function createDualTracking({ send, fault }) {
     needsReset = false;
   }
   function invalid(time, reason = 'Both players must remain in their own camera zones.') {
+    if (badSince === null) clear();
     resetGestures();
     for (const s of slots) if (!s.baseline) { s.calibration.reset(); s.progress = 0; }
     badSince ??= lastValid ?? time;
