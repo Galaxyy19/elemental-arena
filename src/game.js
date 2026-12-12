@@ -645,13 +645,49 @@ function showSpiritShop(title, intro, action, build = false) {
   setText($('shopTitle'), title);
   setText($('upgradeIntro'), intro);
   setText($('leaveShop'), action);
+  resetShopRows();
   renderSpiritShop();
   hud();
   panel.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   $('shopTitle').focus({ preventScroll: true });
 }
 
-function renderSpiritShop(focusId, fromMotion = false) {
+// Shop rows persist for the whole visit and update in place, so focus, the camera
+// selection and the scroll position never jump to an item the player didn't pick.
+const shopRows = new Map();
+function resetShopRows() {
+  shopRows.clear();
+  for (const id of ['buddyChoices', 'blendChoices', ...new Set(Object.values(SKILL_GROUP))]) $(id).replaceChildren();
+}
+
+let usedRows = new Set();
+function shopRow(key, parent, className = '') {
+  usedRows.add(key);
+  let row = shopRows.get(key);
+  if (!row || row.parentElement !== parent) {
+    row?.remove();
+    row = document.createElement('button');
+    row.type = 'button';
+    shopRows.set(key, row);
+    parent.append(row);
+  }
+  row.className = className;
+  return row;
+}
+
+function setUnavailable(row, unavailable) {
+  if (unavailable) row.setAttribute('aria-disabled', 'true');
+  else row.removeAttribute('aria-disabled');
+}
+
+function flashRow(row) {
+  row.classList.remove('shop-bought');
+  if (document.querySelector('.stage')?.hasAttribute('data-reduced') || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  void row.offsetWidth;
+  row.classList.add('shop-bought');
+}
+
+function renderSpiritShop(focusKey, fromMotion = false) {
   setText($('shopBalance'), `${game.spirits} Spirits`);
   const spent = $('buildSpent');
   spent.hidden = game.mode !== 'boss';
@@ -661,86 +697,92 @@ function renderSpiritShop(focusId, fromMotion = false) {
   const buddies = $('buddyChoices');
   const blends = $('blendChoices');
   const buddyOffers = $('shopBuddyOffers');
-  buddies.replaceChildren();
-  blends.replaceChildren();
-  for (const id of new Set(Object.values(SKILL_GROUP))) $(id).replaceChildren();
+  usedRows = new Set();
   buddies.parentElement.hidden = !game.buddyUnlocked || Boolean(game.buddy);
   buddyOffers.parentElement.hidden = !game.buddy;
   blends.parentElement.hidden = !game.blendUnlocked || Boolean(game.blend);
   const equipped = $('shopBlendEquipped');
   equipped.hidden = !game.blend;
-  if (game.blend) setText(equipped, `${BLENDS[game.blend].name} equipped`);
+  if (game.blend) setText(equipped, `${BLENDS[game.blend].name} equipped · Blend, E, or raise both hands`);
   if (!buddies.parentElement.hidden) {
     for (const [id, buddy] of Object.entries(BUDDIES)) {
-      const button = document.createElement('button');
-      button.type = 'button';
+      const button = shopRow(`buddy:${id}`, buddies);
       button.dataset.buddy = id;
       button.style.setProperty('--buddy-color', buddy.color);
       button.innerHTML = `<strong><span aria-hidden="true">${buddy.glyph}</span> ${buddy.name}</strong><span class="shop-price">Free</span><small>${buddy.passive}<br>${buddy.description} · ${buddy.interval}s</small>`;
       button.onclick = () => {
         if (state !== 'upgrade' || !chooseBuddy(game, id)) return;
         setText($('upgradeIntro'), `${buddy.name} joined at Lv. 1`);
-        renderSpiritShop('buddy', button.classList.contains('motion-selected'));
+        renderSpiritShop('skill:buddy', button.classList.contains('motion-selected'));
         hud();
         tone(550, .18);
       };
-      buddies.append(button);
     }
   }
   if (!blends.parentElement.hidden) {
     for (const [id, blend] of blendOptions(chosen)) {
       const partner = blend.elements.find(element => element !== chosen);
-      const button = document.createElement('button');
-      button.type = 'button';
+      const button = shopRow(`blend:${id}`, blends);
       button.dataset.blend = id;
       button.style.setProperty('--blend-color', E[partner].color);
       button.innerHTML = `<strong>${blend.name}</strong><span class="shop-price">Free</span><small>+${E[partner].name} · ${blend.description}</small>`;
       button.onclick = () => {
         if (state !== 'upgrade' || !selectBlend(game, chosen, id)) return;
         setText($('upgradeIntro'), `${blend.name} unlocked · use Blend, E, or raise both hands`);
-        renderSpiritShop(undefined, button.classList.contains('motion-selected'));
+        renderSpiritShop('equipped', button.classList.contains('motion-selected'));
         hud();
         tone(550, .18);
       };
-      blends.append(button);
     }
   }
   for (const skill of spiritSkills(game, chosen)) {
     const { id, name, current: equipped, level, max, color, offer } = skill;
     const readout = skillReadout(game, chosen, skill);
-    const row = document.createElement(offer ? 'button' : 'div');
-    row.className = 'skill-row';
+    const shortfall = offer ? Math.max(0, offer.cost - game.spirits) : 0;
+    const row = shopRow(`skill:${id}`, $(SKILL_GROUP[id]), `skill-row${offer ? '' : ' skill-max'}${shortfall ? ' skill-short' : ''}`);
     row.dataset.skill = id;
     if (color) row.style.setProperty('--skill-color', color);
-    const shortfall = offer ? Math.max(0, offer.cost - game.spirits) : 0;
+    // The shortfall line is always present (empty when affordable) so rows never change height.
     row.innerHTML = `<strong class="skill-name">${name}${equipped ? ` <span>· ${equipped}</span>` : ''}</strong>
-      <span class="shop-price">${offer ? `${offer.cost} Spirits` : 'Max'}${shortfall ? `<span class="shop-shortfall">Need ${shortfall} more</span>` : ''}</span>
+      <span class="shop-price"><span class="shop-cost">${offer ? `${offer.cost} Spirits` : 'Max'}</span><span class="shop-shortfall">${shortfall ? `Need ${shortfall} more` : ''}</span></span>
       <span class="skill-progress"><span>${level} / ${max}</span><progress value="${level}" max="${max}" aria-label="${name} rank ${level} of ${max}"></progress></span>
       <small class="skill-details"><span class="skill-compare">${readout.current}${offer ? ` <span aria-label="becomes">→</span> <b>${readout.next}</b>` : ''}</span>
       ${readout.effect ? `<span class="skill-effect">${readout.effect}</span>` : ''}</small>`;
-    if (offer) {
-      row.type = 'button';
-      row.dataset.upgrade = id;
-      row.disabled = shortfall > 0;
-      row.onclick = () => {
-        if (state !== 'upgrade' || !buyWithSpirits(game, chosen, id)) return;
-        setText($('upgradeIntro'), `${name} upgraded · ${readout.next}`);
-        renderSpiritShop(id, row.classList.contains('motion-selected'));
-        hud();
-        tone(550, .18);
-      };
-    }
-    $(SKILL_GROUP[id]).append(row);
+    if (offer) row.dataset.upgrade = id;
+    else delete row.dataset.upgrade;
+    setUnavailable(row, !offer || shortfall > 0);
+    row.onclick = () => {
+      if (state !== 'upgrade') return;
+      if (!offer) { setText($('upgradeIntro'), `${name} is maxed`); return; }
+      if (shortfall > 0) { setText($('upgradeIntro'), `${name} needs ${shortfall} more Spirits`); return; }
+      if (!buyWithSpirits(game, chosen, id)) return;
+      setText($('upgradeIntro'), `${name} upgraded · ${readout.next}`);
+      renderSpiritShop(`skill:${id}`, row.classList.contains('motion-selected'));
+      flashRow(row);
+      hud();
+      tone(550, .18);
+    };
+  }
+  // Drop rows that no longer apply: a buddy or blend choice once made, or blends after
+  // changing element in a boss build.
+  for (const [key, row] of shopRows) {
+    if (usedRows.has(key)) continue;
+    row.remove();
+    shopRows.delete(key);
   }
   body.scrollTop = top;
-  const area = $('upgrades');
-  const nextFocus = focusId && area.querySelector(`[data-upgrade="${focusId}"]:not(:disabled)`);
-  const button = nextFocus || area.querySelector('button:not(:disabled)') || $('leaveShop');
-  if (focusId || fromMotion) button.focus({ preventScroll: true });
-  if (fromMotion) button.classList.add('motion-selected');
-  if (fromMotion || (focusId === 'buddy' && nextFocus)) {
-    button.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  if (!focusKey) return;
+  // Keep focus (and the camera selection) on the row the player used. When a choice
+  // section closes, move to what it unlocked: the buddy's upgrade row or the blend note.
+  const target = focusKey === 'equipped' ? equipped : shopRows.get(focusKey);
+  if (!target || target.closest('[hidden]')) return;
+  if (focusKey === 'equipped') target.tabIndex = -1;
+  target.focus({ preventScroll: true });
+  if (fromMotion) {
+    $('upgrade').querySelectorAll('.motion-selected').forEach(node => node.classList.remove('motion-selected'));
+    if (target.tagName === 'BUTTON') target.classList.add('motion-selected');
   }
+  if (fromMotion || focusKey === 'skill:buddy' || focusKey === 'equipped') target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
 function renderRunStats() {

@@ -249,6 +249,14 @@ def play_with_motion(browser, base, errors):
     page.wait_for_timeout(300)
     set_pose(page, 'confirm')
     wait_game(page, 'state === "upgrade" && game.specialLevel === 2 && game.spirits === 5')
+    # The selection stays on the row just bought instead of jumping elsewhere.
+    expect(page.locator('[data-skill=special]')).to_have_class(re.compile(r'\bmotion-selected\b'))
+    expect(page.locator('[data-skill=special]')).to_be_focused()
+    set_pose(page, 'neutral')
+    page.wait_for_timeout(300)
+    # Nothing else is affordable, so stepping left skips to the footer buttons.
+    set_pose(page, 'left')
+    expect(page.locator('#leaveShop')).to_have_class(re.compile(r'\bmotion-selected\b'))
     set_pose(page, 'neutral')
     page.wait_for_timeout(300)
     set_pose(page, 'left')
@@ -760,7 +768,7 @@ def verify_special_upgrades(browser, base):
           throw new Error('Missing Spirit Shop');
         }
         offer().click();
-        if (game.spirits !== 64 || !offer().disabled || !offer().textContent.includes('65 Spirits')) {
+        if (game.spirits !== 64 || offer().getAttribute('aria-disabled') !== 'true' || !offer().textContent.includes('65 Spirits')) {
           throw new Error('The ultimate should cost more and be locked when funds are short');
         }
         leave.click();
