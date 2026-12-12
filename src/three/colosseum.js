@@ -1,3 +1,4 @@
+import { createCrowd } from './crowd.js';
 import { bannerTexture, skyTexture, stoneTexture } from './textures.js';
 
 const TAU = Math.PI * 2;
@@ -55,6 +56,7 @@ export function buildColosseum(T, art, scene, onBackdropReady) {
     { pool: dark, jewel: flat(0xc593ff), rock: material(0x564670), accent: 0xca8aff }
   ];
   const batches = new Map(), transform = new T.Object3D();
+  const seats = [], torches = [];
   function place(geometry, mat, x, y, z, sx, sy, sz, rx = 0, ry = 0, rz = 0, tint = null) {
     if (!batches.has(geometry)) batches.set(geometry, new Map());
     const materials = batches.get(geometry);
@@ -179,6 +181,7 @@ export function buildColosseum(T, art, scene, onBackdropReady) {
     place(geo.panel, cutEdge, lx, 1.25, lz, .73, .16, .54, 0, a);
     place(geo.cap, bronze, lx, 1.49, lz, .48, .25, .48, 0, a);
     place(geo.gem, fire, lx, 1.62, lz, .14, .26, .14, 0, a);
+    torches.push({ x: lx, y: 1.72, z: lz });
     if (i % 2 === 0 && i < 12) {
       const [xx, zz] = polar(16.36, a + (TAU - .30) / 14);
       const mx = (xx + x) / 2, mz = (zz + z) / 2;
@@ -203,6 +206,11 @@ export function buildColosseum(T, art, scene, onBackdropReady) {
     const [u, v] = polar(19.0, a);
     const broken = i % 7 === 6;
     if (!broken) {
+      // Three spectators stand on each intact tier.
+      for (const k of [-1, 0, 1]) {
+        const [cx, cz] = polar(19.0, a + k * .042);
+        seats.push({ x: cx, y: 3.11 + (i % 3) * .135, z: cz, a });
+      }
       place(geo.panel, foundation, u, 2.28, v, 2.53, 1.36 + (i % 3) * .27, 1.12, 0, a);
       place(geo.panel, cutEdge, u, 3.03 + (i % 3) * .135, v, 2.58, .16, 1.23, 0, a);
     }
@@ -317,6 +325,7 @@ export function buildColosseum(T, art, scene, onBackdropReady) {
   for (let i = 0; i < 36; i++) flows.setColorAt(i, color.setHex(i < 18 ? 0xff9241 : 0x7ee4fd));
   scene.add(flows);
 
+  const crowd = createCrowd(T, art, scene, seats, torches);
   const arc = own(new T.BufferGeometry());
   const vertices = new Float32Array(24);
   arc.setAttribute('position', new T.BufferAttribute(vertices, 3).setUsage(T.DynamicDrawUsage));
@@ -326,10 +335,11 @@ export function buildColosseum(T, art, scene, onBackdropReady) {
 
   return {
     backdrop: sky.material.map.image,
-    animate(t, quality, reduced) {
+    animate(t, quality, reduced, excitement = 0) {
+      crowd.animate(t, quality, reduced, excitement);
       // Special casts tint the haze above the distant rocks as well as the arena.
       sky.material.color.copy(scene.background).multiplyScalar(3.8).lerp(skyTint, .76);
-      fire.emissiveIntensity = .62 + Math.sin(t * 1.9) * .19;
+      fire.emissiveIntensity = .62 + Math.sin(t * 1.9) * .19 + excitement * .7;
       water.emissiveIntensity = .46 + Math.sin(t * 1.15) * .16;
       for (const { rock, phase } of floating) {
         rock.position.y = 1.95 + Math.sin(t * .7 + phase) * .35;

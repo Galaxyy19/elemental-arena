@@ -372,3 +372,43 @@ button.skill-row:disabled { opacity: 1; }
   box-shadow: inset 0 0 clamp(24px, 6vw, 70px) color-mix(in srgb, var(--accent) 70%, transparent);
   opacity: var(--ready);
 }
+
+/* Combo meter: grows hotter as the streak climbs. */
+#comboMeter {
+  position: absolute; left: clamp(10px, 2.4vw, 22px); top: clamp(52px, 11%, 84px);
+  display: flex; align-items: baseline; gap: 6px; pointer-events: none;
+  color: #ffe2a8; font-weight: 900; letter-spacing: .02em;
+  text-shadow: 0 2px 0 #0009, 0 0 14px #ff9b3d66;
+  transform-origin: left center;
+}
+#comboMeter[hidden] { display: none; }
+#comboMeter strong { font-size: clamp(22px, 3.4vw, 40px); line-height: 1; font-variant-numeric: tabular-nums; }
+#comboMeter span { font-size: clamp(10px, 1.2vw, 13px); text-transform: uppercase; letter-spacing: .14em; opacity: .85; }
+#comboMeter[data-tier="2"] { color: #ffc66b; text-shadow: 0 2px 0 #0009, 0 0 18px #ff7a2a99; }
+#comboMeter[data-tier="3"] { color: #ff9d5c; text-shadow: 0 2px 0 #0009, 0 0 22px #ff5a3acc; }
+#comboMeter[data-tier="4"] { color: #ffffff; text-shadow: 0 2px 0 #0009, 0 0 26px var(--accent), 0 0 8px var(--accent); }
+#comboMeter.bump { animation: combo-bump .22s ease-out; }
+@keyframes combo-bump { 0% { transform: scale(1.35); } 100% { transform: scale(1); } }
+
+/* Wave title card. */
+#waveBanner {
+  position: absolute; left: 50%; top: 52%; transform: translate(-50%, -50%);
+  display: grid; justify-items: center; gap: 2px; pointer-events: none; text-align: center;
+  padding: 10px clamp(18px, 5vw, 56px);
+  background: linear-gradient(90deg, transparent, #0b0f14d9 18%, #0b0f14d9 82%, transparent);
+  border-block: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  opacity: var(--banner, 1);
+}
+#waveBanner[hidden] { display: none; }
+#waveBanner small { font-size: clamp(10px, 1.2vw, 13px); letter-spacing: .3em; text-transform: uppercase; color: var(--accent); font-weight: 800; }
+#waveBanner strong { font-size: clamp(28px, 6vw, 64px); line-height: 1; font-weight: 950; letter-spacing: .04em; color: #fff4dc; text-shadow: 0 3px 0 #000a, 0 0 24px color-mix(in srgb, var(--accent) 60%, transparent); }
+#waveBanner span { font-size: clamp(11px, 1.4vw, 15px); color: #d8dde2; font-weight: 650; }
+#waveBanner[data-kind="guardian"] strong { color: #ffd48a; }
+#waveBanner[data-kind="clear"] strong { color: #9ff3c4; }
+#waveBanner.enter { animation: banner-in .45s cubic-bezier(.2, 1.4, .4, 1); }
+#waveBanner.enter strong { animation: banner-title .55s ease-out; }
+@keyframes banner-in { 0% { transform: translate(-50%, -50%) scaleX(.2); opacity: 0; } 100% { transform: translate(-50%, -50%) scaleX(1); } }
+@keyframes banner-title { 0% { letter-spacing: .5em; opacity: 0; } 100% { letter-spacing: .04em; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  #comboMeter.bump, #waveBanner.enter, #waveBanner.enter strong { animation: none; }
+}

@@ -2,7 +2,7 @@ import { PALETTES } from './art.js';
 import { BUDDIES, BUDDY_OFFSET } from '../buddies.js';
 import { BOSS_FORMS, BOSS_MOVES, bossWarnings } from '../boss.js';
 import { LANE_X, PLAYER_Z, worldX, worldZ } from './colosseum.js';
-import { bossImpacts, buddyAttack, chainEvents, specialEvent } from '../presentation.js';
+import { bossImpacts, buddyAttack, chainEvents, recentMoments, specialEvent } from '../presentation.js';
 import { createSpellSeals } from './spell-seals.js';
 
 export function createEffects(T, scene, art) {
@@ -48,7 +48,11 @@ export function createEffects(T, scene, art) {
   const heroGlow = pool(geo.halo, translucent, 3);
   const afterglow = flat(0xffffff, { transparent: true, opacity: .5, depthWrite: false, blending: T.AdditiveBlending });
   const ghosts = pool(geo.facet, afterglow, 10);
-  const pools = [sparks, stones, shards, rings, marks, flames, vapor, wisps, riftHalos, riftBlades, pips, heroGlow, ghosts];
+  const debris = pool(geo.gem, vivid, 72);
+  const prints = pool(geo.gem, vivid, 24);
+  const pools = [sparks, stones, shards, rings, marks, flames, vapor, wisps, riftHalos, riftBlades, pips, heroGlow, ghosts, debris, prints];
+  const steps = [];
+  let lastStep = -Infinity;
   const heroTrail = Array.from({ length: 8 }, () => ({ x: 0, time: -Infinity }));
   let trailHead = 0, trailGame;
   const tideRibbon = own(new T.BufferGeometry());
@@ -567,6 +571,7 @@ export function createEffects(T, scene, art) {
       heroTrail[trailHead].time = t;
       trailHead = (trailHead + 1) % heroTrail.length;
     }
+    footsteps(game, chosen, px, t, quality);
     if (reduced || game.dodge <= 0) return;
     const strength = game.dodge / .27;
     const copies = [2, 3, 5][quality];
@@ -577,6 +582,77 @@ export function createEffects(T, scene, art) {
       add(ghosts, sample.x, .98, PLAYER_Z, .34 * fade + .08, .92 * fade + .2, .24, tint);
       add(ghosts, sample.x, .32, PLAYER_Z, .26 * fade + .05, .30 * fade + .05, .30, tint);
     }
+  }
+
+  // Elemental footprints: scorch, frost, cracked stone or static, left while changing lanes.
+  const STEP_LOOK = {
+    fire: [0xff7a2e, 0xffc266], water: [0xbff4ff, 0x7fdcff], earth: [0x8f8a5c, 0x5f7a45], lightning: [0xd9b5ff, 0x9d7bff]
+  };
+  function footsteps(game, chosen, px, t, quality) {
+    if (steps.game !== game) { steps.length = 0; steps.game = game; lastStep = -Infinity; }
+    const moving = Math.abs(px - LANE_X[game.lane]) > .2;
+    if (moving && t - lastStep > .06) {
+      lastStep = t;
+      steps.push({ x: px + (steps.length % 2 ? .22 : -.22), time: t, side: steps.length % 2 });
+      if (steps.length > 12) steps.shift();
+    }
+    const [main, edge] = STEP_LOOK[chosen];
+    for (const step of steps) {
+      const age = (t - step.time) / 1.4;
+      if (age >= 1 || age < 0) continue;
+      const fade = 1 - age;
+      const ry = step.side ? .25 : -.25;
+      add(prints, step.x, .045, PLAYER_Z + .1, .24 * fade + .05, .012, .34 * fade + .06, main, 0, ry, 0);
+      if (quality > 0) add(prints, step.x + .1, .05, PLAYER_Z - .05, .10 * fade, .012, .18 * fade, edge, 0, -ry, 0);
+    }
+  }
+
+  // Kills shatter the armor into tinted shards; perfect blocks ring out around the hero.
+  function momentBursts(game, quality, reduced) {
+    const t = game.time;
+    recentMoments(game).forEach((moment, index) => {
+      const age = t - moment.time;
+      if (moment.kind === 'kill') {
+        if (age > .9 || age < 0) return;
+        const palette = PALETTES[moment.type] ?? PALETTES.caster;
+        const x = worldX(moment.x), z = worldZ(moment.y);
+        const big = moment.type === 'guardian' || moment.type === 'heavy' || moment.type === 'colossus';
+        const count = reduced ? 5 : [9, 13, 18][quality] + (big ? 5 : 0);
+        const p = age / .9;
+        // A bright pop for the first instant sells the hit.
+        if (age < .14) {
+          const pop = (1 - age / .14) * (big ? 1.3 : .9);
+          add(debris, x, 1.3, z, pop * .55, pop * .55, pop * .55, 0xffffff, age * 20, age * 14, 0);
+        }
+        for (let i = 0; i < count; i++) {
+          // Deterministic per-shard spread so the burst stays stable between frames.
+          const seed = Math.sin((index + 1) * 91.7 + i * 12.9898) * 43758.5453;
+          const r = seed - Math.floor(seed);
+          const a = i / count * Math.PI * 2 + r;
+          const speed = (big ? 2.6 : 2) * (.6 + r * .7);
+          const rise = 2.2 + r * 2.2;
+          const height = Math.max(.1, 1.3 + rise * age - 4.6 * age * age);
+          const size = (.15 + r * .12) * (1 - p * .7) * (big ? 1.35 : 1);
+          const tint = i % 3 === 0 ? palette.light : i % 3 === 1 ? palette.trim : palette.metal;
+          add(debris, x + Math.sin(a) * speed * age, height, z + Math.cos(a) * speed * age * .8,
+            size, size * 1.7, size, tint, age * 9 + i, a, age * 7);
+        }
+        const ring = .5 + Math.min(1, p * 1.6) * (big ? 2.4 : 1.6);
+        add(rings, x, .15, z, ring, ring, (1 - p) * .7 + .05, palette.light, -Math.PI / 2);
+      } else if (moment.kind === 'perfect') {
+        if (age > .45 || age < 0) return;
+        const p = age / .45, x = worldX(moment.x);
+        const r = .9 + p * 2.4;
+        add(rings, x, 1.1, PLAYER_Z - .6, r, r, (1 - p) * .9 + .05, 0xfff0c4, 0, 0, 0);
+        add(heroGlow, x, .08, PLAYER_Z, r * 1.1, r * .85, 1, 0xffe1a0, -Math.PI / 2);
+        if (reduced) return;
+        for (let i = 0; i < 10; i++) {
+          const a = i / 10 * Math.PI * 2;
+          add(debris, x + Math.cos(a) * r * .8, 1.1 + Math.sin(a) * r * .8, PLAYER_Z - .6,
+            .05, .22 * (1 - p) + .04, .05, i % 2 ? 0xffffff : 0xffd98a, 0, 0, a + Math.PI / 2);
+        }
+      }
+    });
   }
 
   function sync(game, chosen, quality, reduced) {
@@ -598,6 +674,7 @@ export function createEffects(T, scene, art) {
       if (game.mode === 'boss') colossusVisual(game, quality, reduced);
       aura(game, chosen, reduced);
       hero(game, chosen, reduced ? 0 : quality, reduced);
+      momentBursts(game, reduced ? 0 : quality, reduced);
       specialVisual(game, quality, reduced);
       spiritVisual(game, quality, reduced);
       for (const arc of chainEvents(game)) {

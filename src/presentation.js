@@ -76,3 +76,16 @@ export function specialWorld(game) {
   return { element: event.element, elements: event.blend?.elements, level: event.blend ? 3 : event.level,
     intensity, time: elapsed, colors: event.blend?.colors ?? SPECIAL_WORLDS[event.element] };
 }
+
+// Kills and perfect blocks, for shatter bursts, camera punch and crowd reactions.
+// Recorded at the gameplay impact; renderers only read them.
+const moments = new WeakMap();
+
+export function recordMoment(game, kind, x, y, type) {
+  let queue = moments.get(game);
+  if (!queue) moments.set(game, queue = []);
+  if (queue.length === 8) queue.shift();
+  queue.push({ kind, x, y, type, time: game.time });
+}
+
+export const recentMoments = game => (game && moments.get(game)) ?? [];

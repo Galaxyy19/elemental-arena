@@ -1,4 +1,4 @@
-import { recordBlend, recordBossImpact, recordBuddyAttack, recordChain, recordSpecial } from './presentation.js';
+import { recordBlend, recordBossImpact, recordBuddyAttack, recordChain, recordMoment, recordSpecial } from './presentation.js';
 import { createGameAudio } from './audio.js';
 import { BLENDS, BLEND_WAVE, BLEND_COOLDOWN, blendDamage, blendOptions, blendVictims, selectBlend } from './blends.js';
 import { BUDDIES, BUDDY_WAVE, buddyAttackSummary, buddyProfile, buddyTargets, chooseBuddy } from './buddies.js';
@@ -212,7 +212,10 @@ function hurt(e, d, kind = chosen, quiet = false) {
   }
   if (e.hp <= 0) {
     g.enemies = g.enemies.filter(x => x !== e);
+    recordMoment(g, 'kill', e.x, e.y, e.type);
+    audio.kill(e.type);
     g.combo++;
+    if ([5, 10, 20, 30, 50].includes(g.combo)) audio.combo(g.combo);
     g.kills++;
     if (g.mode === 'boss') g.shots = g.shots.filter(shot => shot.kind !== 'enemy');
     else g.spirits += enemySpirits(e.type);
@@ -417,7 +420,8 @@ function impact(s) {
       gainCharge(16);
       g.blockAge = 99;
       float(g.x, py-55, 'PERFECT +75', '#ffe4a4');
-      tone(780, .15);
+      recordMoment(g, 'perfect', g.x, py, chosen);
+      audio.perfect();
       fx(g.x, py-30, e.color, 18);
       return
     }
@@ -558,7 +562,8 @@ function update(dt) {
       g.hp = Math.min(g.maxHp, g.hp+12);
       g.breakTimer = 1.4;
       say(`Wave cleared! +12 health · +${waveSpirits} Spirits.`);
-      tone(660, .18)
+      tone(660, .18);
+      audio.cheer();
     }
     g.breakTimer -= dt;
     if (g.breakTimer <= 0) {
@@ -783,9 +788,17 @@ function setWidth(node, value) {
   if (node.style.width !== value) node.style.width = value;
 }
 
+function musicLevel(g) {
+  if (state !== 'play' || !soundOn) return 0;
+  const danger = g.hp < g.maxHp * .3 ? .2 : 0;
+  if (g.mode === 'boss') return .55 + ((g.enemies[0]?.phase ?? 1) - 1) * .2 + danger;
+  return .2 + Math.min(.6, g.wave * .03) + danger;
+}
+
 function hud() {
-  if (!game) return;
+  if (!game) { audio.setMusic(0); return; }
   let g = game;
+  audio.setMusic(musicLevel(g));
   const boss = g.mode === 'boss' ? g.enemies[0] : null;
   const bossMode = g.mode === 'boss';
   const awakening = g.bossAwakening;
@@ -902,6 +915,7 @@ function pause() {
 function menu(main = false) {
   state = main ? 'mode' : 'menu';
   game = null;
+  audio.setMusic(0);
   $('modeMenu').hidden = !main;
   $('menu').hidden = main;
   $('end').hidden = true;

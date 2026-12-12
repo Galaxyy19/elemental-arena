@@ -1,6 +1,8 @@
 import { $ } from './shared.js';
 import { createCanvasRenderer } from './render.js';
 import { createElementalMenu } from './elemental-menu.js';
+import { waveSpirits } from './rules.js';
+import { BOSS_DIFFICULTIES } from './boss.js';
 
 export const THREE_URL = 'https://unpkg.com/three@0.170.0/build/three.module.min.js';
 
@@ -16,6 +18,9 @@ export function createRendererManager() {
   const menuArt = createElementalMenu($('elementalMenuArt'));
   const vignette = $('combatVignette');
   let vignetteHurt = '0', vignetteReady = '0';
+  const combo = $('comboMeter'), comboCount = $('comboCount');
+  const banner = $('waveBanner');
+  let shownCombo = 0, bannerKey = '', bannerOpacity = '';
   let active = fallback;
   let canvas = $('arena3d');
   let request = 0;
@@ -116,10 +121,62 @@ export function createRendererManager() {
     if (nextReady !== vignetteReady) vignette.style.setProperty('--ready', vignetteReady = nextReady);
   }
 
+  function restart(node, className) {
+    node.classList.remove(className);
+    if (settings.reduced) return;
+    void node.offsetWidth;
+    node.classList.add(className);
+  }
+
+  function comboFeedback({ state, game }) {
+    const value = game && (state === 'play' || state === 'paused') && !game.bossAwakening ? game.combo : 0;
+    combo.hidden = value < 2;
+    if (value === shownCombo) return;
+    if (value >= 2) {
+      comboCount.textContent = `${value}×`;
+      combo.dataset.tier = value >= 20 ? 4 : value >= 10 ? 3 : value >= 5 ? 2 : 1;
+      if (value > shownCombo) restart(combo, 'bump');
+    }
+    shownCombo = value;
+  }
+
+  // Title cards for a new wave, a cleared wave and the start of the boss duel.
+  function bannerFeedback({ state, game }) {
+    let card = null;
+    if (game && state === 'play' && !game.bossAwakening) {
+      if (game.mode === 'boss' && game.time < 2.2) {
+        card = { key: `boss:${game.bossDifficulty}`, kind: 'guardian', kicker: 'Boss battle', title: 'Rift Colossus',
+          detail: `${BOSS_DIFFICULTIES[game.bossDifficulty].name} · Watch the marked lanes`, fade: (2.2 - game.time) * 1.5 };
+      } else if (game.breakTimer > 0) {
+        card = { key: `clear:${game.wave}`, kind: 'clear', kicker: `Wave ${game.wave}`, title: 'Cleared',
+          detail: `+12 health · +${waveSpirits} Spirits`, fade: game.breakTimer * 2.2 };
+      } else if (game.waveText > 0 && game.mode !== 'boss') {
+        card = { key: `wave:${game.wave}`, kind: game.bossWave ? 'guardian' : 'wave',
+          kicker: game.bossWave ? 'Guardian wave' : 'Incoming', title: `Wave ${game.wave}`,
+          detail: game.bossWave ? 'The Colosseum Guardian strikes two lanes' : `${game.spawnLeft + game.enemies.length} enemies · watch the marked lanes`,
+          fade: game.waveText * 1.6 };
+      }
+    }
+    banner.hidden = !card;
+    if (!card) { bannerKey = ''; return; }
+    if (card.key !== bannerKey) {
+      bannerKey = card.key;
+      banner.dataset.kind = card.kind;
+      $('waveBannerKicker').textContent = card.kicker;
+      $('waveBannerTitle').textContent = card.title;
+      $('waveBannerDetail').textContent = card.detail;
+      restart(banner, 'enter');
+    }
+    const opacity = Math.min(1, Math.max(0, card.fade)).toFixed(2);
+    if (opacity !== bannerOpacity) banner.style.setProperty('--banner', bannerOpacity = opacity);
+  }
+
   return {
     render(time, snapshot, motionActive) {
-      menuArt(time, snapshot.state === 'mode', settings.reduced);
+      menuArt(time, snapshot.state === 'mode', settings.reduced, snapshot.chosen);
       edgeFeedback(time, snapshot);
+      comboFeedback(snapshot);
+      bannerFeedback(snapshot);
       try {
         active.render(time, snapshot, settings, motionActive);
       } catch (error) {
