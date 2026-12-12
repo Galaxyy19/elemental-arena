@@ -563,6 +563,42 @@ export function createCanvasRenderer(canvas) {
     }
   }
 
+  // Charge runes around the hero's feet and short afterimages while dodging.
+  let trailGame, trail = [];
+  function heroDetails(g, tint, reduced) {
+    if (g.bossAwakening || g.hp <= 0) return;
+    const ready = g.charge >= 100;
+    const lit = g.charge / 12.5;
+    const spin = ready && !reduced ? g.time * 1.6 : 0;
+    const pulse = ready ? (reduced ? .6 : .5 + .5 * Math.sin(g.time * 5.2)) : 0;
+    if (ready) {
+      ctx.globalAlpha = .25 + pulse * .3;
+      ellipse(g.x, py + 16, 58 + pulse * 5, 20 + pulse * 2, tint + '33', tint);
+      ctx.globalAlpha = 1;
+    }
+    for (let i = 0; i < 8; i++) {
+      const a = i / 8 * Math.PI * 2 + spin;
+      const fill = clamp(lit - i, 0, 1);
+      const x = g.x + Math.sin(a) * 52, y = py + 16 + Math.cos(a) * 17;
+      const s = 3 + fill * 1.5 + pulse * 1.2;
+      ctx.globalAlpha = .35 + fill * .65;
+      poly([[x, y - s * 1.6], [x + s, y], [x, y + s * 1.6], [x - s, y]], fill > 0 ? tint : '#3a414b');
+    }
+    ctx.globalAlpha = 1;
+    if (trailGame !== g) { trailGame = g; trail = []; }
+    if (!trail.length || g.time - trail[trail.length - 1].time >= .018) trail.push({ x: g.x, time: g.time });
+    if (trail.length > 8) trail.shift();
+    if (reduced || g.dodge <= 0) return;
+    const strength = g.dodge / .27;
+    for (let i = 1; i <= 4 && i < trail.length; i++) {
+      const sample = trail[trail.length - 1 - i];
+      if (g.time - sample.time > .16 || Math.abs(sample.x - g.x) < 6) continue;
+      ctx.globalAlpha = strength * .32 * (1 - i / 5);
+      ellipse(sample.x, py - 22, 17, 36, tint, tint);
+    }
+    ctx.globalAlpha = 1;
+  }
+
   function drawFrame({ game: g, chosen }, reduced) {
     const world = bossAtmosphere(g);
     arena(world);
@@ -631,6 +667,7 @@ export function createCanvasRenderer(canvas) {
     drawSpecial(g, reduced);
     drawBuddyAttack(g, reduced);
     ellipse(g.x, py+16, 42, 13, e.color+'22', e.color);
+    heroDetails(g, e.color, reduced);
     character(g.x, py, e.color, false, false, g.hit > 0, chosen);
     drawBuddy(g, reduced);
     if (g.block) {
