@@ -3,9 +3,9 @@ import { lanes, playerY } from './shared.js';
 export const BOSS_NAME = 'Rift Colossus';
 export const BOSS_BUDGET = 150;
 export const BOSS_DIFFICULTIES = {
-  easy: { name: 'Easy', hp: 820, damage: .76, pace: .82, telegraph: 1.20 },
-  normal: { name: 'Normal', hp: 1050, damage: 1, pace: 1, telegraph: 1 },
-  hard: { name: 'Hard', hp: 1320, damage: 1.24, pace: 1.24, telegraph: .90 }
+  easy: { name: 'Easy', hp: 2400, damage: .76, pace: .82, telegraph: 1.20 },
+  normal: { name: 'Normal', hp: 3000, damage: 1, pace: 1, telegraph: 1 },
+  hard: { name: 'Hard', hp: 3800, damage: 1.24, pace: 1.24, telegraph: .90 }
 };
 
 export const BOSS_FORMS = [

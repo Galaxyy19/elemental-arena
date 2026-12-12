@@ -95,7 +95,7 @@ test('both cinematics sustain the close-up, replace the sky, and return to the g
 });
 
 test('the new moves lock distinct patterns and difficulty settings scale health, telegraphs and pace', () => {
-  for (const [key, hp] of [['easy', 820], ['normal', 1050], ['hard', 1320]]) {
+  for (const [key, hp] of [['easy', 2400], ['normal', 3000], ['hard', 3800]]) {
     const boss = makeColossus(key);
     assert.equal(boss.max, hp);
     assert.equal(tickColossus(boss, 1, 2, BOSS_DIFFICULTIES[key]).move, 'cleave');

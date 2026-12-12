@@ -36,7 +36,7 @@ test('the skill chart retains earned ranks after their last purchase', () => {
     assert.equal(skills().get(id).max, level);
     assert.equal(skills().get(id).offer, undefined);
   }
-  assert.equal(skills().get('power').max, undefined);
+  assert.equal(skills().get('power').max, 8);
   assert.equal(buyWithSpirits(game, 'fire', 'power'), true);
   assert.equal(skills().get('power').level, 1);
   assert.equal(skills().get('power').offer.cost, 11);
@@ -64,4 +64,15 @@ test('higher tiers transform the environment more strongly and for longer than t
   assert.equal(specialWorld(game).element, 'water');
   game.time = 5;
   assert.equal(specialWorld(game), null);
+});
+
+test('power, vital and focus ranks are capped', () => {
+  const game = { spirits: 9999, spiritPurchases: {}, upgrades: 0, specialLevel: 3,
+    power: 1, haste: 1, guard: 1, focus: 1, maxHp: 100, hp: 100, mastery: 4 };
+  for (const [id, cap] of [['power', 8], ['vital', 6], ['focus', 3]]) {
+    let bought = 0;
+    while (buyWithSpirits(game, 'fire', id)) bought++;
+    assert.equal(bought, cap);
+  }
+  assert.equal(game.focus, 1.75);
 });
