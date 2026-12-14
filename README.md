@@ -36,7 +36,7 @@ Use **Keyboard bindings** in the setup screen to change any binding. Each key be
 
 Attacks mark their target lanes before impact. Step into a clear lane or shield just before impact for a perfect block. Release shield to recover energy. Basic casts, clean hits, dodges, and blocks build charge independently. Fire burns, Water slows, Earth restores some shield on its special, and Lightning strikes quickly. Each round resets health, shield, and charge.
 
-Versus uses Classic 2D. Waves and Boss Battle use the saved graphics setting. Entering Versus stops the single-player camera. 3D duels and custom PvP builds are future work. See the [multiplayer architecture and roadmap](docs/multiplayer.md) and [Versus screenshots](docs/screenshots/README.md#local-versus).
+Versus, Waves, and Boss Battle use the saved graphics setting and support Classic 2D and 3D. Entering Versus stops the single-player camera. See the [multiplayer architecture and roadmap](docs/multiplayer.md) and [Versus screenshots](docs/screenshots/README.md#local-versus).
 
 ### Use a shared camera in Versus
 
@@ -110,7 +110,7 @@ Buy level 2 for **30 Spirits** and level 3 for **60 Spirits**. Each level improv
 
 ## Graphics
 
-The 3D Colosseum features carved stone, tiered walls, heraldic banners, and a moonlit backdrop. Armor details distinguish the four warriors and enemy silhouettes, and elemental projectiles have their own trails. Directional chevrons mark threatened lanes during enemy windups.
+The 3D Colosseum features carved stone, tiered walls, heraldic banners, and a moonlit backdrop. Armor details distinguish the four warriors and enemy silhouettes. Fire impacts shed embers, Water leaves ripples and falling ice, Earth throws debris, and Lightning branches from the point of impact. Higher graphics settings add secondary detail. Directional chevrons mark threatened lanes during enemy windups.
 
 3D loads by default on WebGL 2-capable browsers. Use **Graphics** to choose Classic 2D, quality, reduced motion, and camera shake. A failed download, unavailable WebGL 2, or context loss falls back to 2D during the current match. Select 3D again to retry. Reduced motion keeps combat cues and disables camera shake even if the shake checkbox remains checked.
 
@@ -159,7 +159,7 @@ Switching cameras, enabling or stopping motion during combat, and changing calib
 
 ## Safari and performance
 
-Use HTTPS and a current version of iPhone Safari. The camera uses muted inline video. When supported, motion tracking reads fresh video frames as they arrive and reduces inference frequency when pose detection is expensive. Lane changes, cast, and shield still require matching pose samples. Video-frame callbacks also distinguish a frozen picture from an advancing media clock. Older browsers fall back to the media clock, which can miss a stalled picture until the browser signals an interruption or tracking degrades.
+Use HTTPS and a current version of iPhone Safari. The camera uses muted inline video. When supported, motion tracking reads fresh video frames as they arrive. Inference leaves a short gap for input and rendering and returns to full camera cadence as soon as processing allows. Single-player skeleton previews refresh at up to about 15 FPS independently of gesture sampling. Lane changes, cast, and shield still require matching pose samples. Video-frame callbacks also distinguish a frozen picture from an advancing media clock. Older browsers fall back to the media clock, which can miss a stalled picture until the browser signals an interruption or tracking degrades.
 
 MediaPipe inference and drawing both use the browser main thread. On iPhone, test all four elements, a Guardian wave, pause/replay, switching renderers mid-match, and stepping out of view. Repeat with the Motion panel collapsed and compare Auto, Low, and Classic 2D. Check both orientations and verify touch controls remain usable with the camera stopped.
 

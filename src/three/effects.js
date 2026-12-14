@@ -809,20 +809,23 @@ export function createEffects(T, scene, art) {
       const tint = PALETTES[hit.element].light;
       const scale = hit.chained ? 1 : 1.7;
       const n = reduced ? 3 : [5, 7, 9][quality];
+      const detail = quality > 0 && !reduced && !hit.chained;
       add(floorCore, x, .04, z - .7, (.4 + p * 1.1) * scale, .01, (.4 + p * 1.1) * scale, tint);
       if (hit.element === 'fire') {
-        // Flames burst upward and out, with a hot core.
+        // A low flare leads the rising embers. The outer edge cools first.
+        if (detail) add(floorGlow, x, .08, z - .55, .7 + p * 1.6, .58 + p * 1.1, 1, 0xff7838, -Math.PI / 2);
         if (age < .12) add(hits, x, y, z, .4 * scale * (1 - age / .12) + .1, .4 * scale, .4 * scale, 0xfff1b0, age * 30, 0, 0);
         for (let i = 0; i < n; i++) {
           const a = i / n * Math.PI * 2 + index;
           const d = .2 + p * .75 * scale;
-          add(hitFlames, x + Math.sin(a) * d, y + p * .5, z + Math.cos(a) * d * .6, (.12 * fade + .03) * scale,
+          add(hitFlames, x + Math.sin(a) * d, y + p * (.48 + (i % 3) * .32), z + Math.cos(a) * d * .6, (.12 * fade + .03) * scale,
             .45 * fade * scale + .05, (.12 * fade + .03) * scale, i % 2 ? 0xff7a2e : 0xffc35c, Math.cos(a) * .9, 0, -Math.sin(a) * .9);
         }
       } else if (hit.element === 'water') {
         // A splash crown of ice droplets and a widening ripple.
         const r = (.3 + p * .9) * scale;
         add(rings, x, .12, z - .7, r * 1.3, r * 1.3, fade * .6 + .05, tint, -Math.PI / 2);
+        if (detail) add(floorGlow, x, .09, z - .7, r * .86, r * .86, 1, 0xb8eaff, -Math.PI / 2);
         for (let i = 0; i < n; i++) {
           const a = i / n * Math.PI * 2 + index;
           const h = y - .3 + Math.sin(p * Math.PI) * .7 * scale;
@@ -839,10 +842,17 @@ export function createEffects(T, scene, art) {
           const h = Math.max(.08, y - .2 + (2.4 + r) * age - 7 * age * age);
           add(stones, x + Math.sin(a) * d, h, z + Math.cos(a) * d * .6, (.1 + r * .06) * scale, .09 * scale, .1 * scale, i % 2 ? 0x8b8a6a : 0x6d7458, age * 12, a, 0);
         }
-        if (quality > 0 && !reduced) add(wisps, x, .3 + p * .3, z, .5 + p * .7, .25, .5 + p * .7, 0xb9a98a);
+        if (detail) {
+          const dust = .48 + p * .83;
+          add(wisps, x - p * .44, .18 + p * .24, z, dust * 1.35, .2, dust, 0xb9a98a);
+          add(wisps, x + p * .51, .17 + p * .13, z - .38, dust, .16, dust * .77, 0x8e8e70);
+        }
       } else {
         // A bolt drops onto the target and a spark star snaps outward.
-        if (age < .18 && !reduced) bolt(x + .3, 3.2, z - .4, x, y, z, t + index, .3 * scale);
+        if (age < .18 && !reduced) {
+          bolt(x + .3, 3.2, z - .4, x, y, z, t + index, .3 * scale);
+          if (detail) bolt(x, y, z, x - .62 * scale, .14, z + .52, t + index + .04, .12 * scale);
+        }
         for (let i = 0; i < n; i++) {
           const a = i / n * Math.PI * 2 + index * .7;
           const d = .15 + p * .9 * scale;
@@ -1044,6 +1054,13 @@ export function createEffects(T, scene, art) {
         // The ward faces the opponent, team-coloured, with a bright rim.
         add(wards, x, 1.3, z + facing * .85, 1.05, .02, 1.25, TEAM[player.id], Math.PI / 2);
         add(rings, x, 1.3, z + facing * .87, 1.05, 1.25, .9, 0xffffff);
+        if (quality > 0 && !reduced) {
+          for (let i = 0; i < 3; i++) {
+            const a = Math.PI * 2 * i / 3 + t * .65;
+            add(pips, x + Math.cos(a) * 1.02, 1.3 + Math.sin(a) * 1.15, z + facing * .88,
+              .072, .13, .055, TEAM[player.id], 0, 0, a);
+          }
+        }
       }
       if (player.feedback === 'Perfect block' && player.feedbackTime > .4) {
         const p = 1 - (player.feedbackTime - .4) / .25;

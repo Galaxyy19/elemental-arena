@@ -19,8 +19,12 @@ function frame(time) {
       versus.update(elapsed);
       renderer.render(time, { state: 'versus', versus: versus.state }, versus.cameraActive);
     } else {
-      if (getGameState().state === 'play') update(Math.min(.05, elapsed));
-      renderer.render(time, getGameState(), motion.active());
+      let snapshot = getGameState();
+      if (snapshot.state === 'play') {
+        update(Math.min(.05, elapsed));
+        snapshot = getGameState();
+      }
+      renderer.render(time, snapshot, motion.active());
     }
   } catch (error) {
     if (!reported) console.error('Frame failed', error);

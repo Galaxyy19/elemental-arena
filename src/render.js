@@ -650,6 +650,55 @@ export function createCanvasRenderer(canvas) {
     });
   }
 
+  function drawSpellImpacts(game, reduced) {
+    for (const hit of recentImpacts(game)) {
+      const p = (game.time - hit.time) / .38;
+      if (p < 0 || p >= 1) continue;
+      const x = hit.x, y = hit.y - 18, tint = E[hit.element].color;
+      const size = hit.chained ? .64 : 1;
+      const reach = (11 + p * 31) * size;
+      ctx.globalAlpha = 1 - p;
+      ctx.lineWidth = 2;
+      if (hit.element === 'fire') {
+        ellipse(x, y + 8, reach, reach * .45, null, tint);
+      } else if (hit.element === 'water') {
+        ellipse(x, y + 12, reach * 1.2, reach * .36, null, tint);
+        if (!reduced) ellipse(x, y + 12, reach * .72, reach * .22, null, '#ddfaff');
+      } else if (hit.element === 'earth') {
+        ellipse(x, y + 18, reach * 1.25, reach * .39, null, tint);
+      } else {
+        line(x - reach, y, x + reach, y, tint, 2);
+        ellipse(x, y, 7 + 4 * (1 - p), 5, '#f8e6ff');
+      }
+      if (reduced) continue;
+
+      for (let i = 0; i < 5; i++) {
+        const a = i / 5 * Math.PI * 2 + hit.time;
+        const dx = Math.cos(a) * reach, dy = Math.sin(a) * reach * .6;
+        if (hit.element === 'fire') {
+          const rise = p * (19 + i * 3);
+          line(x + dx * .65, y + dy * .65 - rise, x + dx, y + dy - rise - 9 * size, i % 2 ? '#ffdb94' : tint, 3);
+        } else if (hit.element === 'water') {
+          const fall = 20 * (p * p - p) * (1 + i * .2);
+          ellipse(x + dx, y + dy + fall + 8, 2.4 * size, (4 - p * 2) * size, i % 2 ? '#e0faff' : tint);
+        } else if (hit.element === 'earth') {
+          const ground = y + 18;
+          line(x + dx * .35, ground + dy * .2, x + dx * .75, ground + dy * .53, '#cab890', 2);
+          line(x + dx * .75, ground + dy * .53, x + dx, ground + dy * .44, tint, 2);
+          const lift = Math.sin(p * Math.PI) * (8 + i * 2);
+          ctx.fillStyle = i % 2 ? '#ccb598' : tint;
+          ctx.fillRect(x + dx, ground + dy - lift, 4 * size, 3 * size);
+        } else {
+          const knotX = x + dx * .55, knotY = y + dy * .55 + (i % 2 ? 5 : -5);
+          line(x, y, knotX, knotY, '#f8e6ff', 2);
+          line(knotX, knotY, x + dx, y + dy, tint, 2);
+        }
+      }
+    }
+    ctx.globalAlpha = 1;
+    ctx.lineWidth = 1;
+  }
+
   function drawFrame({ game: g, chosen }, reduced) {
     const world = bossAtmosphere(g);
     arena(world);
@@ -746,23 +795,7 @@ export function createCanvasRenderer(canvas) {
     }
     ctx.globalAlpha = 1;
     drawMoments(g, reduced);
-    for (const hit of recentImpacts(g)) {
-      const age = g.time - hit.time;
-      if (age < 0 || age > .35) continue;
-      const p = age / .35, col = E[hit.element].color, r = (hit.chained ? 10 : 16) + p * 26;
-      ctx.globalAlpha = 1 - p;
-      ctx.lineWidth = 2;
-      ellipse(hit.x, hit.y - 18, r, r * .75, null, col);
-      if (!reduced) {
-        for (let i = 0; i < 6; i++) {
-          const a = i / 6 * Math.PI * 2 + hit.time * 7;
-          line(hit.x + Math.cos(a) * r * .5, hit.y - 18 + Math.sin(a) * r * .4, hit.x + Math.cos(a) * r * 1.1,
-            hit.y - 18 + Math.sin(a) * r * .85, col, 2);
-        }
-      }
-      ctx.globalAlpha = 1;
-      ctx.lineWidth = 1;
-    }
+    drawSpellImpacts(g, reduced);
     // Combo meter and wave title cards are shared page overlays (renderer-manager.js).
   }
   const drawVersus = createVersusPainter(ctx, {

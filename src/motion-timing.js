@@ -1,19 +1,22 @@
-// Take the newest frame the main thread can afford. Never queue old poses.
+// Read the newest frame the main thread can afford. Never queue earlier poses.
+const MIN_INTERVAL = 26;
+const RENDER_GAP = 7;
+
 export function createInferencePacer() {
   let lastStart = -Infinity;
-  let averageCost = 0;
+  let nextStart = -Infinity;
 
   function begin(time) {
-    // Preserve a short main-thread gap without dropping every other 30 Hz
-    // frame when inference fits within the camera's frame budget.
-    const interval = Math.max(26, Math.min(115, averageCost + 7));
-    if (time - lastStart < interval) return false;
+    if (time < nextStart) return false;
     lastStart = time;
+    nextStart = lastStart + MIN_INTERVAL;
     return true;
   }
 
   function finish(cost) {
-    averageCost = averageCost ? averageCost * 0.75 + cost * 0.25 : cost;
+    // Reserve time after the actual inference. Resume at full camera cadence
+    // immediately when inference gets faster, without waiting for an average to decay.
+    nextStart = lastStart + Math.max(MIN_INTERVAL, cost + RENDER_GAP);
   }
 
   return { begin, finish };

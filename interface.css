@@ -198,10 +198,13 @@ main:has(#modeMenu:not([hidden])) > .details { display: none; }
   letter-spacing: .08em;
   text-transform: uppercase;
 }
-.hud .track { height: 3px; background: #3c4846; }
-.hud .fill { background: #a3dabd; }
-.hud .meter { background: var(--accent); }
-.hud .spirit-shop-button { color: #f3c890; }
+.hud .track { height: 5px; background: #384442; }
+.hud .fill { transform-origin: left center; transition: none; }
+#healthBar { background: linear-gradient(90deg, #56ae98, #b8ecd3); }
+#healthBar[data-critical] { background: linear-gradient(90deg, #cd6b53, #ffc48e); }
+#chargeBar { background: linear-gradient(90deg, #8e80bd, #d9c2ff); }
+#chargeBar[data-ready] { background: linear-gradient(90deg, #cda365, #ffe5b2); }
+.hud .spirit-shop-button { color: #ffe0aa; background: #302a24; }
 .hud .spirit-shop-button:enabled:hover { background: #3b342c; }
 .hud button:focus-visible { outline-offset: -3px; }
 .runbar, .hint, .details { color: var(--muted); }
@@ -210,8 +213,17 @@ main:has(#modeMenu:not([hidden])) > .details { display: none; }
 .controls button { background-color: #242c2de8; border-color: #697775; }
 .controls button.cast { background-color: #3d3229ec; border-color: #af865d; }
 .controls button.special { background-color: #352f40ec; border-color: #9381ac; }
-.controls button.active { background-color: #465654; }
+.controls button.active { background-color: #465654; border-color: #b0d6c9; }
+.controls .special:enabled { color: #fff1d0; border-color: #d4af77; background: #483624; }
+.controls .blend:enabled { color: #e8e0ff; border-color: #b5a1e6; }
 .controls small { color: #becbca; }
+.motion-strip {
+  background: #182220f5;
+  border-color: #536a63;
+}
+#motionStripStatus { color: #b8eed8; }
+#motionStripAction { color: #e1eae7; }
+.motion-strip-buttons button:focus-visible { outline-offset: 1px; }
 
 .panel h2, .shop-heading h2 { color: var(--ink); font-weight: 730; }
 .element { background: #1d2525e8; border-color: #616a67; }
@@ -443,7 +455,9 @@ button.skill-row:disabled { opacity: 1; }
   .mode-symbol { width: 26px; height: 26px; }
   .hud { background: transparent; border: 0; gap: 7px; }
   .hud .stat { background: transparent; }
-  .hud .track { height: 2px; }
+  .hud .track { height: 4px; }
+  .hud .stat label, .hud .stat-label { font-size: 9px; letter-spacing: .035em; }
+  .controls button { border-radius: 8px; }
 }
 
 /* Screen-edge feedback: a red flash on hits, a heartbeat at low health, and an
