@@ -71,7 +71,7 @@ def layouts(browser, base, engine):
         page.locator('#showPerformance').check()
         expect(page.locator('#performanceReadout')).to_contain_text('Classic 2D')
         expect(page.locator('#performanceReadout')).to_contain_text('DPR 2')
-        expect(page.locator('#performanceReadout')).to_contain_text('v0.5.4')
+        expect(page.locator('#performanceReadout')).to_contain_text('v0.5.5')
         page.locator('#closePerformance').click()
         expect(page.locator('#performanceOverlay')).to_be_hidden()
         if page.locator('#fullscreen').is_visible():
@@ -103,6 +103,19 @@ LAYOUT_PROBE = """() => {
     screenBottom: screen.bottom, canvasW: canvas.clientWidth, canvasH: canvas.clientHeight,
     bufferAspect: canvas.width / canvas.height,
     controlsBottom: controls.getClientRects().length ? box(controls).bottom : 0,
+  };
+}"""
+
+DOCK_PROBE = """() => {
+  const stage = document.querySelector('.stage').getBoundingClientRect();
+  const buttons = [...document.querySelectorAll('.controls button:not([hidden])')].map(b => b.getBoundingClientRect());
+  const centre = document.elementFromPoint(stage.left + stage.width / 2, stage.bottom - 24);
+  return {
+    hud: document.querySelector('.hud').getBoundingClientRect().height,
+    tallest: Math.max(...buttons.map(b => b.height)),
+    zoom: parseFloat(getComputedStyle(document.querySelector('.hud')).zoom) || 1,
+    inStage: buttons.every(b => b.top >= stage.top && b.bottom <= stage.bottom + 1),
+    centreClear: !centre?.closest('.controls, .hud, .runbar'),
   };
 }"""
 
@@ -139,6 +152,17 @@ def desktop_fill(browser, base):
             assert box['stageLeft'] >= 0 and box['stageRight'] <= width, ('boss', box)
             verify_fit(page, '.hud .stat, header button, .controls button:not([hidden])')
             expect(page.locator('.controls .cast')).to_be_in_viewport(ratio=1)
+            dock = page.evaluate(DOCK_PROBE)
+            assert dock['hud'] <= 62 * dock['zoom'] and dock['tallest'] <= 52 * dock['zoom'], ('compact', width, dock)
+            assert dock['inStage'] and dock['centreClear'], ('dock', width, dock)
+        # Result screens take the dock away so it never covers their buttons.
+        expect(page.locator('#end')).to_be_visible()
+        expect(page.locator('.controls')).to_have_css('visibility', 'hidden')
+        page.locator('#pause').click()
+        expect(page.locator('.controls')).to_have_css('visibility', 'visible')
+        page.evaluate('() => { const {game} = inspectGame(); game.hp = game.maxHp = 9999; }')
+        dock = page.evaluate(DOCK_PROBE)
+        assert dock['centreClear'] and dock['inStage'], ('live dock', dock)
         # Fullscreen gives the arena the whole display width.
         if page.locator('#fullscreen').is_visible():
             page.locator('#fullscreen').click()

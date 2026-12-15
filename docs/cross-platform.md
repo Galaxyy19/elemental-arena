@@ -91,3 +91,13 @@ Arena share of the viewport in Chrome (3D, Low quality):
 | 390 × 844, 844 × 390 | unchanged | unchanged |
 
 On ultrawide screens, the 3D camera keeps its vertical framing and shows more of the colosseum at the sides, so gameplay is never cropped. These measurements use software WebGL in headless Chrome. Physical laptops, high-DPI monitors and iPhone still need checking.
+
+## v0.5.5 — compact desktop HUD and action dock
+
+On laptop and desktop screens (landscape ≥ 900 × 501 CSS px), the play screen gives more room to the arena:
+
+- **Meters:** each stat shows its label and value on one line with a 4 px bar beneath. The row is about 38 px tall instead of 68 px.
+- **Status line:** the latest tip sits in the middle of the run line, between the enemy count and the defeated/upgrades count. It no longer takes its own row under the buttons.
+- **Action dock:** the combat buttons are 44 px tall (the touch-target minimum) and sit over the arena's lower corners. Left and Right are bottom-left. Cast, Shield, Special and Blend are bottom-right. The hero and the middle lane stay clear. In Versus, each player's buttons take one corner. Result, pause and shop screens hide the dock so it never covers their buttons. Classic 2D puts the dock in the letterbox beside the field.
+
+At 1366 × 768 the arena grows from 61% to 81% of the screen in Waves and Boss Battle, and from 69% to 79% in Versus. Phone layouts are unchanged.
