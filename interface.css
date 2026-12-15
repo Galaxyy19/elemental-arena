@@ -673,13 +673,6 @@ button.skill-row:disabled { opacity: 1; }
   .controls button { font-size: clamp(15px, 1vw, 23px); }
 }
 
-/* Reserve vertical space for the header, meters, and action row on wide screens. */
-@media (min-width: 900px) and (min-height: 501px) and (orientation: landscape) {
-  main {
-    --landscape-fit: calc((100vh - clamp(250px, 29vh, 340px)) * 1.92 + 32px);
-    max-width: min(94vw, var(--landscape-fit), 3200px);
-  }
-}
 
 @media (min-height: 501px), (orientation: portrait) {
   main {
@@ -691,7 +684,7 @@ button.skill-row:disabled { opacity: 1; }
 }
 main:fullscreen {
   width: 100%;
-  max-width: min(100%, var(--landscape-fit, 164vh));
+  max-width: none;
   background: var(--bg);
   overflow: auto;
 }
@@ -756,3 +749,5 @@ main:fullscreen {
   from { transform: translate(-1%, -1%) scale(1); }
   to { transform: translate(2%, 1%) scale(1.09); }
 }
+.motion-hint { display: block; margin: 2px 0 6px 24px; font-size: 11.5px; color: #c9d4e6; max-width: 26em; }
+.motion-hint[hidden] { display: none; }

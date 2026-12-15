@@ -211,6 +211,9 @@ def combat(browser, base, errors):
 
     page.locator('#start').click()
     wait_game(page, 'game.enemies.length > 0')
+    # Software WebGL renderer rebuilds are slow enough for the live wave to defeat the hero
+    # before the layout checks below; keep the run alive so the combat controls stay up.
+    page.evaluate('() => { const {game} = inspectGame(); game.maxHp = game.hp = 9999; }')
     page.keyboard.press('d')
     wait_game(page, 'game.lane === 2')
     page.locator('.graphics summary').click()

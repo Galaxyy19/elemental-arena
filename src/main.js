@@ -1,19 +1,19 @@
 import { advanceCombat, duelSound, enterVersus, getGameState, leaveVersus, playerActions } from './game.js';
-import { createRendererManager } from './renderer-manager.js?v=0.5.3';
+import { createRendererManager } from './renderer-manager.js?v=0.5.4';
 import { createMotionControls } from './motion.js';
-import { playOpening } from './opening.js?v=0.5.3';
+import { playOpening } from './opening.js?v=0.5.4';
 import { createVersusUI } from './versus-ui.js';
 import { createFrameClock } from './frame-clock.js';
 import { createPerformanceOverlay } from './performance-overlay.js';
 import { setupFullscreen } from './fullscreen.js';
-import { readGraphicsPreferences, reducedMotionOverride } from './graphics-preferences.js';
+import { applyReducedMotion, readGraphicsPreferences, resolveReducedMotion } from './graphics-preferences.js?v=0.5.4';
 
 function startGame() {
   const renderer = createRendererManager({ deferStart: true });
   const motion = createMotionControls(playerActions, getGameState);
   const versus = createVersusUI({ enter: enterVersus, leave: leaveVersus, stopMotion: motion.suspend, playSound: duelSound });
 
-  const release = '0.5.3';
+  const release = '0.5.4';
   document.documentElement.dataset.release = release;
   const releaseLabel = document.getElementById('releaseLabel');
   const pageRelease = document.querySelector('meta[name=arena-release]')?.content;
@@ -73,6 +73,7 @@ function startGame() {
   requestAnimationFrame(() => requestAnimationFrame(renderer.start));
 }
 
-const reduced = reducedMotionOverride(readGraphicsPreferences())
-  ?? matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Animations start on; only an explicit in-game Reduced motion choice turns them off.
+const reduced = resolveReducedMotion(readGraphicsPreferences());
+applyReducedMotion(reduced);
 playOpening(startGame, reduced);

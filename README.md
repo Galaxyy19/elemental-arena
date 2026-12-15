@@ -1,4 +1,4 @@
-# Elemental Arena v0.5.3 — Opening and menu animation fix
+# Elemental Arena v0.5.4 — Animations on by default and full-screen laptop layout
 
 A three-lane elemental combat game with optional camera motion controls and interchangeable Three.js and Canvas 2D graphics. Publish the repository root with `index.html`, its stylesheets, `src/`, and `assets/` together. No build step. The existing local high score storage keys are unchanged.
 
@@ -6,7 +6,7 @@ The 3D Colosseum features layered, weathered armor, carved stone archways, and a
 
 ## Choose a mode
 
-The game opens with a 4.2-second Colosseum title sequence. Select **Skip intro** or press Escape to go straight to the main menu. Play it again from **Graphics → Replay intro**. The game uses the device motion preference until you change **Reduced motion** in Graphics. If motion is reduced, **Enable animations** on the main menu restores the animated background and replays the intro.
+The game opens with a 4.2-second Colosseum title sequence. Select **Skip intro** or press Escape to go straight to the main menu. Play it again from **Graphics → Replay intro**. Animations are on at every launch. Only the in-game **Reduced motion** setting in Graphics turns them off, and that choice is saved. If your system asks for less motion, Graphics shows a reminder next to the setting but nothing is switched off for you. With Reduced motion on, **Enable animations** on the main menu restores the animated background and replays the intro.
 
 - **Waves** is the survival run. Choose an element and earn Spirits as you clear waves.
 - **Boss Battle** is a duel with the **Rift Colossus**. Choose an element and difficulty, then spend up to **150 Spirits** on the normal blessings, special ranks, and companion ranks. You can also pick one free blend and one free spirit buddy. **View stats** shows the build, **Reset build** restores the budget, and **Fight boss** starts the duel. **Rematch** reuses the build after the fight, and **Edit build** lets you adjust it.
@@ -158,7 +158,7 @@ Switching cameras, enabling or stopping motion during combat, and changing calib
 
 - `npm test` runs the landmark, calibration, and gesture timing tests with Node 22+.
 - Install Python Playwright with `python -m pip install playwright`, then run `python -m playwright install chromium` and `npm run test:browser`. Set `CHROMIUM_EXECUTABLE` to use a system Chromium binary.
-- Run `npm run test:platform` for eleven CSS viewport sizes, live resize, fullscreen, zoom emulation, diagnostics, and 3D cinematic pause and recovery. Set `PLATFORM_CAPTURES` for screenshots and `PLATFORM_RECORD` for a Chromium WebM.
+- Run `npm run test:platform` for desktop arena fill (seven laptop and desktop sizes), eleven CSS viewport sizes, live resize, fullscreen, zoom emulation, diagnostics, and 3D cinematic pause and recovery. Set `PLATFORM_CAPTURES` for screenshots and `PLATFORM_RECORD` for a Chromium WebM.
 - Run `npm run test:3d` for real WebGL lifecycle, all four elements, replays, mobile layouts and synthetic motion through the 3D renderer. The test uses Chromium software WebGL for reproducibility. Set `THREE_MODULE_PATH` to a local copy of the exact Three.js module to test without downloading the CDN script. Set `ARENA_CAPTURES` to export screenshots.
 - To run the browser suite with the Playwright WebKit engine, install it using `python -m playwright install webkit` and run `PLAYWRIGHT_ENGINE=webkit npm run test:browser`.
 - The browser suite serves the shipped modules over localhost and substitutes a synthetic stream and detector. It checks camera switching and restart, permission denial, stream interruption and stalls, model failure and retry, ignored gestures during calibration and recovery, touch and keyboard controls, all elemental abilities, upgrades, replay, and local high scores. The Node suite also checks model timeouts and cleanup.

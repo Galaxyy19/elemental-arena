@@ -55,7 +55,7 @@ def setup(browser, base, errors, viewport=(844, 390)):
                             is_mobile=True, has_touch=True, reduced_motion='reduce')
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.add_init_script(CAMERA)
-    page.add_init_script("localStorage.setItem('elementalArenaGraphics', JSON.stringify({mode:'2d'}))")
+    page.add_init_script("localStorage.setItem('elementalArenaGraphics', JSON.stringify({mode:'2d', reduced: true}))")
     page.route('https://cdn.jsdelivr.net/**', lambda route: route.fulfill(
         status=200, content_type='text/javascript',
         headers={'Access-Control-Allow-Origin': '*'}, body=DETECTOR))
