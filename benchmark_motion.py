@@ -98,11 +98,17 @@ MEASURE = """async ({model, seconds, effects}) => {
       requestAnimationFrame(tick);
     });
     const elapsed = (performance.now() - started) / 1000;
+    const slowest = [...hostIntervals].sort((a, b) => b - a).slice(0, Math.ceil(hostIntervals.length * .01));
+    const slowestMean = slowest.reduce((total, interval) => total + interval, 0) / slowest.length;
     return { samples: costs.length, samplesWithPose, samplesWithWorld,
       inferenceFps: Number((costs.length / elapsed).toFixed(1)),
       inferenceP50Ms: percentile(costs, .5), inferenceP95Ms: percentile(costs, .95),
       hostFps: Number((hostIntervals.length / elapsed).toFixed(1)),
       hostIntervalP95Ms: percentile(hostIntervals, .95),
+      hostOnePercentLow: slowest.length ? Number((1000 / slowestMean).toFixed(1)) : null,
+      geometries: canvas.hidden ? null : Number(canvas.dataset.geometries),
+      textures: canvas.hidden ? null : Number(canvas.dataset.textures),
+      heapMiB: performance.memory ? Number((performance.memory.usedJSHeapSize / 1048576).toFixed(1)) : null,
       drawingBuffer: canvas.hidden ? null : canvas.dataset.buffer ?? null,
       drawCallsP50: percentile(drawCalls, .5), trianglesP50: percentile(triangles, .5),
       submitMs: canvas.hidden ? null : canvas.dataset.submitMs ?? null };
@@ -130,6 +136,7 @@ def main():
     parser.add_argument('--assets', type=Path, help=f'Cache with vision_bundle.mjs, wasm/, lite/full/heavy.task, and pose.jpg ({SAMPLE})')
     parser.add_argument('--seconds', type=float, default=7)
     parser.add_argument('--mode', choices=['both', '2d', '3d'], default='both')
+    parser.add_argument('--models', nargs='+', choices=('none', *MODELS), default=('none', *MODELS))
     parser.add_argument('--effects', action='store_true', help='Sustain simultaneous special, impact, burn and frost effects during the match')
     args = parser.parse_args()
     with serve() as base, sync_playwright() as playwright:
@@ -138,7 +145,7 @@ def main():
         print(json.dumps({'chromium': browser.version, 'viewport': '844×390 DPR 1', 'seconds': args.seconds,
                           'effects': args.effects}), flush=True)
         for mode in ('2d', '3d') if args.mode == 'both' else (args.mode,):
-            for model in ('none', *MODELS):
+            for model in args.models:
                 with browser.new_context(viewport={'width': 844, 'height': 390}, device_scale_factor=1) as context:
                     configure(context)
                     if args.assets:

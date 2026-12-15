@@ -172,6 +172,18 @@ def three_layouts(browser, base):
         page.locator('#graphicsQuality').select_option('ultra')
         expect(page.locator('#arena3d')).to_have_attribute('data-tier', 'ultra')
         assert page.evaluate("JSON.parse(localStorage.elementalArenaGraphics).quality === 'ultra'")
+        page.set_viewport_size({'width': 844, 'height': 390})
+        page.wait_for_function("document.querySelector('#arena3d').clientWidth < 850")
+        session = context.new_cdp_session(page)
+        session.send('Emulation.setDeviceMetricsOverride', {
+            'width': 844, 'height': 390, 'deviceScaleFactor': 2, 'mobile': False
+        })
+        page.wait_for_function("""() => {
+          const canvas = document.querySelector('#arena3d');
+          return devicePixelRatio === 2 && canvas.width > canvas.clientWidth * 1.75;
+        }""")
+        session.send('Emulation.clearDeviceMetricsOverride')
+        page.set_viewport_size({'width': 1366, 'height': 768})
         page.locator('#graphicsQuality').select_option('low')
         expect(page.locator('#arena3d')).to_have_attribute('data-tier', 'low')
         page.locator('.graphics summary').click()
@@ -179,6 +191,62 @@ def three_layouts(browser, base):
         expect(page.locator('#arena3d')).to_have_attribute('data-camera', 'combat', timeout=14000)
         assert not errors, errors
     print('Chromium 3D: real WebGL resized at all target viewports during a paused cinematic. Resume and quality changes passed.', flush=True)
+
+
+
+def stress_combat(browser, base):
+    with browser.new_context(viewport={'width': 1024, 'height': 768}) as context:
+        page = context.new_page()
+        open_with(page, base, '2d')
+        enter_waves(page)
+        heap = context.new_cdp_session(page)
+        heap.send('HeapProfiler.collectGarbage')
+        before = heap.send('Runtime.getHeapUsage')['usedSize']
+        result = page.evaluate("""async () => {
+          const { advanceCombat, getGameState, playerActions } = await import('/src/game.js');
+          const random = Math.random;
+          let seed = 7291;
+          Math.random = () => {
+            seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+            return seed / 2 ** 32;
+          };
+          const elements = ['fire', 'water', 'earth', 'lightning'];
+          const peaks = { enemies: 0, shots: 0, fx: 0, texts: 0 };
+          let matches = 1, shopVisits = 0, bestWave = 1;
+          try {
+            playerActions.start();
+            for (let i = 0; i < 7200; i++) {
+              const { state } = getGameState();
+              if (state === 'upgrade') {
+                document.getElementById('leaveShop').click();
+                shopVisits++;
+              } else if (state === 'end') {
+                playerActions.select(elements[matches % elements.length]);
+                playerActions.retry();
+                matches++;
+              }
+              playerActions.blockOff('stress');
+              playerActions.act(i % 8 === 0 ? 'left' : i % 8 === 4 ? 'right' : 'cast');
+              if (i % 3 === 0) playerActions.act('special');
+              if (i % 7 === 0) playerActions.blockOn('stress');
+              advanceCombat(.25);
+              const { game } = getGameState();
+              bestWave = Math.max(bestWave, game.wave);
+              for (const key of Object.keys(peaks)) peaks[key] = Math.max(peaks[key], game[key].length);
+            }
+          } finally {
+            playerActions.blockOff('stress');
+            Math.random = random;
+          }
+          return { simulatedSeconds: 1800, matches, shopVisits, bestWave, peaks };
+        }""")
+        assert result['matches'] > 1 and result['shopVisits'] > 0 and result['bestWave'] > 2, result
+        assert result['peaks']['enemies'] <= 3 and result['peaks']['shots'] <= 24, result
+        assert result['peaks']['fx'] < 350 and result['peaks']['texts'] < 40, result
+        heap.send('HeapProfiler.collectGarbage')
+        after = heap.send('Runtime.getHeapUsage')['usedSize']
+        result['collectedHeapMiB'] = [round(size / 1048576, 2) for size in (before, after)]
+        print(f'Chromium: accelerated combat stress {result}.', flush=True)
 
 
 def main():
@@ -193,6 +261,7 @@ def main():
         if engine == 'chromium' and not os.environ.get('PLATFORM_LAYOUT_ONLY'):
             throttled_cinematics(browser, base)
             three_layouts(browser, base)
+            stress_combat(browser, base)
         browser.close()
 
 

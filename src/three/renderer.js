@@ -161,7 +161,7 @@ export function createThreeRenderer(T, canvas, labels) {
     let previousLane = 1, dodgeSide = 0;
     const adaptive = createAdaptiveQuality();
     let resize = true, tier = -1, profile, requestedQuality, width = 0, height = 0;
-    let aspect = 2, scale = 1, nextRender = 0, trackingBudget = false;
+    let aspect = 2, scale = 1, nextRender = 0, trackingBudget = false, lastDpr;
     let lastRender = -Infinity, metricsAt, metricsFrames = 0, measured = 0, yieldToTracking = false;
     let excitement = 0, lastExcite, lastBossZ = worldZ(135);
     // Boss victory finale: the Colossus staggers and cracks apart, then dawn breaks.
@@ -389,6 +389,10 @@ export function createThreeRenderer(T, canvas, labels) {
 
     function render(time, snapshot, settings, motionActive) {
       const seconds = snapshot.presentationTime ?? time / 1000;
+      if (lastDpr !== devicePixelRatio) {
+        lastDpr = devicePixelRatio;
+        resize = true;
+      }
       const prioritizeTracking = motionActive;
       const automatic = settings.quality === 'auto';
       const budgetForTracking = automatic && motionActive;

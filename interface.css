@@ -716,3 +716,15 @@ main:fullscreen {
 
 #cameraDeviceLabel, .dual-device { min-width: 0; max-width: 100%; }
 #cameraDevice, .dual-device select { max-width: min(100%, 240px); }
+
+@media (min-width: 1600px) {
+  .boss-hud:not([hidden]) {
+    width: clamp(430px, 30vw, 1000px);
+    padding: clamp(6px, .5vw, 16px) clamp(9px, .7vw, 22px);
+    font-size: clamp(13px, .9vw, 26px);
+  }
+  .boss-hud progress { height: clamp(9px, .6vw, 20px); }
+  .combat-label.enemy { width: clamp(74px, 4.5vw, 145px); }
+  .enemy-name { font-size: clamp(10px, .75vw, 22px); }
+  .controls small { font-size: clamp(11px, .55vw, 18px); }
+}
