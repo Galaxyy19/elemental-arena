@@ -1,4 +1,4 @@
-import { duelSound, enterVersus, getGameState, leaveVersus, playerActions, update } from './game.js';
+import { advanceCombat, duelSound, enterVersus, getGameState, leaveVersus, playerActions } from './game.js';
 import { createRendererManager } from './renderer-manager.js';
 import { createMotionControls } from './motion.js';
 import { playOpening } from './opening.js';
@@ -37,7 +37,7 @@ function frame(time) {
       snapshot = { state: 'versus', versus: versus.state, presentationTime };
       cameraActive = versus.cameraActive;
     } else {
-      update(elapsed);
+      advanceCombat(elapsed);
       snapshot = { ...getGameState(), presentationTime };
       cameraActive = motion.active();
     }

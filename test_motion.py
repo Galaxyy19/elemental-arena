@@ -35,7 +35,8 @@ Object.defineProperty(Object.getPrototypeOf(navigator.mediaDevices), 'getUserMed
   const track = window.cameraSource.clone();
   const stream = new MediaStream([track]);
   window.cameraTrack = track;
-  window.requestedFacing = options.video.facingMode.ideal;
+  window.requestedFacing = options.video.facingMode?.ideal;
+  window.requestedDevice = options.video.deviceId?.exact;
   return stream;
 }});
 window.makePose = (kind = 'neutral') => {
@@ -524,6 +525,30 @@ def verify_camera_frame_fallback(browser, base, errors):
     wait_game(page, 'game.block')
     page.evaluate('window.stallCamera = true')
     wait_game(page, '!game.block && state === "paused"')
+    page.close()
+
+
+def verify_named_camera_switch(browser, base, errors):
+    page = motion_page(browser, base, errors)
+    page.evaluate("""() => {
+      navigator.mediaDevices.enumerateDevices = async () => [
+        {kind: 'videoinput', label: 'Integrated Camera', deviceId: 'internal'},
+        {kind: 'videoinput', label: 'External USB Camera', deviceId: 'external'},
+        {kind: 'videoinput', label: 'Virtual Camera', deviceId: 'virtual'}
+      ];
+    }""")
+    page.locator('#cameraStart').click()
+    wait_calibrated(page)
+    page.locator('#start').click()
+    wait_game(page, 'state === "play"')
+    page.evaluate('window.priorCamera = cameraTrack')
+    page.locator('#cameraDevice').select_option('external')
+    page.wait_for_function("requestedDevice === 'external' && priorCamera.readyState === 'ended'")
+    wait_game(page, 'state === "paused"')
+    wait_calibrated(page)
+    page.locator('#cameraFacing').select_option('environment')
+    page.wait_for_function("requestedFacing === 'environment' && requestedDevice === undefined")
+    expect(page.locator('#cameraDevice')).to_have_value('')
     page.close()
 
 
@@ -1345,7 +1370,7 @@ def main():
         verify_opening(classic, base)
         print(f'{engine}: verify_opening passed', flush=True)
         for scenario in (play_with_motion, verify_camera_lifecycle, verify_camera_failures,
-                         verify_stall_recovery, verify_camera_frame_fallback, verify_slow_calibration,
+                         verify_stall_recovery, verify_camera_frame_fallback, verify_slow_calibration, verify_named_camera_switch,
                          verify_motion_responsiveness, verify_training_room, play_with_touch):
             scenario(classic, base, errors)
             print(f'{engine}: {scenario.__name__} passed', flush=True)

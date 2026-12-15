@@ -61,7 +61,10 @@ def layouts(browser, base, engine):
         expect(page.locator('#bossHud')).to_be_visible()
         for width, height in VIEWPORTS:
             page.set_viewport_size({'width': width, 'height': height})
+            page.evaluate('window.scrollTo(0, 0)')
             verify_fit(page, '.hud .stat, #bossHud, header button, .controls button:not([hidden])')
+            if width >= 900 and width > height:
+                expect(page.locator('.controls .cast')).to_be_in_viewport(ratio=1)
             if (width, height) in CAPTURE_AT:
                 screenshot(page, f'{engine}-boss-{width}x{height}')
         page.locator('.graphics summary').click()
@@ -102,8 +105,14 @@ def throttled_cinematics(browser, base):
               const {game} = inspectGame();
               game.enemies[0].hp = game.enemies[0].max * threshold;
               const start = performance.now();
-              while (!game.bossAwakening) await new Promise(r => setTimeout(r, 15));
-              while (game.bossAwakening) await new Promise(r => setTimeout(r, 15));
+              while (!game.bossAwakening && performance.now() - start < 15000) {
+                await new Promise(r => setTimeout(r, 15));
+              }
+              if (!game.bossAwakening) throw new Error('Transformation did not start');
+              while (game.bossAwakening && performance.now() - start < 15000) {
+                await new Promise(r => setTimeout(r, 15));
+              }
+              if (game.bossAwakening) throw new Error('Transformation did not finish');
               return performance.now() - start;
             }""", threshold)
             times.append(round(result))
@@ -138,6 +147,9 @@ def three_layouts(browser, base):
         page.evaluate("async () => { window.inspectGame = (await import('/src/game.js')).getGameState; }")
         page.evaluate('inspectGame().game.enemies[0].hp = inspectGame().game.enemies[0].max * .66')
         expect(page.locator('#arena3d')).to_have_attribute('data-camera', 'awakening')
+        if record or os.environ.get('PLATFORM_CAPTURES'):
+            page.wait_for_function('inspectGame().game.bossAwakening?.elapsed > 1.2')
+            screenshot(page, 'chromium-3d-awakening-active')
         page.locator('#pause').click()
         elapsed = page.evaluate('inspectGame().game.bossAwakening.elapsed')
         for width, height in VIEWPORTS:
@@ -178,7 +190,7 @@ def main():
     with serve() as base, sync_playwright() as p:
         browser = getattr(p, engine).launch(**options)
         layouts(browser, base, engine)
-        if engine == 'chromium':
+        if engine == 'chromium' and not os.environ.get('PLATFORM_LAYOUT_ONLY'):
             throttled_cinematics(browser, base)
             three_layouts(browser, base)
         browser.close()

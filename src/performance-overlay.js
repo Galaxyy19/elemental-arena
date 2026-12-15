@@ -75,11 +75,12 @@ export function createPerformanceOverlay(readTracking) {
     const mode = stage.dataset.renderer;
     const canvas = $(mode === '3d' ? 'arena3d' : 'arena');
     const tracking = readTracking();
-    const { tier, camera, drawCalls, triangles, renderFps } = canvas.dataset;
+    const { tier, camera, drawCalls, triangles, renderFps, geometries, textures } = canvas.dataset;
     readout.textContent = [
-      `FPS ${rate(intervals[(cursor - 1 + intervals.length) % intervals.length])}  ·  Avg ${rate(total / count)}  ·  Draw ${renderFps ?? '—'}`,
+      `FPS ${count ? rate(intervals[(cursor - 1 + intervals.length) % intervals.length]) : '—'}  ·  Avg ${rate(total / count)}  ·  Draw ${renderFps ?? '—'}`,
       `${mode === '3d' ? 'Three.js · WebGL 2' : 'Classic 2D'}${tier ? ' · ' + tier : ''} · ${canvas.width} × ${canvas.height} · DPR ${devicePixelRatio}`,
       `Calls ${drawCalls ?? '—'}  ·  Triangles ${triangles ?? '—'}`,
+      `Geometries ${geometries ?? '—'}  ·  Textures ${textures ?? '—'}`,
       tracking ? `Tracking ${tracking.fps} FPS · Inference ${tracking.inferenceMs.toFixed(1)} ms` : 'Tracking idle',
       `${animation(snapshot)} · Camera ${camera ?? (snapshot.game?.bossAwakening ? 'awakening' : 'standard')}`,
       `${browser} · v${document.documentElement.dataset.release}`

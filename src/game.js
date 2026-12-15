@@ -599,7 +599,7 @@ function simulate(dt) {
   }
 }
 
-function update(dt) {
+function advanceCombat(dt) {
   if (state !== 'play') {
     simulation.reset();
     return;
@@ -612,6 +612,12 @@ function update(dt) {
     return state === 'play' && game === activeRun;
   });
   if (stepped && state === 'play') hud();
+}
+
+function update(dt) {
+  if (state !== 'play') return;
+  simulate(dt);
+  if (state === 'play') hud();
 }
 
 function openSpiritShop(betweenWaves = false) {
@@ -1208,4 +1214,4 @@ export function duelSound(kind, element) {
 
 export const playerActions = { act, blockOn, blockOff, holdMotion, releaseMotionCast, selectMotionLane, pause, start, retry, select };
 
-export { update };
+export { advanceCombat, update };
