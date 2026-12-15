@@ -5,6 +5,7 @@ import {
 } from './gestures.js';
 
 import { createDetectorLoader } from './detector-loader.js';
+import { createCameraDevicePicker, playCamera } from './camera-playback.js';
 import { createInferencePacer } from './motion-timing.js';
 import { createMotionLab } from './motion-lab.js';
 import { DEFAULT_MODEL, loadPoseDetector } from './motion-models.js';
@@ -50,6 +51,8 @@ export function createMotionControls(actions, getGameState) {
   const video = $('poseVideo'), canvas = $('poseCanvas'), context = canvas.getContext('2d');
   const panel = $('motionPanel'), preview = $('motionPreview'), facing = $('cameraFacing');
   const mirror = $('mirrorMotion'), sensitivity = $('motionSensitivity');
+  const device = $('cameraDevice');
+  const devices = createCameraDevicePicker(device, $('cameraDeviceLabel'));
   const calibration = createCalibration(), tracker = createGestureTracker();
   const laneTracker = createCameraLaneTracker(), laneGuide = $('motionLaneGuide');
   const lab = createMotionLab(), modelChoice = $('trainingModel');
@@ -57,7 +60,7 @@ export function createMotionControls(actions, getGameState) {
   const getDetector = createDetectorLoader(loadPoseDetector);
   let detector, stream, session = 0, running = false, frameHandle, videoFrameHandle;
   let model = DEFAULT_MODEL, trainingMissingAt = -Infinity;
-  let inferencePacer, lastPreview;
+  let inferencePacer, lastPreview, inferenceMs = 0;
   let usesVideoFrameCallback, lastPlaybackTime;
   let baseline, lastSeen, lastFrame, lastFrameAt, lastSampleAt, lastBlockSeen, lastState, menuIndex;
   let lost, recoveryFrames, fps, fpsSince, fpsCount, laneGuideColumns;
@@ -171,7 +174,7 @@ export function createMotionControls(actions, getGameState) {
     detector = null;
     lastFrame = -1;
     lastPreview = -Infinity;
-    fps = fpsCount = 0;
+    fps = fpsCount = inferenceMs = 0;
     inferencePacer = createInferencePacer();
     controls();
     badge('Requesting camera');
@@ -179,7 +182,7 @@ export function createMotionControls(actions, getGameState) {
     try {
       const opened = await navigator.mediaDevices.getUserMedia({
         audio: false,
-        video: { facingMode: { ideal: facing.value }, width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30, max: 30 } }
+        video: { ...devices.constraints(facing.value), width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30, max: 30 } }
       });
       if (id !== session) {
         opened.getTracks().forEach(track => track.stop());
@@ -194,9 +197,9 @@ export function createMotionControls(actions, getGameState) {
           stop('Camera disconnected. Re-enable it to continue motion play.');
         }, { once: true });
       }
-      video.srcObject = stream;
-      await video.play();
+      await playCamera(video, stream);
       if (id !== session) return;
+      void devices.refresh();
       badge('Loading AI model');
       const requested = lab.active ? modelChoice.value : DEFAULT_MODEL;
       if (model !== requested) getDetector.reset();
@@ -505,6 +508,7 @@ export function createMotionControls(actions, getGameState) {
       const received = performance.now();
       lastSampleAt = received;
       const cost = received - time;
+      inferenceMs = cost;
       inferencePacer.finish(cost);
       const pose = result.landmarks?.[0];
       fpsCount++;
@@ -573,7 +577,13 @@ export function createMotionControls(actions, getGameState) {
     stop('Training model changed.');
     startCamera();
   };
+  device.onchange = () => {
+    if (!running) return;
+    stop('Camera changed.');
+    startCamera();
+  };
   facing.onchange = () => {
+    device.value = '';
     const wasRunning = running;
     stop('Camera changed.');
     mirror.checked = facing.value === 'user';
@@ -591,6 +601,7 @@ export function createMotionControls(actions, getGameState) {
   controls();
   return {
     active: () => running && !!detector,
+    diagnostics: () => running && detector ? { fps, inferenceMs } : null,
     suspend() {
       if (running) stop('Camera disabled in Local Versus. Re-enable it in a single-player mode.');
       showTraining(false);
