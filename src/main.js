@@ -3,28 +3,28 @@ import { createRendererManager } from './renderer-manager.js';
 import { createMotionControls } from './motion.js';
 import { playOpening } from './opening.js';
 import { createVersusUI } from './versus-ui.js';
+import { createFrameClock } from './frame-clock.js';
 
 const renderer = createRendererManager();
 const motion = createMotionControls(playerActions, getGameState);
 const versus = createVersusUI({ enter: enterVersus, leave: leaveVersus, stopMotion: motion.suspend, playSound: duelSound });
 
-let lastFrame, reported = false;
+const frameClock = createFrameClock();
+let reported = false;
+document.addEventListener('visibilitychange', () => frameClock.reset());
 function frame(time) {
   // Schedule first so one thrown error cannot stop the loop for the rest of the session.
   requestAnimationFrame(frame);
-  const elapsed = lastFrame === undefined ? 0 : (time - lastFrame) / 1000;
-  lastFrame = time;
+  if (document.hidden) return;
+  const elapsed = frameClock.advance(time);
+  const presentationTime = frameClock.presentationTime;
   try {
     if (versus.state) {
       versus.update(elapsed);
-      renderer.render(time, { state: 'versus', versus: versus.state }, versus.cameraActive);
+      renderer.render(time, { state: 'versus', versus: versus.state, presentationTime }, versus.cameraActive);
     } else {
-      let snapshot = getGameState();
-      if (snapshot.state === 'play') {
-        update(Math.min(.05, elapsed));
-        snapshot = getGameState();
-      }
-      renderer.render(time, snapshot, motion.active());
+      update(elapsed);
+      renderer.render(time, { ...getGameState(), presentationTime }, motion.active());
     }
   } catch (error) {
     if (!reported) console.error('Frame failed', error);

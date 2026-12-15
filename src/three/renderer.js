@@ -1,7 +1,7 @@
-import { recentMoments, specialEvent } from '../presentation.js';
+import { castPose, recentMoments, specialEvent } from '../presentation.js';
 import { createDuelStage } from './duel.js';
 import { BOSS_FORMS, bossAppearance } from '../boss.js';
-import { awakeningShot, bossAtmosphere } from '../boss-cinematic.js';
+import { bossAtmosphere } from '../boss-cinematic.js';
 import { healthPercent } from '../combat-display.js';
 import { createArt } from './art.js';
 import { createBossWorld } from './boss-world.js';
@@ -10,6 +10,7 @@ import { showColossusForm } from './colossus-forms.js';
 import { buildColosseum, PLAYER_Z, worldX, worldZ } from './colosseum.js';
 import { createEffects } from './effects.js';
 import { createSpecialWorld } from './special-world.js';
+import { frameCamera } from './camera-rig.js';
 
 const QUALITY = { low: 0, medium: 1, high: 2 };
 const TARGET_PIXELS = [380000, 790000, 1450000];
@@ -263,8 +264,6 @@ export function createThreeRenderer(T, canvas, labels) {
       const width = canvas.clientWidth, height = canvas.clientHeight;
       if (!width || !height) return;
       aspect = width / height;
-      camera.aspect = aspect;
-      camera.updateProjectionMatrix();
       overlay.size(width, height);
       const cap = Math.sqrt(TARGET_PIXELS[currentTier] / (width * height));
       const ratio = Math.min(devicePixelRatio, INITIAL_DPR[currentTier], cap) * scale * (trackingBudget ? .79 : 1);
@@ -289,90 +288,19 @@ export function createThreeRenderer(T, canvas, labels) {
         dodgeSide = Math.sign(game.lane - previousLane);
         previousLane = game.lane;
       }
-      const cast = game.shots.find(shot => shot.kind === 'player');
       hero.root.position.set(worldX(game.x), .045, PLAYER_Z);
       hero.root.rotation.y = Math.PI + (!reduced ? dodgeSide * game.dodge * .35 : 0);
       const event = specialEvent(game);
       const special = event ? Math.sin(Math.min(1, game.specialFx / event.duration) * Math.PI * .78) : 0;
       pose(hero, {
-        time: game.time, idle: reduced ? 0 : 1, cast: cast ? 1 - cast.life / cast.duration : 0,
+        time: game.time, idle: reduced ? 0 : 1, cast: castPose(game),
         guard: game.block, dodge: reduced ? 0 : dodgeSide * game.dodge / .27,
         special, hit: game.hit / .25, win: game.won ? Math.min(1, (time - endTime) * 3) : game.breakTimer > 0 ? Math.min(1, game.breakTimer * 3) : 0,
         fall: state === 'end' && !game.won ? Math.min(1, (time - endTime) * (reduced ? 20 : 2.15)) : 0
       });
     }
 
-    function aim(time, snapshot, settings) {
-      const presentation = !snapshot.game;
-      const boss = snapshot.game?.mode === 'boss';
-      const viewBack = (aspect < 1.05 ? 17.4 : aspect < 1.55 ? 15.2 : 13.5) + (boss ? .85 : 0);
-      const shake = !settings.reduced && settings.shake && snapshot.state === 'play'
-        ? (snapshot.game?.hit ?? 0) * .22 + (snapshot.game?.specialFx ?? 0) * .078 : 0;
-      const shot = settings.reduced ? null : awakeningShot(snapshot.game?.bossAwakening);
-      const zoom = presentation || shot ? 1 : aspect < 1.55 ? 1.04 : 1.08;
-      if (zoom !== camera.zoom) {
-        camera.zoom = zoom;
-        camera.updateProjectionMatrix();
-      }
-      if (presentation) {
-        camera.position.set(0, 3.8, aspect >= 1.15 ? 10.8 : 11.6);
-        camera.lookAt(aspect >= 1.15 ? -.95 : 0, aspect >= 1.15 ? 1.65 : .2, .3);
-      } else {
-        camera.position.set(Math.sin(time * 83) * shake, 5.85 + Math.cos(time * 63) * shake, viewBack);
-        const game = snapshot.game;
-        if (!settings.reduced && game && !shot && snapshot.state !== 'end') {
-          // Wave intro: start high and wide, then settle into the combat view over one second.
-          if (game.waveText > 1) {
-            const s = Math.min(1, game.waveText - 1);
-            const ease = s * s * (3 - 2 * s);
-            camera.position.y += ease * 2.1;
-            camera.position.z += ease * 3.2;
-            camera.position.x += Math.sin(ease * Math.PI) * 1.4;
-          }
-          // Impact punch: a short dolly toward the arena on kills and perfect blocks.
-          if (settings.shake) {
-            let punch = 0;
-            for (const moment of recentMoments(game)) {
-              const age = game.time - moment.time;
-              if (age < 0 || age > .2 || moment.kind === 'spawn') continue;
-              const strength = moment.kind === 'perfect' ? .55 : moment.type === 'guardian' || moment.type === 'colossus' ? .7 : .3;
-              punch = Math.max(punch, strength * (1 - age / .2) ** 2);
-            }
-            camera.position.z -= punch;
-            camera.position.y -= punch * .25;
-          }
-        }
-        if (shot) {
-          const z = worldZ(snapshot.game.enemies[0].y);
-          camera.position.x += shot.side;
-          camera.position.y += shot.height;
-          camera.position.z += (z + (aspect < 1.15 ? 10.8 : 9.65) - viewBack) * shot.push;
-          camera.lookAt(0, 2.24 + shot.aim + .30 * shot.push, -2.1 + (z + 2.1) * shot.push);
-          camera.rotateZ(shot.roll);
-        } else camera.lookAt(0, boss ? 2.24 : 1.17, -2.1);
-      }
-      camera.updateMatrixWorld();
-    }
-
-    // Local Versus. The duel camera sits a little higher and further back than the
-    // single-player view so both fighters and every lane warning stay in frame.
-    function aimDuel(match, settings, time) {
-      // Higher than the single-player view, so P2 stays visible over P1's shoulders even
-      // when both fighters share a lane, and every lane warning stays in frame.
-      const portrait = aspect < 1.05, square = aspect < 1.55;
-      const viewBack = portrait ? 16.8 : square ? 14.2 : 12.4;
-      const height = portrait ? 10.2 : square ? 8.6 : 7.7;
-      const hit = Math.max(...match.players.map(player => player.hit));
-      const shake = !settings.reduced && settings.shake && match.phase === 'fight' ? hit * .18 : 0;
-      const zoom = portrait ? 1 : 1.06;
-      if (camera.zoom !== zoom) { camera.zoom = zoom; camera.updateProjectionMatrix(); }
-      camera.position.set(Math.sin(time * 83) * shake, height + Math.cos(time * 63) * shake, viewBack);
-      camera.lookAt(0, .9, portrait ? -.4 : -1.5);
-      camera.updateMatrixWorld();
-    }
-
-    function renderDuel(time, match, settings, prioritizeTracking) {
-      const seconds = time / 1000;
+    function renderDuel(time, seconds, match, settings, prioritizeTracking) {
       const changed = match !== duelMatch || previousState !== 'versus' || settings !== previousSettings || match.result !== duelResult;
       const still = match.paused || match.phase === 'setup';
       const cap30 = tier === 0 || match.phase !== 'fight';
@@ -411,7 +339,8 @@ export function createThreeRenderer(T, canvas, labels) {
       for (const root of roots) rigs.add(root);
       rigs.end();
       effects.sync(null, null, tier, settings.reduced, -1, 0, 0, match);
-      aimDuel(match, settings, match.time);
+      const cameraMode = frameCamera(camera, aspect, { versus: match }, settings);
+      if (canvas.dataset.camera !== cameraMode) canvas.dataset.camera = cameraMode;
       overlay.sync({ state: 'versus' }, camera);
       duel.labels(match, camera, canvas.clientWidth, canvas.clientHeight, settings.reduced);
       const started = performance.now();
@@ -423,6 +352,7 @@ export function createThreeRenderer(T, canvas, labels) {
     }
 
     function render(time, snapshot, settings, motionActive) {
+      const seconds = snapshot.presentationTime ?? time / 1000;
       const prioritizeTracking = settings.quality === 'auto' && motionActive;
       if (prioritizeTracking !== trackingBudget) {
         trackingBudget = prioritizeTracking;
@@ -466,7 +396,7 @@ export function createThreeRenderer(T, canvas, labels) {
         canvas.dataset.tier = ['low', 'medium', 'high'][tier];
       }
       if (snapshot.versus) {
-        renderDuel(time, snapshot.versus, settings, prioritizeTracking);
+        renderDuel(time, seconds, snapshot.versus, settings, prioritizeTracking);
         return;
       }
       if (previousState === 'versus') duel.hide();
@@ -476,14 +406,13 @@ export function createThreeRenderer(T, canvas, labels) {
         || (settings.quality === 'auto' && tier === 0);
       const staticView = snapshot.state === 'paused' || snapshot.state === 'upgrade'
         || snapshot.state === 'mode' || (snapshot.state === 'menu' && settings.reduced)
-        || (snapshot.state === 'end' && time / 1000 - endTime > (bossVictory(snapshot.game) ? FINALE : .53));
+        || (snapshot.state === 'end' && seconds - endTime > (bossVictory(snapshot.game) ? FINALE : .53));
       const reserveFrame = prioritizeTracking && yieldToTracking;
       yieldToTracking = false;
       if (!changed && (reserveFrame || (!resize && (staticView || (cap30 && time - lastRender < 30) || time < nextRender)))) return;
       const workStarted = performance.now();
       lastRender = time;
       if (resize) size(tier);
-      const seconds = time / 1000;
       if (snapshot.game !== previousGame) {
         syncEnemies(null, false);
         previousLane = snapshot.game?.lane ?? 1;
@@ -526,7 +455,8 @@ export function createThreeRenderer(T, canvas, labels) {
       buddies.sync(snapshot.game, rigs, settings.reduced);
       rigs.end();
       effects.sync(snapshot.game, snapshot.chosen, tier, settings.reduced, finale, SHATTER, lastBossZ);
-      aim(activeTime, snapshot, settings);
+      const cameraMode = frameCamera(camera, aspect, snapshot, settings, finale);
+      if (canvas.dataset.camera !== cameraMode) canvas.dataset.camera = cameraMode;
       overlay.sync(snapshot, camera);
       const started = performance.now();
       renderer.render(scene, camera);
