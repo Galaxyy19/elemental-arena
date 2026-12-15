@@ -1,0 +1,66 @@
+/* Laptops and desktops: the page is one screen tall and the arena takes every pixel the
+   header, meters and action row leave free. The 3D camera reframes from the canvas
+   aspect (src/three/camera-rig.js); Classic 2D keeps its 960×500 field and letterboxes.
+   Phones and short landscape screens keep their own layouts in styles.css. */
+@media (min-width: 900px) and (min-height: 501px) and (orientation: landscape) {
+  main {
+    --pad-top: max(10px, env(safe-area-inset-top));
+    --pad-bottom: max(12px, env(safe-area-inset-bottom));
+    max-width: none;
+    padding-top: var(--pad-top);
+    padding-bottom: var(--pad-bottom);
+  }
+  .game-screen {
+    /* At least one screen tall: the flexible stage row soaks up the free height. On very
+       short windows (high browser zoom) the page scrolls instead of squashing the HUD. */
+    min-height: calc(100vh - var(--pad-top) - var(--pad-bottom));
+    min-height: calc(100dvh - var(--pad-top) - var(--pad-bottom));
+    /* Fixed rows so hidden pieces collapse and the stage always owns the flexible row. */
+    grid-template-rows: auto auto auto auto minmax(var(--stage-min, 260px), 1fr) auto auto;
+  }
+  .game-screen > :is(header, .graphics) { grid-row: 1; }
+  .game-screen > :is(.hud, .versus-hud) { grid-row: 2; }
+  .game-screen > .runbar { grid-row: 3; }
+  .game-screen > .motion-strip { grid-row: 4; }
+  .game-screen > .stage { grid-row: 5; }
+  .game-screen > :is(.controls, .versus-controls) { grid-row: 6; }
+  .game-screen > .hint { grid-row: 7; }
+
+  .stage {
+    justify-self: center;
+    width: 100%;
+    min-height: 0;
+  }
+  /* Classic 2D draws a fixed 960×500 field: hold that shape and centre it. */
+  .stage[data-renderer="2d"] { width: auto; max-width: 100%; aspect-ratio: 960 / 500; }
+  .stage > canvas:is(#arena, #arena3d) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    aspect-ratio: auto;
+  }
+  #arena { object-fit: contain; }
+  main:fullscreen { max-width: none; }
+}
+@media (min-width: 900px) and (min-height: 501px) and (max-height: 640px) and (orientation: landscape) {
+  .game-screen { --stage-min: 215px; }
+  .game-screen > header { margin-bottom: 6px; }
+  .runbar { margin: 4px 0; }
+  .hint { margin-block: 4px 0; }
+}
+
+/* Big, high-resolution displays: text-sized interface grows with the screen so menus,
+   the Spirit Shop and the header stay readable. HUD and action buttons already scale
+   in interface.css; the arena itself is the canvas above. */
+@media (min-width: 1600px) and (min-height: 1100px) and (orientation: landscape) { :root { --ui-zoom: 1.25; } }
+@media (min-width: 2200px) and (min-height: 1380px) and (orientation: landscape) { :root { --ui-zoom: 1.5; } }
+@media (min-width: 3000px) and (min-height: 1900px) and (orientation: landscape) { :root { --ui-zoom: 2; --bar-zoom: 1.35; } }
+.game-screen > :is(header, .graphics, .runbar, .motion-strip, .hint, .versus-hud, .versus-controls),
+.stage > .overlay > :not(canvas) {
+  zoom: var(--ui-zoom, 1);
+}
+/* The combat meters and action row grow with the viewport width up to a cap
+   (interface.css); past 4K they get a gentler boost. */
+.game-screen > :is(.hud, .controls) { zoom: var(--bar-zoom, 1); }

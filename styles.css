@@ -375,10 +375,9 @@ canvas {
     margin-bottom: 5px;
   }
 }
-@media(prefers-reduced-motion:reduce) {
-  .fill {
-    transition: none;
-  }
+/* Follows the in-game Reduced motion setting, not the operating system. */
+:root[data-reduced-motion] .fill {
+  transition: none;
 }
 .mode {
   display: flex;

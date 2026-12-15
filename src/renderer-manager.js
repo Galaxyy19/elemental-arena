@@ -1,10 +1,10 @@
 import { $ } from './shared.js';
-import { createCanvasRenderer } from './render.js';
-import { createElementalMenu } from './elemental-menu.js?v=0.5.3';
+import { createCanvasRenderer } from './render.js?v=0.5.4';
+import { createElementalMenu } from './elemental-menu.js?v=0.5.4';
 import { waveSpirits } from './rules.js';
 import { BOSS_DIFFICULTIES } from './boss.js';
 import { GRAPHICS_PROFILES } from './graphics-quality.js';
-import { readGraphicsPreferences, reducedMotionOverride, saveGraphicsPreferences } from './graphics-preferences.js';
+import { applyReducedMotion, readGraphicsPreferences, reducedMotionOverride, resolveReducedMotion, saveGraphicsPreferences } from './graphics-preferences.js?v=0.5.4';
 
 export const THREE_URL = 'https://unpkg.com/three@0.170.0/build/three.module.min.js';
 const COMBO_POP = [{ transform: 'scale(1.35)' }, { transform: 'scale(1)' }];
@@ -39,7 +39,7 @@ export function createRendererManager({ deferStart = false } = {}) {
   let settings = {
     mode: ['2d', '3d'].includes(saved.mode) ? saved.mode : '3d',
     quality: saved.quality === 'auto' || Object.hasOwn(GRAPHICS_PROFILES, saved.quality) ? saved.quality : 'auto',
-    reduced: motionOverride ?? reducedMotion.matches,
+    reduced: resolveReducedMotion(saved),
     shake: saved.shake !== false
   };
   let versus = false, singleMode = '2d', singleMessage = '';
@@ -51,7 +51,11 @@ export function createRendererManager({ deferStart = false } = {}) {
   function syncMotion() {
     reduce.checked = settings.reduced;
     stage.toggleAttribute('data-reduced', settings.reduced);
+    applyReducedMotion(settings.reduced);
     if (enableAnimations) enableAnimations.hidden = !settings.reduced;
+    // The system preference is a hint only: point to the in-game setting, never apply it.
+    const hint = $('reducedMotionHint');
+    if (hint) hint.hidden = settings.reduced || motionOverride !== undefined || !reducedMotion.matches;
   }
 
   function configure() {
@@ -66,14 +70,9 @@ export function createRendererManager({ deferStart = false } = {}) {
     saveGraphicsPreferences({ ...settings, reduced: motionOverride });
   }
 
-  function updateDeviceMotion() {
-    if (motionOverride !== undefined) return;
-    settings = { ...settings, reduced: reducedMotion.matches };
-    syncMotion();
-  }
-
-  if (reducedMotion.addEventListener) reducedMotion.addEventListener('change', updateDeviceMotion);
-  else reducedMotion.addListener?.(updateDeviceMotion);
+  // A system change only updates the hint; it never switches animations off.
+  if (reducedMotion.addEventListener) reducedMotion.addEventListener('change', syncMotion);
+  else reducedMotion.addListener?.(syncMotion);
 
   function show(mode, message = '') {
     singleMode = mode;

@@ -1,4 +1,4 @@
-# Cross-platform optimization, v0.5.2
+# Cross-platform optimization, v0.5.2–v0.5.4
 
 ## Chrome findings
 
@@ -7,7 +7,7 @@
 | Boss phase-one reveal at 1366 × 768 with callbacks every 100 ms took 8,438 ms in Chromium. | The main loop kept at most 50 ms of a frame. The same discarded time slowed cooldowns, projectiles, companions, effects, and combat cinematics. | Single-player uses 60 Hz steps with at most 250 ms of catch-up. HUD updates once after the batch. The explicit single-step simulation entry point remains available. Visibility changes reset the frame clock. The same probe completed in 4,020 ms. The first Google Chrome 159 run measured 4,084 and 4,452 ms for the two reveals. A later run under concurrent test load measured 4,712 and 4,937 ms. |
 | The attack pose could disappear on a slow frame, particularly for Lightning. | The pose depended on whether a live projectile existed when the renderer finally drew. | Record the cast at launch and give that pose its own short animation envelope. Damage and impact timing remain in combat rules. |
 | A reveal switched zoom at the first and last moving sample. Rapid resize across aspect thresholds could snap the gameplay angle. | The camera treated the existence of a cinematic sample as a zoom switch and used fixed aspect buckets. | Rebuild gameplay framing each draw, blend in the cinematic position and zoom, and interpolate across aspect thresholds. An interrupted or ended sequence restores gameplay framing. |
-| Saved Reduced Motion and the system setting gave different results across the opening, combat particles, and title overlays. | Presentation code read the system preference independently and some CSS overrode the in-game choice. | Use the system preference as the initial value and apply the game setting consistently. Steady boss reveals retain the form, atmosphere, and text. |
+| Saved Reduced Motion and the system setting gave different results across the opening, combat particles, and title overlays. | Presentation code read the system preference independently and some CSS overrode the in-game choice. | Apply the game setting consistently (v0.5.4 stops using the system preference as the initial value; see below). Steady boss reveals retain the form, atmosphere, and text. |
 | On a short landscape laptop, the arena could push combat buttons below the fold. Classic 2D Versus could stretch when the surface aspect changed. | The responsive width budget did not account for the HUD and controls, and the Canvas fallback used `object-fit: fill` in landscape. | Budget the playfield width against viewport height, preserve the Classic 2D aspect, and respect safe-area margins. |
 
 The first four rows concern the game camera and animation system. The physical webcam has its own startup, tracking, and interruption path. Previous WebKit runs reproduced a live capture stream with no video dimensions after a restart. Shared-camera teardown now replaces the detached video node between sessions. A five-second playback deadline also recovers from a stream that opens with no usable video. The device picker shows named cameras after permission when the browser exposes multiple inputs. It applies to single-player and shared-camera Versus and keeps device names and IDs on the machine.
@@ -69,3 +69,25 @@ Auto targets a sustained frame budget with hysteresis. Tracking keeps essential 
 ## GitHub Pages and version checks
 
 The public Pages HTML and JavaScript responses included `Cache-Control: max-age=600` and ETags. v0.5.2 versions the HTML’s entry script and styles and reports the entry-module version in Graphics and diagnostics. Nested modules still use normal Pages caching. If the site briefly shows mixed behavior after deployment, reload after the edge cache expires and compare the Graphics version. No build system, service worker, or backend is required.
+
+## v0.5.4 — laptop and desktop screens
+
+| Finding | Cause | Change |
+| --- | --- | --- |
+| On a Windows laptop, the intro, animated menu and arena stayed still until **Enable animations** was clicked. | With no saved choice, Reduced Motion defaulted to the operating system's `prefers-reduced-motion`. Windows reports *reduce* when **Animation effects** is off, and some battery-saver, remote-desktop and managed setups turn it off too. One stylesheet rule also followed the system setting directly. | Animations start on. Only the in-game **Reduced motion** checkbox turns them off, and that choice persists. The system preference now only shows a hint in Graphics. Quality, renderer and camera-shake changes never save a motion preference. |
+| The game used under half of a 1366 × 768 laptop screen, and the action row fell below the fold. | `main` was capped at a width computed from `(100vh − 250px) × 1.92`. The canvas kept a 960 × 500 aspect ratio, so the HUD and controls (about 290 px tall) did not fit in the reserved 250 px. The main menu kept the same small box even though it hides the HUD. | On landscape screens at least 900 × 501 CSS px, the game screen is one viewport tall and the stage takes the flexible grid row (`desktop.css`). The 3D canvas fills the stage. The renderer already sizes its buffer from the canvas, and `camera-rig.js` reframes from the aspect, so nothing stretches. Classic 2D keeps 960 × 500 and centres. Fullscreen no longer caps width. On very large displays, text-sized interface elements grow with `zoom`. Phone and short-landscape layouts are unchanged. |
+
+Arena share of the viewport in Chrome (3D, Low quality):
+
+| Viewport | Menu before → after | Combat before → after |
+| --- | --- | --- |
+| 1280 × 720 | 45% → 87% | 45% → 58% |
+| 1366 × 768 | 48% → 88% | 48% → 61% |
+| 1440 × 900 | 59% → 89% | 59% → 66% |
+| 1920 × 1080 | 53% → 91% | 53% → 70% |
+| 2560 × 1440 | 62% → 92% | 62% → 73% |
+| 3440 × 1440 | 46% → 92% | 46% → 73% |
+| 3840 × 2160 | 62% → 93% | 62% → 79% |
+| 390 × 844, 844 × 390 | unchanged | unchanged |
+
+On ultrawide screens, the 3D camera keeps its vertical framing and shows more of the colosseum at the sides, so gameplay is never cropped. These measurements use software WebGL in headless Chrome. Physical laptops, high-DPI monitors and iPhone still need checking.

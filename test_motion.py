@@ -129,13 +129,25 @@ def verify_opening(browser, base):
     expect(page.locator('#opening')).to_be_hidden()
     page.close()
 
+    # A system reduced-motion setting no longer freezes the intro: animations start on.
     page = browser.new_page(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True,
                             reduced_motion='reduce')
     page.goto(base)
     expect(page.locator('#openingTitle')).to_be_visible()
-    assert page.evaluate("getComputedStyle(document.querySelector('.opening-type')).animationName") == 'none'
+    page.wait_for_function("getComputedStyle(document.querySelector('.opening-type')).animationName === 'opening-type'")
+    expect(page.locator('#opening')).not_to_have_attribute('data-reduced', '')
     page.locator('#skipOpening').tap()
     expect(page.locator('#opening')).to_be_hidden()
+    expect(page.locator('#bossMode')).to_be_visible()
+    page.close()
+
+    # Only the explicit in-game choice calms the intro.
+    page = browser.new_page(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True)
+    page.add_init_script("localStorage.setItem('elementalArenaGraphics', JSON.stringify({reduced: true}))")
+    page.goto(base)
+    expect(page.locator('#openingTitle')).to_be_visible()
+    assert page.evaluate("getComputedStyle(document.querySelector('.opening-type')).animationName") == 'none'
+    page.locator('#skipOpening').tap()
     expect(page.locator('#bossMode')).to_be_visible()
     page.close()
 
@@ -199,38 +211,64 @@ def verify_desktop_opening_and_background(browser, base):
 
 
 def verify_desktop_motion_preference(browser, base):
+    """Animations start on by default, even when the system asks for reduced motion.
+    Only the in-game Reduced motion choice turns them off, and that choice persists."""
     page = browser.new_page(viewport={'width': 1366, 'height': 768}, reduced_motion='reduce')
     page.add_init_script("""if (!localStorage.getItem('elementalArenaGraphics')) {
       localStorage.setItem('elementalArenaGraphics', JSON.stringify({mode:'2d'}));
     }""")
     page.goto(base)
-    expect(page.locator('#opening')).to_have_attribute('data-reduced', '')
+    # 1. Default: animated intro and menu, no Enable animations button, a hint in Graphics.
+    expect(page.locator('#opening')).not_to_have_attribute('data-reduced', '')
+    page.wait_for_function("getComputedStyle(document.querySelector('.opening-type')).animationName === 'opening-type'")
     page.locator('#skipOpening').click()
-    expect(page.locator('#enableMenuMotion')).to_be_visible()
+    expect(page.locator('#enableMenuMotion')).to_be_hidden()
+    expect_background_moves(page)
     page.locator('.graphics summary').click()
+    expect(page.locator('#reduceVisualMotion')).not_to_be_checked()
+    expect(page.locator('#reducedMotionHint')).to_be_visible()
+
+    # 2. Unrelated graphics settings never save or apply a motion preference.
     page.locator('#graphicsQuality').select_option('low')
+    page.locator('#cameraShake').uncheck()
     assert page.evaluate("!Object.hasOwn(JSON.parse(localStorage.elementalArenaGraphics), 'reduced')")
+    expect_background_moves(page)
+    assert not page.evaluate("document.documentElement.hasAttribute('data-reduced-motion')")
+
+    # 3. A system change never switches animations off either.
     page.emulate_media(reduced_motion='no-preference')
+    expect(page.locator('#reducedMotionHint')).to_be_hidden()
+    page.emulate_media(reduced_motion='reduce')
     expect(page.locator('#reduceVisualMotion')).not_to_be_checked()
     expect_background_moves(page)
-    page.locator('#replayOpening').click()
-    page.wait_for_function("getComputedStyle(document.querySelector('.opening-type')).animationName === 'opening-type'")
-    page.keyboard.press('Escape')
-    expect(page.locator('#opening')).to_be_hidden()
-    expect(page.locator('#wavesMode')).to_be_focused()
 
-    page.emulate_media(reduced_motion='reduce')
+    # 4. The explicit choice calms everything, persists across reloads, and can be undone.
+    page.locator('#reduceVisualMotion').check()
+    assert page.evaluate("JSON.parse(localStorage.elementalArenaGraphics).reduced === true")
+    assert page.evaluate("document.documentElement.hasAttribute('data-reduced-motion')")
+    expect(page.locator('#enableMenuMotion')).to_be_visible()
+    page.reload()
+    expect(page.locator('#opening')).to_have_attribute('data-reduced', '')
+    page.locator('#skipOpening').click()
     expect(page.locator('#enableMenuMotion')).to_be_visible()
     page.locator('#enableMenuMotion').click()
     expect(page.locator('#opening')).not_to_have_attribute('data-reduced', '')
     page.locator('#skipOpening').click()
     expect_background_moves(page)
     assert page.evaluate("JSON.parse(localStorage.elementalArenaGraphics).reduced === false")
-    page.reload()
-    expect(page.locator('#opening')).to_be_visible()
+
+    # 5. Replay intro still works, and a fresh session keeps the animated default.
+    page.locator('.graphics summary').click()
+    page.locator('#replayOpening').click()
     page.wait_for_function("getComputedStyle(document.querySelector('.opening-type')).animationName === 'opening-type'")
-    expect(page.locator('#opening')).not_to_have_attribute('data-reduced', '')
+    page.keyboard.press('Escape')
+    expect(page.locator('#opening')).to_be_hidden()
+    expect(page.locator('#wavesMode')).to_be_focused()
     page.close()
+    fresh = browser.new_page(viewport={'width': 1366, 'height': 768}, reduced_motion='reduce')
+    fresh.goto(base)
+    fresh.wait_for_function("getComputedStyle(document.querySelector('.opening-type')).animationName === 'opening-type'")
+    fresh.close()
 
 
 def set_pose(page, name):
@@ -1096,8 +1134,9 @@ def verify_spirit_buddies(browser, base):
       const {getGameState, update} = await import('/src/game.js');
       window.inspectGame = getGameState;
       const {game} = getGameState();
-      Object.assign(game, {wave: 15, bossWave: true, spawnLeft: 0, breakTimer: .001});
-      update(.01);
+      // The live frame loop may have spawned the first enemy since the previous step.
+      Object.assign(game, {wave: 15, bossWave: true, spawnLeft: 0, breakTimer: .001, enemies: [], shots: []});
+      update(1 / 60);  // one fixed simulation step (frame-clock.js)
     }""")
     page.locator('[data-buddy=moonjelly]').tap()
     wait_game(page, "game.buddy === 'moonjelly'")
@@ -1218,8 +1257,9 @@ def verify_buddy_upgrades(browser, base):
 
 
 def verify_boss_reward_layout(browser, base):
-    page = browser.new_page(viewport={'width': 844, 'height': 390}, is_mobile=True, has_touch=True,
-                            reduced_motion='reduce')
+    page = browser.new_page(viewport={'width': 844, 'height': 390}, is_mobile=True, has_touch=True)
+    # Layout check only: keep the screens still with the in-game setting.
+    page.add_init_script("localStorage.setItem('elementalArenaGraphics', JSON.stringify({reduced: true}))")
     open_game(page, base)
     page.locator('#bossMode').tap()
     for width, height in ((844, 390), (568, 320), (390, 844)):

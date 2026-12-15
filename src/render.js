@@ -11,7 +11,6 @@ import { createVersusPainter } from './versus-render.js';
 export function createCanvasRenderer(canvas) {
   let ctx = canvas.getContext('2d');
   const { width: W, height: H } = canvas;
-  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const arenas = new Map();
   let lastState, lastGame, lastTime, lastChoice, lastReduced;
   function ellipse(x, y, rx, ry, fill, stroke) {
@@ -808,7 +807,7 @@ export function createCanvasRenderer(canvas) {
       lastState = undefined;
     }
     if (snapshot.state === 'mode') return;
-    const reduced = settings?.reduced ?? reducedMotion.matches;
+    const reduced = settings?.reduced ?? false;
     if (snapshot.versus) {
       lastState = 'versus';
       drawVersus(time, snapshot.versus, reduced);

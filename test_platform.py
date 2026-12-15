@@ -71,7 +71,7 @@ def layouts(browser, base, engine):
         page.locator('#showPerformance').check()
         expect(page.locator('#performanceReadout')).to_contain_text('Classic 2D')
         expect(page.locator('#performanceReadout')).to_contain_text('DPR 2')
-        expect(page.locator('#performanceReadout')).to_contain_text('v0.5.3')
+        expect(page.locator('#performanceReadout')).to_contain_text('v0.5.4')
         page.locator('#closePerformance').click()
         expect(page.locator('#performanceOverlay')).to_be_hidden()
         if page.locator('#fullscreen').is_visible():
@@ -88,6 +88,86 @@ def layouts(browser, base, engine):
             session.send('Emulation.setPageScaleFactor', {'pageScaleFactor': 1})
         assert not errors, errors
     print(f'{engine}: {len(VIEWPORTS)} viewports, DPR 2, live resizing, shop, diagnostics and supported fullscreen passed.', flush=True)
+
+
+DESKTOP = ((1280, 720), (1366, 768), (1440, 900), (1920, 1080), (2560, 1440), (3440, 1440), (3840, 2160))
+LAYOUT_PROBE = """() => {
+  const box = node => node.getBoundingClientRect();
+  const stage = box(document.querySelector('.stage'));
+  const screen = box(document.querySelector('.game-screen'));
+  const canvas = document.querySelector('#arena3d:not([hidden])') || document.querySelector('#arena');
+  const controls = document.querySelector('.game-screen > .controls');
+  return {
+    vw: innerWidth, vh: innerHeight, share: stage.width * stage.height / (innerWidth * innerHeight),
+    stageAspect: stage.width / stage.height, stageLeft: stage.left, stageRight: stage.right,
+    screenBottom: screen.bottom, canvasW: canvas.clientWidth, canvasH: canvas.clientHeight,
+    bufferAspect: canvas.width / canvas.height,
+    controlsBottom: controls.getClientRects().length ? box(controls).bottom : 0,
+  };
+}"""
+
+
+def desktop_fill(browser, base):
+    """Laptop and desktop screens: the game is one screen tall and the arena fills it."""
+    with browser.new_context(viewport={'width': 1366, 'height': 768}) as context:
+        configure(context)
+        page = context.new_page()
+        errors = []
+        page.on('pageerror', lambda error: errors.append(str(error)))
+        open_with(page, base, '3d')
+        wait_renderer(page, '3d')
+        for width, height in DESKTOP:
+            page.set_viewport_size({'width': width, 'height': height})
+            page.wait_for_function('document.querySelector(".stage").getBoundingClientRect().width > innerWidth * .9')
+            box = page.evaluate(LAYOUT_PROBE)
+            assert box['share'] > .8, ('menu', box)
+            assert box['screenBottom'] <= height + 1, ('menu', box)
+        page.locator('#bossMode').click()
+        page.locator('#leaveShop').click()
+        page.evaluate("async () => { window.inspectGame = (await import('/src/game.js')).getGameState; }")
+        page.locator('#pause').click()
+        for width, height in DESKTOP + ((1366, 768),):
+            page.set_viewport_size({'width': width, 'height': height})
+            # The drawing buffer and camera follow the canvas: same shape, no stretching.
+            page.wait_for_function("""() => {
+              const canvas = document.querySelector('#arena3d');
+              return Math.abs(canvas.width / canvas.height - canvas.clientWidth / canvas.clientHeight) < .035;
+            }""")
+            box = page.evaluate(LAYOUT_PROBE)
+            assert box['share'] > .55, ('boss', box)
+            assert box['screenBottom'] <= height + 1 and box['controlsBottom'] <= height + 1, ('boss', box)
+            assert box['stageLeft'] >= 0 and box['stageRight'] <= width, ('boss', box)
+            verify_fit(page, '.hud .stat, header button, .controls button:not([hidden])')
+            expect(page.locator('.controls .cast')).to_be_in_viewport(ratio=1)
+        # Fullscreen gives the arena the whole display width.
+        if page.locator('#fullscreen').is_visible():
+            page.locator('#fullscreen').click()
+            page.wait_for_function('document.fullscreenElement === document.querySelector("main")')
+            page.wait_for_function('document.querySelector(".stage").getBoundingClientRect().width > innerWidth - 60')
+            page.locator('#fullscreen').click()
+            page.wait_for_function('!document.fullscreenElement')
+
+        # Classic 2D keeps its 960×500 field, centred, never stretched.
+        page.locator('.graphics summary').click()
+        page.locator('#rendererChoice').select_option('2d')
+        page.locator('.graphics summary').click()
+        for width, height in ((1366, 768), (3440, 1440)):
+            page.set_viewport_size({'width': width, 'height': height})
+            box = page.evaluate(LAYOUT_PROBE)
+            assert abs(box['stageAspect'] - 1.92) < .02, ('2d', box)
+            assert abs(box['stageLeft'] - (width - box['stageRight'])) < 2, ('2d', box)
+            assert box['screenBottom'] <= height + 1, ('2d', box)
+        assert not errors, errors
+
+    # Phones keep their own layouts: no viewport-height lock in portrait.
+    with browser.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=3,
+                             is_mobile=True, has_touch=True) as context:
+        page = context.new_page()
+        open_with(page, base, '2d')
+        assert page.evaluate("getComputedStyle(document.querySelector('main')).maxWidth") != 'none'
+        assert page.evaluate("getComputedStyle(document.querySelector('.game-screen')).gridTemplateRows").count(' ') < 6
+    print(f'Chromium: arena fills {len(DESKTOP)} desktop viewports, 3D buffer tracks resizes, '
+          'fullscreen, Classic 2D letterbox and phone layouts passed.', flush=True)
 
 
 def throttled_cinematics(browser, base):
@@ -259,6 +339,7 @@ def main():
         browser = getattr(p, engine).launch(**options)
         layouts(browser, base, engine)
         if engine == 'chromium' and not os.environ.get('PLATFORM_LAYOUT_ONLY'):
+            desktop_fill(browser, base)
             throttled_cinematics(browser, base)
             three_layouts(browser, base)
             stress_combat(browser, base)
