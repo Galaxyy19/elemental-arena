@@ -1,4 +1,4 @@
-# Elemental Arena v0.5.2 — Cross-platform optimization
+# Elemental Arena v0.5.3 — Opening and menu animation fix
 
 A three-lane elemental combat game with optional camera motion controls and interchangeable Three.js and Canvas 2D graphics. Publish the repository root with `index.html`, its stylesheets, `src/`, and `assets/` together. No build step. The existing local high score storage keys are unchanged.
 
@@ -6,7 +6,7 @@ The 3D Colosseum features layered, weathered armor, carved stone archways, and a
 
 ## Choose a mode
 
-The game opens with a 4.2-second Colosseum title sequence. Select **Skip intro** or press Escape to go straight to the main menu. Reduced Motion shows a still title card.
+The game opens with a 4.2-second Colosseum title sequence. Select **Skip intro** or press Escape to go straight to the main menu. Play it again from **Graphics → Replay intro**. The game uses the device motion preference until you change **Reduced motion** in Graphics. If motion is reduced, **Enable animations** on the main menu restores the animated background and replays the intro.
 
 - **Waves** is the survival run. Choose an element and earn Spirits as you clear waves.
 - **Boss Battle** is a duel with the **Rift Colossus**. Choose an element and difficulty, then spend up to **150 Spirits** on the normal blessings, special ranks, and companion ranks. You can also pick one free blend and one free spirit buddy. **View stats** shows the build, **Reset build** restores the budget, and **Fight boss** starts the duel. **Rematch** reuses the build after the fight, and **Edit build** lets you adjust it.
