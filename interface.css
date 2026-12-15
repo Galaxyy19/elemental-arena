@@ -728,3 +728,31 @@ main:fullscreen {
   .enemy-name { font-size: clamp(10px, .75vw, 22px); }
   .controls small { font-size: clamp(11px, .55vw, 18px); }
 }
+
+#enableMenuMotion:not([hidden]) {
+  position: absolute;
+  inset: 8px 8px auto auto;
+  z-index: 2;
+  min-height: 44px;
+  padding: 6px 10px;
+  font-size: .8rem;
+}
+
+.mode-menu > canvas[hidden] { display: none; }
+.mode-menu:has(> canvas[hidden])::before {
+  content: '';
+  position: absolute;
+  inset: -9%;
+  background:
+    radial-gradient(ellipse at 69% 29%, #963c33aa, transparent 33%),
+    radial-gradient(ellipse at 84% 65%, #594387aa, transparent 32%),
+    radial-gradient(ellipse at 58% 67%, #39716c99, transparent 35%);
+  pointer-events: none;
+}
+.stage:not([data-reduced]) .mode-menu:has(> canvas[hidden])::before {
+  animation: elemental-backdrop 8s ease-in-out infinite alternate;
+}
+@keyframes elemental-backdrop {
+  from { transform: translate(-1%, -1%) scale(1); }
+  to { transform: translate(2%, 1%) scale(1.09); }
+}

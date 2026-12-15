@@ -1,22 +1,24 @@
 import { $ } from './shared.js';
 import { createCanvasRenderer } from './render.js';
-import { createElementalMenu } from './elemental-menu.js';
+import { createElementalMenu } from './elemental-menu.js?v=0.5.3';
 import { waveSpirits } from './rules.js';
 import { BOSS_DIFFICULTIES } from './boss.js';
 import { GRAPHICS_PROFILES } from './graphics-quality.js';
+import { readGraphicsPreferences, reducedMotionOverride, saveGraphicsPreferences } from './graphics-preferences.js';
 
 export const THREE_URL = 'https://unpkg.com/three@0.170.0/build/three.module.min.js';
 const COMBO_POP = [{ transform: 'scale(1.35)' }, { transform: 'scale(1)' }];
 const BANNER_POP = [{ transform: 'translate(-50%, -50%) scaleX(.2)' }, { transform: 'translate(-50%, -50%) scaleX(1)' }];
 const BANNER_TITLE = [{ transform: 'scaleX(1.25)', opacity: 0 }, { transform: 'scaleX(1)', opacity: 1 }];
 
-export function createRendererManager() {
+export function createRendererManager({ deferStart = false } = {}) {
   const canvas2d = $('arena');
   const stage = canvas2d.parentElement;
   const labels = $('combatLabels');
   const select = $('rendererChoice');
   const quality = $('graphicsQuality');
   const reduce = $('reduceVisualMotion');
+  const enableAnimations = $('enableMenuMotion');
   const shake = $('cameraShake');
   const fallback = createCanvasRenderer(canvas2d);
   const menuArt = createElementalMenu($('elementalMenuArt'));
@@ -28,38 +30,50 @@ export function createRendererManager() {
   let shownCombo = 0, bannerKey = '', bannerOpacity = '';
   let comboPop, bannerPop, titlePop;
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-  let stageReduced;
-  let active = fallback;
+  let active = fallback, started = false;
   let canvas = $('arena3d');
   let request = 0;
   let removeLossListener;
-  let settings = read();
+  const saved = readGraphicsPreferences();
+  let motionOverride = reducedMotionOverride(saved);
+  let settings = {
+    mode: ['2d', '3d'].includes(saved.mode) ? saved.mode : '3d',
+    quality: saved.quality === 'auto' || Object.hasOwn(GRAPHICS_PROFILES, saved.quality) ? saved.quality : 'auto',
+    reduced: motionOverride ?? reducedMotion.matches,
+    shake: saved.shake !== false
+  };
   let versus = false, singleMode = '2d', singleMessage = '';
-  stage.toggleAttribute('data-reduced', settings.reduced);
   select.value = settings.mode;
   quality.value = settings.quality;
-  reduce.checked = settings.reduced;
   shake.checked = settings.shake;
+  syncMotion();
 
-  function read() {
-    const defaults = {
-      mode: '3d', quality: 'auto',
-      reduced: reducedMotion.matches, shake: true
-    };
-    try {
-      const saved = JSON.parse(localStorage.getItem('elementalArenaGraphics')) ?? {};
-      if (['2d', '3d'].includes(saved.mode)) defaults.mode = saved.mode;
-      if (saved.quality === 'auto' || Object.hasOwn(GRAPHICS_PROFILES, saved.quality)) defaults.quality = saved.quality;
-      if (typeof saved.reduced === 'boolean') defaults.reduced = saved.reduced;
-      if (typeof saved.shake === 'boolean') defaults.shake = saved.shake;
-    } catch { /* Storage is optional. */ }
-    return defaults;
+  function syncMotion() {
+    reduce.checked = settings.reduced;
+    stage.toggleAttribute('data-reduced', settings.reduced);
+    if (enableAnimations) enableAnimations.hidden = !settings.reduced;
   }
 
   function configure() {
-    settings = { mode: select.value, quality: quality.value, reduced: reduce.checked, shake: shake.checked };
-    try { localStorage.setItem('elementalArenaGraphics', JSON.stringify(settings)); } catch { /* Storage is optional. */ }
+    settings = { mode: select.value, quality: quality.value, reduced: settings.reduced, shake: shake.checked };
+    saveGraphicsPreferences({ ...settings, reduced: motionOverride });
   }
+
+  function setReducedMotion(value) {
+    motionOverride = value;
+    settings = { ...settings, reduced: value };
+    syncMotion();
+    saveGraphicsPreferences({ ...settings, reduced: motionOverride });
+  }
+
+  function updateDeviceMotion() {
+    if (motionOverride !== undefined) return;
+    settings = { ...settings, reduced: reducedMotion.matches };
+    syncMotion();
+  }
+
+  if (reducedMotion.addEventListener) reducedMotion.addEventListener('change', updateDeviceMotion);
+  else reducedMotion.addListener?.(updateDeviceMotion);
 
   function show(mode, message = '') {
     singleMode = mode;
@@ -114,10 +128,21 @@ export function createRendererManager() {
     }
   }
 
-  select.addEventListener('change', () => { configure(); void switchTo(select.value); });
-  for (const input of [quality, reduce, shake]) input.addEventListener('change', configure);
+  select.addEventListener('change', () => {
+    started = true;
+    configure();
+    void switchTo(select.value);
+  });
+  for (const input of [quality, shake]) input.addEventListener('change', configure);
+  reduce.addEventListener('change', () => setReducedMotion(reduce.checked));
   show('2d');
-  void switchTo(settings.mode);
+  if (!deferStart) start();
+
+  function start() {
+    if (started) return;
+    started = true;
+    void switchTo(settings.mode);
+  }
 
   // Renderer-independent screen-edge feedback, shared by 3D and Classic 2D.
   function edgeFeedback(time, { state, game }) {
@@ -202,14 +227,16 @@ export function createRendererManager() {
 
   return {
     get reduced() { return settings.reduced; },
+    enableMotion() { setReducedMotion(false); },
+    start,
     render(time, snapshot, motionActive) {
       const duel = Boolean(snapshot.versus);
       if (duel !== versus) {
         versus = duel;
         show(singleMode, singleMessage);
       }
-      menuArt(time, snapshot.state === 'mode', settings.reduced, snapshot.chosen);
-      if (stageReduced !== settings.reduced) stage.toggleAttribute('data-reduced', stageReduced = settings.reduced);
+      const menuTime = snapshot.presentationTime === undefined ? time : snapshot.presentationTime * 1000;
+      menuArt(menuTime, snapshot.state === 'mode', settings.reduced, snapshot.chosen);
       edgeFeedback(time, snapshot);
       comboFeedback(snapshot);
       bannerFeedback(snapshot);

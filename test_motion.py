@@ -140,6 +140,99 @@ def verify_opening(browser, base):
     page.close()
 
 
+
+def wait_menu_paint(page):
+    page.wait_for_function("document.querySelector('#elementalMenuArt').width > 300")
+
+
+def expect_background_moves(page):
+    wait_menu_paint(page)
+    art = page.locator('#elementalMenuArt')
+    before = art.evaluate('canvas => canvas.toDataURL()')
+    page.wait_for_function("before => document.querySelector('#elementalMenuArt').toDataURL() !== before",
+                           arg=before, polling=100)
+
+
+def verify_desktop_opening_and_background(browser, base):
+    page = browser.new_page(viewport={'width': 1366, 'height': 768}, reduced_motion='no-preference')
+    errors = []
+    page.on('pageerror', lambda error: errors.append(str(error)))
+    page.route('https://unpkg.com/three@*/build/three.module.min.js', lambda route: route.fulfill(
+        status=200, content_type='text/javascript', headers={'Access-Control-Allow-Origin': '*'},
+        body='export {};'))
+    page.add_init_script("""const originalContext = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function(kind, ...args) {
+        if (kind === 'webgl2') {
+          window.gpuStart = {
+            opening: document.querySelector('#opening').open,
+            menuPainted: document.querySelector('#elementalMenuArt').width > 300
+          };
+          const deadline = performance.now() + 600;
+          while (performance.now() < deadline) {}
+          return null;
+        }
+        return originalContext.call(this, kind, ...args);
+      };""")
+    page.goto(base)
+    page.wait_for_function("getComputedStyle(document.querySelector('.opening-sky')).animationName === 'opening-sky'")
+    before = page.locator('.opening-sky').evaluate('node => getComputedStyle(node).transform')
+    page.wait_for_function("before => getComputedStyle(document.querySelector('.opening-sky')).transform !== before",
+                           arg=before)
+    assert page.evaluate('window.gpuStart === undefined')
+    page.locator('#skipOpening').click()
+    expect(page.locator('#opening')).to_be_hidden()
+    page.wait_for_function('window.gpuStart')
+    assert page.evaluate('!gpuStart.opening && gpuStart.menuPainted')
+    expect(page.locator('#graphicsSummary')).to_have_text('· 2D')
+    expect_background_moves(page)
+
+    # A lost menu Canvas can fall back to lightweight CSS animation.
+    art = page.locator('#elementalMenuArt')
+    art.dispatch_event('contextlost')
+    expect(art).to_be_hidden()
+    assert page.locator('#modeMenu').evaluate("node => getComputedStyle(node, '::before').animationName") == 'elemental-backdrop'
+    art.dispatch_event('contextrestored')
+    expect(art).to_be_visible()
+    expect_background_moves(page)
+    assert not errors, errors
+    page.close()
+
+
+def verify_desktop_motion_preference(browser, base):
+    page = browser.new_page(viewport={'width': 1366, 'height': 768}, reduced_motion='reduce')
+    page.add_init_script("""if (!localStorage.getItem('elementalArenaGraphics')) {
+      localStorage.setItem('elementalArenaGraphics', JSON.stringify({mode:'2d'}));
+    }""")
+    page.goto(base)
+    expect(page.locator('#opening')).to_have_attribute('data-reduced', '')
+    page.locator('#skipOpening').click()
+    expect(page.locator('#enableMenuMotion')).to_be_visible()
+    page.locator('.graphics summary').click()
+    page.locator('#graphicsQuality').select_option('low')
+    assert page.evaluate("!Object.hasOwn(JSON.parse(localStorage.elementalArenaGraphics), 'reduced')")
+    page.emulate_media(reduced_motion='no-preference')
+    expect(page.locator('#reduceVisualMotion')).not_to_be_checked()
+    expect_background_moves(page)
+    page.locator('#replayOpening').click()
+    page.wait_for_function("getComputedStyle(document.querySelector('.opening-type')).animationName === 'opening-type'")
+    page.keyboard.press('Escape')
+    expect(page.locator('#opening')).to_be_hidden()
+    expect(page.locator('#wavesMode')).to_be_focused()
+
+    page.emulate_media(reduced_motion='reduce')
+    expect(page.locator('#enableMenuMotion')).to_be_visible()
+    page.locator('#enableMenuMotion').click()
+    expect(page.locator('#opening')).not_to_have_attribute('data-reduced', '')
+    page.locator('#skipOpening').click()
+    expect_background_moves(page)
+    assert page.evaluate("JSON.parse(localStorage.elementalArenaGraphics).reduced === false")
+    page.reload()
+    expect(page.locator('#opening')).to_be_visible()
+    page.wait_for_function("getComputedStyle(document.querySelector('.opening-type')).animationName === 'opening-type'")
+    expect(page.locator('#opening')).not_to_have_attribute('data-reduced', '')
+    page.close()
+
+
 def set_pose(page, name):
     page.evaluate('(name) => { window.pose = name ? makePose(name) : null; }', name)
 
@@ -1369,6 +1462,9 @@ def main():
         errors = []
         verify_opening(classic, base)
         print(f'{engine}: verify_opening passed', flush=True)
+        verify_desktop_opening_and_background(browser, base)
+        verify_desktop_motion_preference(browser, base)
+        print(f'{engine}: desktop intro, restart, menu effects and motion preference passed', flush=True)
         for scenario in (play_with_motion, verify_camera_lifecycle, verify_camera_failures,
                          verify_stall_recovery, verify_camera_frame_fallback, verify_slow_calibration, verify_named_camera_switch,
                          verify_motion_responsiveness, verify_training_room, play_with_touch):

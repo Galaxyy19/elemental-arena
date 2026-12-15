@@ -77,9 +77,17 @@ const motifs = [drawFire, drawWater, drawEarth, drawLightning];
 
 export function createElementalMenu(canvas) {
   const ctx = canvas.getContext('2d');
-  if (!ctx) return () => {};
+  if (!ctx) {
+    canvas.hidden = true;
+    return () => {};
+  }
   let dirty = true, lastPaint = -Infinity, wasVisible = false, lastReduced;
   const invalidate = () => { dirty = true; };
+  canvas.addEventListener('contextlost', () => { canvas.hidden = true; });
+  canvas.addEventListener('contextrestored', () => {
+    canvas.hidden = false;
+    invalidate();
+  });
   if (typeof ResizeObserver === 'function') new ResizeObserver(invalidate).observe(canvas);
   else addEventListener('resize', invalidate);
 
@@ -189,7 +197,7 @@ export function createElementalMenu(canvas) {
 
   let lastChosen;
   return function render(time, visible, reduced, chosen) {
-    if (!visible) { wasVisible = false; return; }
+    if (!visible || canvas.hidden) { wasVisible = false; return; }
     const still = reduced === lastReduced && chosen === lastChosen && wasVisible && !dirty;
     if (still && (reduced || time - lastPaint < 1000 / 28)) return;
     if (dirty || !wasVisible) {
