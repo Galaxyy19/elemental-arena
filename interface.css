@@ -658,7 +658,7 @@ button.skill-row:disabled { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { #upgrade .skill-row.shop-bought { animation: none; } }
 
 /* Local Versus 3D: team tags over each fighter with the latest callout. */
-.combat-label.duel-tag {
+.combat-label.duel-tag:not([hidden]) {
   display: grid; justify-items: center; gap: 2px; pointer-events: none; transform-origin: 50% 100%;
 }
 .duel-tag strong {
