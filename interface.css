@@ -730,9 +730,12 @@ main:fullscreen {
 }
 
 #enableMenuMotion:not([hidden]) {
-  margin-bottom: 8px;
-  min-height: 40px;
-  font-size: .85rem;
+  position: absolute;
+  inset: 8px 8px auto auto;
+  z-index: 2;
+  min-height: 44px;
+  padding: 6px 10px;
+  font-size: .8rem;
 }
 
 .mode-menu > canvas[hidden] { display: none; }
