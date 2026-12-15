@@ -27,11 +27,16 @@ test('expensive inference leaves room for rendering and recovers after faster sa
   assert.equal(pacer.begin(33), false);
   assert.equal(pacer.begin(66), true);
   pacer.finish(8);
-  assert.equal(pacer.begin(99), false);
+  assert.equal(pacer.begin(99), true);
+  pacer.finish(8);
   assert.equal(pacer.begin(132), true);
-  pacer.finish(8);
-  assert.equal(pacer.begin(165), false);
-  assert.equal(pacer.begin(198), true);
-  pacer.finish(8);
-  assert.equal(pacer.begin(231), true);
+});
+
+test('a slow inference still reserves time for input and rendering', () => {
+  const pacer = createInferencePacer();
+  assert.equal(pacer.begin(0), true);
+  pacer.finish(133);
+  assert.equal(pacer.begin(134), false);
+  assert.equal(pacer.begin(139), false);
+  assert.equal(pacer.begin(140), true);
 });

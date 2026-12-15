@@ -21,6 +21,8 @@ const DIAGNOSTIC_POINTS = [11,12,13,14,15,16,23,24];
 const STALE_VIDEO_MS = 150;
 const MAX_SAMPLE_GAP_MS = 220;
 const FRAME_CALLBACK_TIMEOUT_MS = 350;
+const PREVIEW_INTERVAL_MS = 65;
+const PREVIEW_WIDTH = 480;
 const CALIBRATION_GAP_MS = 550;
 
 function cameraError(error) {
@@ -55,7 +57,7 @@ export function createMotionControls(actions, getGameState) {
   const getDetector = createDetectorLoader(loadPoseDetector);
   let detector, stream, session = 0, running = false, frameHandle, videoFrameHandle;
   let model = DEFAULT_MODEL, trainingMissingAt = -Infinity;
-  let inferencePacer;
+  let inferencePacer, lastPreview;
   let usesVideoFrameCallback, lastPlaybackTime;
   let baseline, lastSeen, lastFrame, lastFrameAt, lastSampleAt, lastBlockSeen, lastState, menuIndex;
   let lost, recoveryFrames, fps, fpsSince, fpsCount, laneGuideColumns;
@@ -168,6 +170,7 @@ export function createMotionControls(actions, getGameState) {
     running = true;
     detector = null;
     lastFrame = -1;
+    lastPreview = -Infinity;
     fps = fpsCount = 0;
     inferencePacer = createInferencePacer();
     controls();
@@ -221,29 +224,34 @@ export function createMotionControls(actions, getGameState) {
   }
 
   function draw(pose) {
-    if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
-      preview.style.aspectRatio = canvas.width + '/' + canvas.height;
+    const width = Math.min(PREVIEW_WIDTH, video.videoWidth);
+    const height = Math.max(1, Math.round(width * video.videoHeight / video.videoWidth));
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+      preview.style.aspectRatio = video.videoWidth + '/' + video.videoHeight;
     }
-    context.clearRect(0, 0, canvas.width, canvas.height);
+    context.clearRect(0, 0, width, height);
     if (!pose) return;
-    context.lineWidth = Math.max(2, canvas.width / 160);
+    context.lineWidth = Math.max(2, width / 160);
     context.strokeStyle = '#9bf6ce';
     context.fillStyle = '#e7fff5';
+    context.beginPath();
     for (const [a, b] of BODY_LINKS) {
       if (!visible(pose, a, 0.45) || !visible(pose, b, 0.45)) continue;
-      context.beginPath();
-      context.moveTo(pose[a].x * canvas.width, pose[a].y * canvas.height);
-      context.lineTo(pose[b].x * canvas.width, pose[b].y * canvas.height);
-      context.stroke();
+      context.moveTo(pose[a].x * width, pose[a].y * height);
+      context.lineTo(pose[b].x * width, pose[b].y * height);
     }
+    context.stroke();
+    const radius = Math.max(2.25, width / 110);
+    context.beginPath();
     for (const index of BODY_POINTS) {
       if (!visible(pose, index, 0.45)) continue;
-      context.beginPath();
-      context.arc(pose[index].x * canvas.width, pose[index].y * canvas.height, Math.max(3, canvas.width / 110), 0, Math.PI * 2);
-      context.fill();
+      const x = pose[index].x * width, y = pose[index].y * height;
+      context.moveTo(x + radius, y);
+      context.arc(x, y, radius, 0, Math.PI * 2);
     }
+    context.fill();
   }
 
   // Every visible shop row, in order. Unavailable rows stay in the list so the selection
@@ -511,7 +519,10 @@ export function createMotionControls(actions, getGameState) {
         return visible(pose, index, 0) ? Math.min(point.visibility ?? 1, point.presence ?? 1) : 0;
       })) : 0);
       lab.metrics(cost, fps, confidence, received);
-      if (!panel.hidden) draw(pose);
+      if (!panel.hidden && received - lastPreview >= PREVIEW_INTERVAL_MS) {
+        lastPreview = received;
+        draw(pose);
+      }
     } catch {
       stop('Tracking stopped unexpectedly. Re-enable camera or use touch controls.');
     }

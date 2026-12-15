@@ -109,6 +109,7 @@ def mobile_duel(browser, base, errors):
         page.on('pageerror', lambda error: errors.append(str(error)))
         open_game(page, base)
         wait_renderer(page, '3d')
+        expect(page.locator('.duel-tag:visible')).to_have_count(0)
         page.locator('#versusMode').tap()
         # Versus keeps the selected renderer: the duel plays in 3D with two opposed warriors.
         wait_renderer(page, '3d')
@@ -154,6 +155,7 @@ def mobile_duel(browser, base, errors):
         page.locator('#leaveShop').tap()
         expect(page.locator('#bossHud')).to_be_visible()
         wait_renderer(page, '3d')
+        expect(page.locator('.duel-tag:visible')).to_have_count(0)
     print('Both touch players in a 3D duel, four mobile viewports, switching to Classic 2D and back mid-match, and return to the 3D Boss Battle passed.', flush=True)
 
 

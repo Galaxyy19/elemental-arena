@@ -853,6 +853,7 @@ const primaryButtons = combatButtons.filter(button => button !== specialButton &
 const shieldLabel = $('block').querySelector('small');
 const specialLabel = specialButton.querySelector('small');
 const blendLabel = blendButton.querySelector('small');
+const healthBar = $('healthBar'), chargeBar = $('chargeBar');
 
 function setText(node, value) {
   const text = String(value);
@@ -861,6 +862,13 @@ function setText(node, value) {
 
 function setWidth(node, value) {
   if (node.style.width !== value) node.style.width = value;
+}
+
+function setMeter(node, fraction) {
+  // Scale inside a fixed track so updating a meter doesn't change its layout.
+  const scale = Math.round(clamp(fraction, 0, 1) * 1000) / 1000;
+  const transform = `scaleX(${scale})`;
+  if (node.style.transform !== transform) node.style.transform = transform;
 }
 
 function setDisabled(button, disabled) {
@@ -908,12 +916,14 @@ function hud() {
     setWidth($('bossHealthTrail'), 100 * Math.max(0, boss.hp) / boss.max + '%');
   }
   setText($('hp'), Math.ceil(g.hp)+'/'+g.maxHp);
-  setWidth($('healthBar'), 100*g.hp/g.maxHp+'%');
+  setMeter(healthBar, g.hp / g.maxHp);
+  healthBar.toggleAttribute('data-critical', g.hp > 0 && g.hp <= g.maxHp * .3);
   setText($('roundLabel'), bossMode ? 'Phase' : 'Wave');
   setText($('wave'), bossMode ? boss?.phase ?? '—' : g.wave);
   setText($('score'), g.score);
   setText($('charge'), Math.floor(g.charge)+'%');
-  setWidth($('chargeBar'), g.charge+'%');
+  setMeter(chargeBar, g.charge / 100);
+  chargeBar.toggleAttribute('data-ready', g.charge >= 100);
   setText($('kills'), g.kills);
   setText($('upgradeCount'), g.upgrades);
   setText($('spiritCount'), g.spirits);
@@ -1043,8 +1053,10 @@ function menu(main = false) {
   $('wave').textContent = '1';
   $('score').textContent = '0';
   $('charge').textContent = '0%';
-  $('healthBar').style.width = '100%';
-  $('chargeBar').style.width = '0%';
+  setMeter(healthBar, 1);
+  setMeter(chargeBar, 0);
+  healthBar.removeAttribute('data-critical');
+  chargeBar.removeAttribute('data-ready');
   $('special').disabled = true;
   blendButton.hidden = true;
   blendButton.parentElement.classList.remove('has-blend');
