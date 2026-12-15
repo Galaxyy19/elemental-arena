@@ -3,6 +3,7 @@ import { createCanvasRenderer } from './render.js';
 import { createElementalMenu } from './elemental-menu.js';
 import { waveSpirits } from './rules.js';
 import { BOSS_DIFFICULTIES } from './boss.js';
+import { GRAPHICS_PROFILES } from './graphics-quality.js';
 
 export const THREE_URL = 'https://unpkg.com/three@0.170.0/build/three.module.min.js';
 const COMBO_POP = [{ transform: 'scale(1.35)' }, { transform: 'scale(1)' }];
@@ -34,6 +35,7 @@ export function createRendererManager() {
   let removeLossListener;
   let settings = read();
   let versus = false, singleMode = '2d', singleMessage = '';
+  stage.toggleAttribute('data-reduced', settings.reduced);
   select.value = settings.mode;
   quality.value = settings.quality;
   reduce.checked = settings.reduced;
@@ -47,7 +49,7 @@ export function createRendererManager() {
     try {
       const saved = JSON.parse(localStorage.getItem('elementalArenaGraphics')) ?? {};
       if (['2d', '3d'].includes(saved.mode)) defaults.mode = saved.mode;
-      if (['auto', 'low', 'medium', 'high'].includes(saved.quality)) defaults.quality = saved.quality;
+      if (saved.quality === 'auto' || Object.hasOwn(GRAPHICS_PROFILES, saved.quality)) defaults.quality = saved.quality;
       if (typeof saved.reduced === 'boolean') defaults.reduced = saved.reduced;
       if (typeof saved.shake === 'boolean') defaults.shake = saved.shake;
     } catch { /* Storage is optional. */ }
@@ -133,7 +135,7 @@ export function createRendererManager() {
   }
 
   function canAnimateFeedback() {
-    return !settings.reduced && !reducedMotion.matches;
+    return !settings.reduced;
   }
 
   function animateFeedback(previous, node, frames, duration, easing) {
@@ -199,6 +201,7 @@ export function createRendererManager() {
   }
 
   return {
+    get reduced() { return settings.reduced; },
     render(time, snapshot, motionActive) {
       const duel = Boolean(snapshot.versus);
       if (duel !== versus) {

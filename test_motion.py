@@ -101,7 +101,7 @@ def open_game(page, base):
     page.goto(base)
     # Most scenarios start at the menu. The dedicated intro check exercises pointer input.
     page.evaluate("""async () => {
-      await import('/src/main.js');
+      await import(document.querySelector('script[type=module]').src);
       if (document.querySelector('#opening').open) document.querySelector('#skipOpening').click();
     }""")
 

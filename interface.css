@@ -245,9 +245,7 @@ main:has(#modeMenu:not([hidden])) > .details { display: none; }
   animation: menu-arrive .18s ease-out;
 }
 @keyframes menu-arrive { from { opacity: .3; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
-@media (prefers-reduced-motion: reduce) {
-  .stage:not([data-reduced]) :is(.mode-panel, .setup-screen:not([hidden]) > .panel, #upgrade:not([hidden]) > .shop-panel) { animation: none; }
-}
+
 .primary { background: #ebc491; border-color: #ebc491; color: #211b17; }
 .primary:hover { background: #f6dbb9; }
 
@@ -537,7 +535,6 @@ button.skill-row:disabled { opacity: 1; }
 @keyframes end-rise { from { transform: translateY(18px) scale(.97); opacity: 0; } }
 @keyframes end-tile { from { transform: translateY(8px); opacity: 0; } }
 .stage[data-reduced] #end .panel, .stage[data-reduced] .end-stat { animation: none; }
-@media (prefers-reduced-motion: reduce) { #end .panel, .end-stat { animation: none !important; } }
 
 /* Boss health: phase-coloured fill, a trailing damage segment and phase threshold ticks. */
 .boss-bar { position: relative; height: 10px; border-radius: 5px; background: #0b0912; box-shadow: inset 0 0 0 1px #ffffff1f; overflow: hidden; }
@@ -558,7 +555,6 @@ button.skill-row:disabled { opacity: 1; }
 #bossHud[data-phase="2"] .boss-hud-heading span { color: #ffc888; }
 #bossHud[data-phase="3"] .boss-hud-heading span { color: #cdbfff; }
 .stage[data-reduced] .boss-bar-trail { transition: none; }
-@media (prefers-reduced-motion: reduce) { .boss-bar-trail { transition: none; } }
 
 /* Boss victory: hold the results card until the finale has played. */
 .stage[data-renderer="3d"] #end[data-mode="boss"][data-outcome="victory"]:not([hidden]) { animation: end-wait 3.1s both; }
@@ -655,7 +651,6 @@ button.skill-row:disabled { opacity: 1; }
   #upgrade .skill-row small, #upgrade:not([data-build]) .shop-rewards > button small { font-size: 13px; }
 }
 .stage[data-reduced] #upgrade .skill-row.shop-bought { animation: none; }
-@media (prefers-reduced-motion: reduce) { #upgrade .skill-row.shop-bought { animation: none; } }
 
 /* Local Versus 3D: team tags over each fighter with the latest callout. */
 .combat-label.duel-tag:not([hidden]) {
@@ -670,3 +665,44 @@ button.skill-row:disabled { opacity: 1; }
 .duel-callout[data-kind="hit"] { color: #ffc0bb; font-size: 18px; }
 .duel-callout[data-kind="perfect"] { color: #ffe9b5; }
 .duel-callout[data-kind="info"] { color: var(--team); }
+
+@media (min-width: 1101px) and (min-height: 620px) {
+  main { max-width: clamp(1100px, min(94vw, 156vh), 3200px); }
+  .hud .stat { padding-inline: clamp(12px, 1vw, 24px); }
+  .hud .stat-label, .hud .stat label { font-size: clamp(10px, .78vw, 17px); }
+  .hud .value { font-size: clamp(21px, 1.4vw, 36px); }
+  .controls button { font-size: clamp(15px, 1vw, 23px); }
+}
+
+@media (min-height: 501px), (orientation: portrait) {
+  main {
+    padding-inline: max(clamp(9px, 2vw, 24px), env(safe-area-inset-left))
+      max(clamp(9px, 2vw, 24px), env(safe-area-inset-right));
+    padding-top: max(12px, env(safe-area-inset-top));
+    padding-bottom: max(20px, env(safe-area-inset-bottom));
+  }
+}
+main:fullscreen {
+  width: 100%;
+  max-width: min(100%, 164vh);
+  background: var(--bg);
+  overflow: auto;
+}
+
+#releaseLabel { color: var(--muted); font-size: .75rem; }
+#performanceOverlay {
+  position: fixed;
+  z-index: 6;
+  inset: auto max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) auto;
+  width: min(290px, calc(100vw - 16px));
+  padding: 8px 10px;
+  border: 1px solid #50635e;
+  border-radius: 8px;
+  background: #111d1af5;
+  box-shadow: 0 8px 22px #0009;
+  font: 12px/1.4 system-ui, sans-serif;
+}
+.performance-header { display: flex; align-items: center; justify-content: space-between; }
+.performance-header button { font-size: 11px; min-height: 32px; padding: 3px 8px; }
+#performanceReadout { display: block; white-space: pre-line; font-variant-numeric: tabular-nums; }
+#performanceGraph { width: 100%; height: 48px; aspect-ratio: auto; margin-top: 5px; }

@@ -45,7 +45,7 @@ function gainCharge(n) {
   game.charge = clamp(game.charge+n*game.focus, 0, 100)
 }
 
-const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const stage = document.querySelector('.stage');
 
 const rnd = (a, b) => a+Math.random()*(b-a);
 
@@ -184,7 +184,7 @@ function spawn() {
 }
 
 function fx(x, y, color, n = 14) {
-  for (let i = 0; i < (reduced ? Math.min(n, 5): n); i++) {
+  for (let i = 0; i < (stage.hasAttribute('data-reduced') ? Math.min(n, 5): n); i++) {
     let a = rnd(0, Math.PI*2), v = rnd(30, 150);
     game.fx.push({ x, y, vx: Math.cos(a)*v, vy: Math.sin(a)*v, life: rnd(.15, .48), max: .48, color })
   }
@@ -680,7 +680,7 @@ function setUnavailable(row, unavailable) {
 
 function flashRow(row) {
   row.classList.remove('shop-bought');
-  if (document.querySelector('.stage')?.hasAttribute('data-reduced') || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (stage.hasAttribute('data-reduced')) return;
   void row.offsetWidth;
   row.classList.add('shop-bought');
 }

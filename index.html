@@ -4,11 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#111415">
-<title>Elemental Arena | Shared-Camera Versus / v0.5.1</title>
-<link rel="stylesheet" href="./styles.css">
-<link rel="stylesheet" href="./interface.css">
-<link rel="stylesheet" href="./opening.css">
-<link rel="stylesheet" href="./versus.css">
+<title>Elemental Arena | Shared-Camera Versus / v0.5.2</title>
+<meta name="arena-release" content="0.5.2">
+<link rel="stylesheet" href="./styles.css?v=0.5.2">
+<link rel="stylesheet" href="./interface.css?v=0.5.2">
+<link rel="stylesheet" href="./opening.css?v=0.5.2">
+<link rel="stylesheet" href="./versus.css?v=0.5.2">
 </head>
 <body>
 <dialog id="opening" aria-labelledby="openingTitle">
@@ -39,9 +40,12 @@
 <summary>Graphics <span id="graphicsSummary">· 2D</span></summary>
 <div class="graphics-options">
 <label>Renderer <select id="rendererChoice"><option value="3d">Three.js 3D</option><option value="2d">Classic 2D</option></select></label>
-<label>Quality <select id="graphicsQuality"><option value="auto">Auto</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+<label>Quality <select id="graphicsQuality"><option value="auto">Auto</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="ultra">Ultra</option></select></label>
 <label><input id="reduceVisualMotion" type="checkbox"> Reduced motion</label>
 <label><input id="cameraShake" type="checkbox" checked> Camera shake</label>
+<label><input id="showPerformance" type="checkbox"> Performance diagnostics</label>
+<button type="button" id="fullscreen" hidden>Fullscreen</button>
+<span id="releaseLabel">v0.5.2</span>
 <p id="graphicsStatus" role="status"></p>
 </div>
 </details>
@@ -407,6 +411,11 @@
  </div>
 </div>
 </section>
+<aside id="performanceOverlay" hidden aria-label="Performance diagnostics">
+<div class="performance-header"><strong>Performance</strong><button id="closePerformance" type="button" aria-label="Close performance diagnostics">Close</button></div>
+<output id="performanceReadout"></output>
+<canvas id="performanceGraph" width="268" height="48" aria-label="Recent frame times"></canvas>
+</aside>
 <div id="live" class="sr" aria-live="polite">
 </div>
 <div class="details">
@@ -416,7 +425,7 @@
 <span>Best (this difficulty): <strong id="best">0</strong> · Keyboard / touch / camera</span>
 </div>
 </main>
-<script type="module" src="./src/main.js">
+<script type="module" src="./src/main.js?v=0.5.2">
 </script>
 </body>
 </html>

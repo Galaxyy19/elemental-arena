@@ -144,7 +144,7 @@ main:has(.game-screen[data-versus]) > .details,
 @media (max-width: 600px) and (orientation: portrait) {
   .game-screen[data-versus] .stage > #arena {
     height: clamp(200px, min(43svh, 92vw), 400px);
-    object-fit: cover;
+    object-fit: contain;
   }
 }
 @media (max-width: 525px) and (orientation: portrait) {
@@ -155,7 +155,7 @@ main:has(.game-screen[data-versus]) > .details,
 }
 @media (max-height: 500px) and (orientation: landscape) {
   .game-screen[data-versus] { grid-template-rows: auto auto minmax(142px, 1fr) auto; }
-  .game-screen[data-versus] #arena { object-fit: fill; }
+  .game-screen[data-versus] #arena { object-fit: contain; }
   .versus-hud { grid-column: 1 / -1; grid-row: 2; margin: 0; }
   .versus-controls { grid-column: 1 / -1; grid-row: 4; margin: 0; }
   .versus-player-hud, .versus-clock { padding-block: 2px; }
