@@ -3,14 +3,12 @@ import { $ } from './shared.js';
 const OPENING_MS = 4200;
 
 // This one-shot title sequence owns no renderer, audio context, or animation frame loop.
-export function playOpening(onFinish) {
+export function playOpening(onFinish, reduced) {
   const opening = $('opening');
   const skip = $('skipOpening');
   const main = document.querySelector('main');
   const nativeModal = typeof opening.showModal === 'function';
-  try {
-    opening.toggleAttribute('data-reduced', JSON.parse(localStorage.getItem('elementalArenaGraphics'))?.reduced === true);
-  } catch { /* The system preference still works when storage is unavailable. */ }
+  opening.toggleAttribute('data-reduced', reduced);
   opening.style.setProperty('--opening-duration', `${OPENING_MS}ms`);
   if (nativeModal) opening.showModal();
   else {

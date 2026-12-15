@@ -101,3 +101,18 @@ export function recordImpact(game, element, x, y, chained = false) {
 }
 
 export const recentImpacts = game => (game && impacts.get(game)) ?? [];
+
+// Keep the casting pose through projectile impact, including short Lightning shots.
+const casts = new WeakMap();
+
+export function recordCast(game) {
+  casts.set(game, game.time);
+}
+
+export function castPose(game) {
+  const time = casts.get(game);
+  if (time === undefined) return 0;
+  const age = game.time - time;
+  if (age < 0 || age >= .32) return 0;
+  return age < .065 ? .35 + age / .1 : (1 - (age - .065) / .255) ** 1.4;
+}

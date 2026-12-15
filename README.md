@@ -1,4 +1,4 @@
-# Elemental Arena v0.5.1 — Shared-Camera Versus
+# Elemental Arena v0.5.2 — Cross-platform optimization
 
 A three-lane elemental combat game with optional camera motion controls and interchangeable Three.js and Canvas 2D graphics. Publish the repository root with `index.html`, its stylesheets, `src/`, and `assets/` together. No build step. The existing local high score storage keys are unchanged.
 
@@ -49,7 +49,7 @@ The shared camera is optional and video-only. Pose inference stays on the device
 
 ## Play Waves and Boss Battle on iPhone
 1. Open the HTTPS GitHub Pages site in Safari. Use **Graphics → Auto** for the first match. If the view stutters, try **Low** or **Classic 2D**. The match and controls carry over.
-2. Tap Motion, then Enable camera. Allow camera access. First use downloads the tracking code, WebAssembly runtime and model.
+2. Tap Motion, then Enable camera. Allow camera access. First use downloads the tracking code, WebAssembly runtime and model. After permission, a device selector appears if the browser lists multiple named cameras.
 3. Set the phone on a stable surface, ideally in landscape, with shoulders, hips, elbows and wrists visible. The landscape layout expands the arena while keeping the HUD and touch buttons in view. Stand in the Center zone with relaxed arms until calibration completes (approximately 1.5 seconds of valid neutral frames).
 4. Hide settings and choose a mode. With motion controls, lean to highlight a choice and raise both hands to confirm. Use the live action label to practice. Touch and keyboard remain available.
 
@@ -116,7 +116,12 @@ The 3D Colosseum features carved stone, tiered walls, heraldic banners, and a mo
 
 - **Auto** begins at Medium and adapts the pixel budget and effects to measured animation-frame cadence. With motion active, it uses a smaller buffer to leave more time for pose inference.
 - **Low** uses a smaller render buffer and caps scene updates around 30 FPS on a 60 Hz host loop. Input and simulation continue on the existing loop.
-- **Medium / High** increase resolution and particle density. Frame rate depends on the device and whether camera inference is active.
+- **Medium** increases detail and caps the initial device pixel ratio at 1. Start here on a modern laptop with integrated graphics.
+- **High** increases the resolution and effects budget. Use it on a dedicated GPU when the frame graph stays steady.
+- **Ultra** retains High effects and allows up to 3.6 million render pixels and DPR 2. Use it on a desktop GPU with room to spare, especially for high-DPI or television output.
+- **Classic 2D** runs the same combat rules with lower GPU load. Select it if WebGL fails or frame times remain too high during motion play.
+
+Open **Graphics → Performance diagnostics** to inspect FPS, frame times, render resolution, draw calls, camera inference, and the current cinematic. The version in Graphics identifies the running entry module. On browsers that provide the Fullscreen API, use **Graphics → Fullscreen**. [Cross-platform results and device checklist](docs/cross-platform.md)
 
 [Screenshots](docs/screenshots/README.md) · [Renderer architecture and roadmap](docs/architecture.md) · [Dependency and art credits](docs/credits.md)
 
@@ -153,6 +158,7 @@ Switching cameras, enabling or stopping motion during combat, and changing calib
 
 - `npm test` runs the landmark, calibration, and gesture timing tests with Node 22+.
 - Install Python Playwright with `python -m pip install playwright`, then run `python -m playwright install chromium` and `npm run test:browser`. Set `CHROMIUM_EXECUTABLE` to use a system Chromium binary.
+- Run `npm run test:platform` for eleven CSS viewport sizes, live resize, fullscreen, zoom emulation, diagnostics, and 3D cinematic pause and recovery. Set `PLATFORM_CAPTURES` for screenshots and `PLATFORM_RECORD` for a Chromium WebM.
 - Run `npm run test:3d` for real WebGL lifecycle, all four elements, replays, mobile layouts and synthetic motion through the 3D renderer. The test uses Chromium software WebGL for reproducibility. Set `THREE_MODULE_PATH` to a local copy of the exact Three.js module to test without downloading the CDN script. Set `ARENA_CAPTURES` to export screenshots.
 - To run the browser suite with the Playwright WebKit engine, install it using `python -m playwright install webkit` and run `PLAYWRIGHT_ENGINE=webkit npm run test:browser`.
 - The browser suite serves the shipped modules over localhost and substitutes a synthetic stream and detector. It checks camera switching and restart, permission denial, stream interruption and stalls, model failure and retry, ignored gestures during calibration and recovery, touch and keyboard controls, all elemental abilities, upgrades, replay, and local high scores. The Node suite also checks model timeouts and cleanup.

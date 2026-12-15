@@ -157,8 +157,3 @@
 
 #opening[data-reduced], #opening[data-reduced] :is(.opening-sky, .opening-arches, .opening-seal, .opening-type) { animation: none; }
 #opening[data-reduced] .opening-elements { display: none; }
-
-@media (prefers-reduced-motion: reduce) {
-  #opening[open], .opening-sky, .opening-arches, .opening-seal, .opening-type { animation: none; }
-  .opening-elements { display: none; }
-}

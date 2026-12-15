@@ -1,5 +1,6 @@
 import { createDualTracking, DUAL_HINTS, DUAL_TIMING, DUAL_ZONES } from './dual-tracking.js';
 import { createDetectorLoader } from './detector-loader.js';
+import { createCameraDevicePicker, playCamera } from './camera-playback.js';
 import { DEFAULT_MODEL, loadPoseDetector } from './motion-models.js';
 import { createInferencePacer } from './motion-timing.js';
 import { visible } from './gestures.js';
@@ -27,6 +28,7 @@ export function createVersusMotion({ send, clear, fault, getState, onClose }) {
     <p>Player 1 stands on the left of the preview and Player 2 stands on the right. Keep your shoulders, hips, elbows, and wrists in your own area.</p>
     <div class="dual-camera-actions">
       <label>Camera <select aria-label="Versus camera"><option value="user">Front / webcam</option><option value="environment">Rear</option></select></label>
+      <label class="dual-device" hidden>Device <select aria-label="Versus video device"><option value="">Default</option></select></label>
       <label><input type="checkbox" class="dual-mirror" checked> Mirror</label>
       <label><input type="checkbox" class="dual-show" checked> Show video</label>
       <label title="Each side calibrates and controls its own fighter. An empty side never pauses the match."><input type="checkbox" class="dual-solo"> One player at a time</label>
@@ -44,10 +46,13 @@ export function createVersusMotion({ send, clear, fault, getState, onClose }) {
     <p>Extend one arm to cast, cross wrists (or bring them together) at your chest to shield, lean to dodge, or extend both arms for special. Return to neutral after a dodge or special. Video stays on this device.</p>
   </div>`;
   const query = selector => panel.querySelector(selector);
-  const video = query('video'), canvas = query('canvas'), preview = query('.dual-preview');
+  let video = query('video');
+  const canvas = query('canvas'), preview = query('.dual-preview');
   const ctx = canvas.getContext('2d');
   const enable = query('.dual-enable'), stopButton = query('.dual-stop'), resetButton = query('.dual-reset');
   const facing = query('select'), mirror = query('.dual-mirror'), show = query('.dual-show'), status = query('.dual-status');
+  const device = query('.dual-device select');
+  const devices = createCameraDevicePicker(device, query('.dual-device'));
   const solo = query('.dual-solo');
   const done = query('.dual-done');
   const labels = [...panel.querySelectorAll('.dual-player-status span')];
@@ -65,12 +70,13 @@ export function createVersusMotion({ send, clear, fault, getState, onClose }) {
   let session = 0, raf, vf, pacer, usesCallbacks;
   let lastFrame, lastPlaybackTime, lastFrameAt, lastDraw, lastAspect;
   let note = '';
+  let fps = 0, samples = 0, rateStart = 0, inferenceMs = 0;
 
   function refresh(now = performance.now()) {
     enable.disabled = running;
     stopButton.disabled = !running;
     resetButton.disabled = !detector;
-    facing.disabled = mirror.disabled = running;
+    facing.disabled = mirror.disabled = device.disabled = running;
     preview.hidden = !running;
     const waiting = !pending && running && now - lastFrameAt >= DUAL_TIMING.calibrationGap;
     const message = note || (!running ? 'Camera off. Keyboard and touch are available.'
@@ -111,10 +117,17 @@ export function createVersusMotion({ send, clear, fault, getState, onClose }) {
     cancelCallback();
     tracker.setFighting(false);
     tracker.reset();
-    video.pause();
-    video.srcObject = null;
-    video.load();
-    for (const track of stream?.getTracks() ?? []) track.stop();
+    if (stream) {
+      video.pause();
+      video.srcObject = null;
+      for (const track of stream.getTracks()) track.stop();
+      // WebKit can retain the old MediaStream playback pipeline after a retry.
+      // Keep the video stable during a session and replace it after detaching.
+      const replacement = video.cloneNode(false);
+      replacement.muted = true;
+      video.replaceWith(replacement);
+      video = replacement;
+    }
     stream = detector = null;
     getDetector.reset();
     ctx?.clearRect(0, 0, canvas.width, canvas.height);
@@ -171,7 +184,14 @@ export function createVersusMotion({ send, clear, fault, getState, onClose }) {
       if (tracker.needsReset) { refresh(); return; }
       const result = detector.detectForVideo(video, now);
       const received = performance.now();
-      pacer.finish(received - now);
+      inferenceMs = received - now;
+      pacer.finish(inferenceMs);
+      samples++;
+      if (received - rateStart >= 1000) {
+        fps = Math.round(samples * 1000 / (received - rateStart));
+        rateStart = received;
+        samples = 0;
+      }
       const readings = tracker.sample(result.landmarks, aspect, mirror.checked, received, received - now);
       draw(readings, received);
       refresh(received);
@@ -218,7 +238,7 @@ export function createVersusMotion({ send, clear, fault, getState, onClose }) {
     refresh();
     try {
       const opened = await navigator.mediaDevices.getUserMedia({ audio: false, video: {
-        facingMode: { ideal: facing.value }, width: { ideal: 640 }, height: { ideal: 480 },
+        ...devices.constraints(facing.value), width: { ideal: 640 }, height: { ideal: 480 },
         frameRate: { ideal: 24, max: 30 }
       } });
       if (id !== session) {
@@ -238,9 +258,9 @@ export function createVersusMotion({ send, clear, fault, getState, onClose }) {
           refresh();
         });
       }
-      video.srcObject = stream;
-      await video.play();
+      await playCamera(video, stream);
       if (id !== session) return;
+      void devices.refresh();
       const loaded = await getDetector(DEFAULT_MODEL, 2);
       if (id !== session) return;
       detector = loaded;
@@ -249,7 +269,8 @@ export function createVersusMotion({ send, clear, fault, getState, onClose }) {
       lastFrame = null;
       lastAspect = 0;
       lastPlaybackTime = video.currentTime;
-      lastFrameAt = performance.now();
+      lastFrameAt = rateStart = performance.now();
+      fps = samples = inferenceMs = 0;
       lastDraw = -Infinity;
       usesCallbacks = typeof video.requestVideoFrameCallback === 'function';
       if (usesCallbacks) {
@@ -289,7 +310,7 @@ export function createVersusMotion({ send, clear, fault, getState, onClose }) {
   done.onclick = onClose;
   const updateMirror = () => video.classList.toggle('dual-mirrored', mirror.checked);
   mirror.onchange = updateMirror;
-  facing.onchange = () => { mirror.checked = facing.value === 'user'; updateMirror(); };
+  facing.onchange = () => { device.value = ''; mirror.checked = facing.value === 'user'; updateMirror(); };
   show.onchange = () => video.classList.toggle('dual-private', !show.checked);
   // Remember the practice setting; switching it recalibrates both sides from scratch.
   try { solo.checked = localStorage.getItem('elementalArenaDualSolo') === '1'; } catch { /* Storage is optional. */ }
@@ -306,5 +327,6 @@ export function createVersusMotion({ send, clear, fault, getState, onClose }) {
   addEventListener('pagehide', () => { if (running) stop(); });
   return { panel, stop, setOpen, setFighting: tracker.setFighting,
     get open() { return open; }, get active() { return running; }, get ready() { return tracker.ready && !pending; },
+    diagnostics: () => running && detector ? { fps, inferenceMs } : null,
     get label() { return running && tracker.needsReset ? 'Camera · Recalibrate' : 'Camera'; } };
 }

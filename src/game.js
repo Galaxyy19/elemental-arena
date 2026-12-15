@@ -1,5 +1,6 @@
-import { recordBlend, recordBossImpact, recordBuddyAttack, recordChain, recordImpact, recordMoment, recordSpecial } from './presentation.js';
+import { recordBlend, recordBossImpact, recordCast, recordBuddyAttack, recordChain, recordImpact, recordMoment, recordSpecial } from './presentation.js';
 import { createGameAudio } from './audio.js';
+import { createCombatStepper } from './frame-clock.js';
 import { BLENDS, BLEND_WAVE, BLEND_COOLDOWN, blendDamage, blendOptions, blendVictims, selectBlend } from './blends.js';
 import { BUDDIES, BUDDY_WAVE, buddyAttackSummary, buddyProfile, buddyTargets, chooseBuddy } from './buddies.js';
 import { BOSS_BUDGET, BOSS_DIFFICULTIES, BOSS_FORMS, BOSS_MOVES, BOSS_NAME,
@@ -15,6 +16,7 @@ let best = 0, difficulty = 'normal', soundOn = false;
 let motionHoldUntil = 0;
 const MOTION_HOLD_MS = 150;
 const finishedShots = [];
+const simulation = createCombatStepper();
 const audio = createGameAudio();
 const { tone } = audio;
 
@@ -43,7 +45,7 @@ function gainCharge(n) {
   game.charge = clamp(game.charge+n*game.focus, 0, 100)
 }
 
-const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const stage = document.querySelector('.stage');
 
 const rnd = (a, b) => a+Math.random()*(b-a);
 
@@ -97,6 +99,7 @@ function start() {
 }
 
 function launch() {
+  simulation.reset();
   difficulty = $('difficulty').value;
   readBest();
   state = 'play';
@@ -181,7 +184,7 @@ function spawn() {
 }
 
 function fx(x, y, color, n = 14) {
-  for (let i = 0; i < (reduced ? Math.min(n, 5): n); i++) {
+  for (let i = 0; i < (stage.hasAttribute('data-reduced') ? Math.min(n, 5): n); i++) {
     let a = rnd(0, Math.PI*2), v = rnd(30, 150);
     game.fx.push({ x, y, vx: Math.cos(a)*v, vy: Math.sin(a)*v, life: rnd(.15, .48), max: .48, color })
   }
@@ -291,6 +294,7 @@ function act(a) {
     let t = target();
     if (!t) return;
     g.cd = e.cd*g.haste;
+    recordCast(g);
     g.shots.push({ kind: 'player', element: chosen, x: g.x, y: py-32, tx: t.x, ty: t.y, target: t, life: 0, duration: chosen === 'lightning'?.12: .20 });
     fx(g.x, py-32, e.color, 6);
     audio.spell([chosen], 'cast');
@@ -460,7 +464,7 @@ function impact(s) {
   }
 }
 
-function update(dt) {
+function simulate(dt) {
   let g = game;
   if (g.bossAwakening) {
     const { phase, duration } = g.bossAwakening;
@@ -471,11 +475,9 @@ function update(dt) {
       const attack = BOSS_MOVES[BOSS_FORMS[phase - 1].attack];
       say(`${attack.name} · ${attack.cue}`);
     }
-    hud();
     return;
   }
   if (g.mode === 'boss' && g.hp > 0 && g.enemies[0] && awaken(g.enemies[0])) {
-    hud();
     return;
   }
   g.time += dt;
@@ -508,7 +510,7 @@ function update(dt) {
     if (t.burn > 0) {
       t.burn -= dt;
       hurt(t, (7+g.mastery*2.5)*dt, 'fire', true);
-      if (g.bossAwakening) { hud(); return; }
+      if (g.bossAwakening) return;
       if (!g.enemies.includes(t)) continue
     }
     if (t.type === 'colossus') {
@@ -548,9 +550,9 @@ function update(dt) {
   } finally {
     finishedShots.length = 0;
   }
-  if (g.bossAwakening) { hud(); return; }
+  if (g.bossAwakening) return;
   if (g.hp > 0) advanceBuddy(g, dt);
-  if (g.bossAwakening) { hud(); return; }
+  if (g.bossAwakening) return;
   let liveEffects = 0;
   for (const p of g.fx) {
     p.x += p.vx*dt;
@@ -573,7 +575,6 @@ function update(dt) {
   }
   if (g.mode === 'boss') {
     if (!g.enemies.length) finish(true);
-    else hud();
     return;
   }
   if (!g.spawnLeft && !g.enemies.length && !g.shots.some(s => s.kind === 'enemy')) {
@@ -596,7 +597,27 @@ function update(dt) {
       newWave()
     }
   }
-  hud()
+}
+
+function advanceCombat(dt) {
+  if (state !== 'play') {
+    simulation.reset();
+    return;
+  }
+  const activeRun = game;
+  let stepped = false;
+  simulation.advance(dt, step => {
+    stepped = true;
+    simulate(step);
+    return state === 'play' && game === activeRun;
+  });
+  if (stepped && state === 'play') hud();
+}
+
+function update(dt) {
+  if (state !== 'play') return;
+  simulate(dt);
+  if (state === 'play') hud();
 }
 
 function openSpiritShop(betweenWaves = false) {
@@ -665,7 +686,7 @@ function setUnavailable(row, unavailable) {
 
 function flashRow(row) {
   row.classList.remove('shop-bought');
-  if (document.querySelector('.stage')?.hasAttribute('data-reduced') || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (stage.hasAttribute('data-reduced')) return;
   void row.offsetWidth;
   row.classList.add('shop-bought');
 }
@@ -1003,6 +1024,7 @@ function finish(won = false) {
 }
 
 function pause() {
+  simulation.reset();
   if (state === 'play') {
     state = 'paused';
     held.clear();
@@ -1192,4 +1214,4 @@ export function duelSound(kind, element) {
 
 export const playerActions = { act, blockOn, blockOff, holdMotion, releaseMotionCast, selectMotionLane, pause, start, retry, select };
 
-export { update };
+export { advanceCombat, update };
