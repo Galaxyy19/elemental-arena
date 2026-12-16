@@ -1,8 +1,11 @@
+// `lighting`: spell lights lit at once (of the shader's fixed pool), their reach, glow
+// cards, torch glow, and environment-reflection and rim strength (env 0: none). Budgets come from measured frame
+// times (docs/lighting.md); they never change the shader, so switching causes no compile.
 export const GRAPHICS_PROFILES = Object.freeze({
-  low: { tier: 0, pixels: 380000, dpr: .79 },
-  medium: { tier: 1, pixels: 790000, dpr: 1 },
-  high: { tier: 2, pixels: 1450000, dpr: 1.45 },
-  ultra: { tier: 2, pixels: 3600000, dpr: 2 }
+  low: { tier: 0, pixels: 380000, dpr: .79, lighting: { lights: 1, reach: .8, cards: 10, torches: false, env: 0, rim: .8 } },
+  medium: { tier: 1, pixels: 790000, dpr: 1, lighting: { lights: 2, reach: .8, cards: 16, torches: false, env: 1, rim: 1 } },
+  high: { tier: 2, pixels: 1450000, dpr: 1.45, lighting: { lights: 3, reach: 1, cards: 32, torches: true, env: 1, rim: 1 } },
+  ultra: { tier: 2, pixels: 3600000, dpr: 2, lighting: { lights: 4, reach: 1.05, cards: 40, torches: true, env: 1.1, rim: 1.05 } }
 });
 
 const AUTO = ['low', 'medium', 'high'];

@@ -37,23 +37,26 @@ function mountainRidge(T, own) {
 export function buildColosseum(T, art, scene, onBackdropReady) {
   const { geo, own, material, flat, mesh } = art;
   const stoneMap = stoneTexture(T, own);
-  const basalt = material(0x293746, { map: stoneMap });
+  // Weathered stone: spell light falls on the floor, bronze inlays and fonts. Environment
+  // reflections stay on the characters: on the floor they cost ~7% of a Low frame
+  // (software WebGL) for a barely visible sheen.
+  const basalt = material(0x293746, { map: stoneMap, lit: { boost: 2, diffuse: true } });
   const foundation = material(0x414955, { map: stoneMap });
   const limestone = material(0x68707a, { map: stoneMap });
   const cutEdge = material(0x99928a, { map: stoneMap });
-  const bronze = material(0xa37a4b, { metalness: .48, roughness: .52 });
-  const slate = material(0xffffff, { map: stoneMap, roughness: .92 });
+  const bronze = material(0xa37a4b, { metalness: .48, roughness: .52, lit: { boost: 1.6 } });
+  const slate = material(0xffffff, { map: stoneMap, roughness: .78, lit: { boost: 2.4, diffuse: true } });
   const stone = [0x525963, 0x50575d, 0x626269, 0x66606a, 0x575761];
   const dark = material(0x172434);
   const gold = flat(0xbb9864);
   const lane = flat(0x72bbbf, { transparent: true, opacity: .56, depthWrite: false });
   const fire = material(0x9a3618, { emissive: 0xdf4010, emissiveIntensity: .65 });
-  const water = material(0x0a435e, { emissive: 0x075071, emissiveIntensity: .57, metalness: .34, roughness: .3 });
+  const water = material(0x0a435e, { emissive: 0x075071, emissiveIntensity: .57, metalness: .34, roughness: .3, lit: {} });
   const elements = [
-    { pool: fire, jewel: flat(0xff8d39), rock: material(0x4c3232), accent: 0xff7930 },
-    { pool: water, jewel: flat(0x6de4ff), rock: material(0x32708a, { metalness: .25 }), accent: 0x64d9ff },
-    { pool: basalt, jewel: flat(0xaee26a), rock: material(0x374d3d), accent: 0xa8d970 },
-    { pool: dark, jewel: flat(0xc593ff), rock: material(0x564670), accent: 0xca8aff }
+    { pool: fire, jewel: flat(0xff8d39), rock: material(0x4c3232, { lit: {} }), accent: 0xff7930 },
+    { pool: water, jewel: flat(0x6de4ff), rock: material(0x32708a, { metalness: .25, roughness: .4, lit: {} }), accent: 0x64d9ff },
+    { pool: basalt, jewel: flat(0xaee26a), rock: material(0x374d3d, { lit: {} }), accent: 0xa8d970 },
+    { pool: dark, jewel: flat(0xc593ff), rock: material(0x564670, { roughness: .5, lit: {} }), accent: 0xca8aff }
   ];
   const batches = new Map(), transform = new T.Object3D();
   const seats = [], torches = [];
@@ -359,6 +362,7 @@ export function buildColosseum(T, art, scene, onBackdropReady) {
   scene.add(arcs);
 
   return {
+    torches,
     backdrop: sky.material.map.image,
     animate(t, quality, reduced, excitement = 0, night = 0) {
       crowd.animate(t, quality, reduced, excitement);

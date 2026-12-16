@@ -1,4 +1,4 @@
-# Elemental Arena v0.5.6 — Camera coach for new motion players
+# Elemental Arena v0.5.7 — Dynamic lighting and reflections
 
 A three-lane elemental combat game with optional camera motion controls and interchangeable Three.js and Canvas 2D graphics. Publish the repository root with `index.html`, its stylesheets, `src/`, and `assets/` together. No build step. The existing local high score storage keys are unchanged.
 
@@ -118,6 +118,8 @@ Buy level 2 for **30 Spirits** and level 3 for **60 Spirits**. Each level improv
 
 On laptops and desktops, the arena fills the screen. The meters sit in one slim row, and the combat buttons form a compact dock in the arena's lower corners so the lanes stay clear. Keyboard keys are shown on each button.
 
+Spells light the arena around them: fire glows orange on the stone, water casts cool cyan, earth lands with an emerald and warm-stone wash, and lightning flashes violet and white. Armour reflects the dusk sky, characters keep a soft rim and cast shadows, and each boss phase brings its own light and reflections. Lower settings light fewer spells at once but keep the glow. See [lighting](docs/lighting.md).
+
 The 3D Colosseum features carved stone, tiered walls, heraldic banners, and a moonlit backdrop. Armor details distinguish the four warriors and enemy silhouettes. Fire impacts shed embers, Water leaves ripples and falling ice, Earth throws debris, and Lightning branches from the point of impact. Higher graphics settings add secondary detail. Directional chevrons mark threatened lanes during enemy windups.
 
 3D loads by default on WebGL 2-capable browsers. Use **Graphics** to choose Classic 2D, quality, reduced motion, and camera shake. A failed download, unavailable WebGL 2, or context loss falls back to 2D during the current match. Select 3D again to retry. Reduced motion keeps combat cues and disables camera shake even if the shake checkbox remains checked.
@@ -167,6 +169,7 @@ Switching cameras, enabling or stopping motion during combat, and changing calib
 - `npm test` runs the landmark, calibration, and gesture timing tests with Node 22+.
 - Install Python Playwright with `python -m pip install playwright`, then run `python -m playwright install chromium` and `npm run test:browser`. Set `CHROMIUM_EXECUTABLE` to use a system Chromium binary.
 - Run `npm run test:platform` for desktop arena fill and the compact HUD and action dock (seven laptop and desktop sizes), eleven CSS viewport sizes, live resize, fullscreen, zoom emulation, diagnostics, and 3D cinematic pause and recovery. Set `PLATFORM_CAPTURES` for screenshots and `PLATFORM_RECORD` for a Chromium WebM.
+- Run `npm run test:lighting` for light budgets per profile, element colours, quality switching without new shaders, boss phase lighting through pause and replay, renderer switching and context loss, and a long fight with overlapping effects. `npm run bench:lighting` writes a software-WebGL frame-time benchmark to `lighting-bench.json`, and `python3 test_lighting.py --ab <main checkout> low,medium 2` compares against another checkout with interleaved runs.
 - Run `npm run test:3d` for real WebGL lifecycle, all four elements, replays, mobile layouts and synthetic motion through the 3D renderer. The test uses Chromium software WebGL for reproducibility. Set `THREE_MODULE_PATH` to a local copy of the exact Three.js module to test without downloading the CDN script. Set `ARENA_CAPTURES` to export screenshots.
 - To run the browser suite with the Playwright WebKit engine, install it using `python -m playwright install webkit` and run `PLAYWRIGHT_ENGINE=webkit npm run test:browser`.
 - The browser suite serves the shipped modules over localhost and substitutes a synthetic stream and detector. It checks camera switching and restart, permission denial, stream interruption and stalls, model failure and retry, ignored gestures during calibration and recovery, touch and keyboard controls, all elemental abilities, upgrades, replay, and local high scores. The Node suite also checks model timeouts and cleanup.

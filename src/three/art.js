@@ -28,7 +28,18 @@ const STANCES = {
 export function createArt(T) {
   const resources = new Set();
   const own = resource => (resources.add(resource), resource);
-  const material = (color, options = {}) => own(new T.MeshStandardMaterial({ color, roughness: 0.75, ...options }));
+  // `lit` marks materials the lighting system upgrades: spell light, rim, reflections.
+  // They are patched before the first frame; later ones are patched on creation.
+  const lit = [];
+  let onLit = null;
+  const material = (color, { lit: role, ...options } = {}) => {
+    const made = own(new T.MeshStandardMaterial({ color, roughness: 0.75, ...options }));
+    if (role) {
+      lit.push([made, role]);
+      onLit?.(made, role);
+    }
+    return made;
+  };
   const flat = (color, options = {}) => own(new T.MeshBasicMaterial({ color, ...options }));
   const cylinder = (top, bottom, height, sides = 8) => own(new T.CylinderGeometry(top, bottom, height, sides));
   const geo = {
@@ -66,20 +77,54 @@ export function createArt(T) {
   const shieldPlate = plate('shield', [[-.35,.67],[-.66,.31],[-.57,-.43],[0,-.91],[.57,-.43],[.66,.31],[.35,.67]], .095);
   const artisanMap = armorTexture(T, own);
   const paint = {};
+  // Forged metal plate, polished trim, matte cloth and luminous accents. Earth and the
+  // heavy brute wear stone, so they stay rough and barely reflect.
   for (const [key, p] of Object.entries(PALETTES)) {
+    const stoneArmor = key === 'earth' || key === 'heavy';
+    // The Colossus fills much of the screen in its reveals: it keeps spell light and rim
+    // but skips environment reflections, which cost ~10% of a Medium boss frame.
+    const giant = key === 'colossus';
+    const rim = new T.Color(p.light).lerp(new T.Color(0xbcd4ff), .55).multiplyScalar(.42).getHex();
     paint[key] = {
-      armor: material(p.metal, { map: artisanMap, metalness: .23, roughness: key === 'earth' ? .86 : .65 }),
-      trim: material(p.trim, { map: artisanMap, metalness: .30, roughness: .49 }),
-      cloth: material(p.cloth, { map: artisanMap, roughness: .98, side: T.DoubleSide }),
-      glow: material(p.light, { emissive: p.light, emissiveIntensity: .63 }),
+      armor: material(p.metal, { map: artisanMap, metalness: stoneArmor ? .14 : .58, roughness: stoneArmor ? .8 : .42,
+        lit: { rim, reflect: giant ? 0 : stoneArmor ? .3 : 1.3 } }),
+      trim: material(p.trim, { map: artisanMap, metalness: giant ? .5 : .78, roughness: .3, lit: { rim, reflect: giant ? 0 : 1.7 } }),
+      cloth: material(p.cloth, { map: artisanMap, roughness: .98, side: T.DoubleSide, lit: { rim } }),
+      glow: material(p.light, { emissive: p.light, emissiveIntensity: 1.05, roughness: .35, lit: { spell: false } }),
       shield: flat(p.light, { transparent: true, opacity: .28, depthWrite: false, side: T.DoubleSide })
     };
+    paint[key].glow.userData.glow = key;
   }
-  const joint = material(0x191820, { map: artisanMap });
-  const shadow = flat(0x060916, { transparent: true, opacity: .76, depthWrite: false, vertexColors: true });
-  const groundDisc = own(new T.CircleGeometry(1, 22));
-  const shadowColor = Array.from({ length: groundDisc.attributes.position.count }, (_, i) => [1, 1, 1, i ? 0 : 1]);
-  groundDisc.setAttribute('color', new T.Float32BufferAttribute(shadowColor.flat(), 4));
+  const joint = material(0x191820, { map: artisanMap, metalness: .2, roughness: .6, lit: { rim: 0x2c3444, reflect: .3 } });
+  const shadow = flat(0x060916, { transparent: true, opacity: .62, depthWrite: false, vertexColors: true });
+  // A soft shadow cast away from the key light (renderer.js places it at (-9, 16, 10)).
+  const castShadow = flat(0x0a0d1c, { transparent: true, opacity: .34, depthWrite: false, vertexColors: true });
+  const KEY_YAW = Math.atan2(9, -10);
+  // Soft shadow disc: a dark core that holds to about half the radius, then feathers out.
+  // (A plain fan faded linearly from the centre, so only the part under the feet showed.)
+  function softDisc(profile, segments = 24) {
+    const positions = [0, 0, 0], colors = [1, 1, 1, profile[0][1]], indices = [];
+    for (let ring = 1; ring < profile.length; ring++) {
+      const [radius, alpha] = profile[ring];
+      for (let i = 0; i < segments; i++) {
+        const angle = i / segments * Math.PI * 2;
+        positions.push(Math.cos(angle) * radius, Math.sin(angle) * radius, 0);
+        colors.push(1, 1, 1, alpha);
+        const current = 1 + (ring - 1) * segments + i, next = 1 + (ring - 1) * segments + (i + 1) % segments;
+        if (ring === 1) indices.push(0, current, next);
+        else {
+          const inner = current - segments, innerNext = next - segments;
+          indices.push(inner, current, next, inner, next, innerNext);
+        }
+      }
+    }
+    const geometry = own(new T.BufferGeometry());
+    geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 4));
+    geometry.setIndex(indices);
+    return geometry;
+  }
+  const groundDisc = softDisc([[0, 1], [.42, .92], [.7, .55], [.88, .18], [1, 0]]);
   function warrior(key) {
     const p = paint[key];
     const root = new T.Group(), body = new T.Group(), upper = new T.Group();
@@ -92,7 +137,12 @@ export function createArt(T) {
     if (stance) body.scale.set(...stance.build);
     body.add(upper);
     upper.position.y = 1.02;
-    mesh(root, groundDisc, shadow, 0, .017, 0, .72 * broad, .60, 1).rotation.x = -Math.PI / 2;
+    mesh(root, groundDisc, shadow, 0, .017, 0, .62 * broad, .5, 1).rotation.x = -Math.PI / 2;
+    const castPivot = new T.Group();
+    castPivot.position.y = .016;
+    root.add(castPivot);
+    mesh(castPivot, groundDisc, castShadow, 0, 0, .72, .55 * broad, 1.05, 1).rotation.x = -Math.PI / 2;
+    root.userData.castPivot = castPivot;
     mesh(upper, forged.cuirass, p.armor, 0, .44, 0, broad, 1.04, 1);
     mesh(upper, geo.gem, p.trim, 0, .54, .327, .22, .26, .072);
     mesh(upper, geo.gem, p.glow, 0, .54, .389, .104, .153, .040);
@@ -275,6 +325,9 @@ export function createArt(T) {
       begin() { for (const batch of batches) batch.count = 0; },
       add(root) {
         if (!root.visible) return;
+        // Keep the cast shadow pointing away from the key light whichever way the actor faces.
+        const pivot = root.userData.castPivot;
+        if (pivot) pivot.rotation.y = KEY_YAW - root.rotation.y;
         root.updateMatrixWorld(true);
         root.traverseVisible(collect);
       },
@@ -287,5 +340,9 @@ export function createArt(T) {
     };
   }
 
-  return { own, material, flat, geo, mesh, warrior, rigBatch, dispose: () => resources.forEach(resource => resource.dispose()) };
+  return {
+    own, material, flat, geo, mesh, warrior, rigBatch, lit,
+    set onLit(callback) { onLit = callback; },
+    dispose: () => resources.forEach(resource => resource.dispose())
+  };
 }
