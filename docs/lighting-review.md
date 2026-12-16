@@ -37,7 +37,7 @@ Real pinned MediaPipe Lite inference ran against the same local one-person image
 
 The four warriors' cast frames and all twelve special evolution frames were captured at 1366 × 768. Fewer than 0.57% of pixels changed per capture and the maximum difference in any RGB channel was 11 out of 255. The captures showed small animation-phase offsets and no visible change in the lighting or material finish. The animated main menu and character selection frames differed in a few animation details. Their UI, CSS and menu animation code were identical in both builds.
 
-All five graphics settings and the second Colossus phase reveal were pixel-identical at 1280 × 720. All six blends at 844 × 390 and all three companion attacks at 390 × 844 were also pixel-identical once the camera canvas resized after layout.
+All five graphics settings and the molten Colossus reveal were pixel-identical at 1280 × 720. The void Colossus reveal and all six blends at 844 × 390, plus all three companion attacks at 390 × 844, were also pixel-identical.
 
 [Warrior ultimate comparisons](screenshots/lighting-review-waves.webp) · [Arena and effect comparisons](screenshots/lighting-review-arena.webp)
 
