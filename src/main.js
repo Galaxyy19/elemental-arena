@@ -1,6 +1,6 @@
 import { advanceCombat, duelSound, enterVersus, getGameState, leaveVersus, playerActions } from './game.js';
 import { createRendererManager } from './renderer-manager.js?v=0.5.7';
-import { createMotionControls } from './motion.js';
+import { createMotionControls } from './motion.js?v=0.5.7';
 import { playOpening } from './opening.js?v=0.5.7';
 import { createVersusUI } from './versus-ui.js';
 import { createFrameClock } from './frame-clock.js';

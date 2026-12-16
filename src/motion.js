@@ -9,6 +9,10 @@ import { createCameraDevicePicker, playCamera } from './camera-playback.js';
 import { createInferencePacer } from './motion-timing.js';
 import { createMotionLab } from './motion-lab.js';
 import { DEFAULT_MODEL, loadPoseDetector } from './motion-models.js';
+import {
+  createLessonPlan, framingReport, lessonHint, readCoachRecord, saveCoachRecord, stanceTip
+} from './motion-coach.js';
+import { createCoachUI } from './coach-ui.js';
 
 const NAMES = {
   neutral: 'Ready · neutral stance', cast: 'CAST · one arm extended',
@@ -16,6 +20,15 @@ const NAMES = {
   special: 'SPECIAL · both arms extended', confirm: 'CONFIRM · hands overhead',
   uncertain: 'Hold a clear pose · keep your arms in view'
 };
+const STRIP_HINTS = {
+  mode: 'Lean left or right to choose · Both hands up to pick',
+  menu: 'Lean left or right to choose · Both hands up to start',
+  upgrade: 'Lean left or right to choose · Both hands up to buy',
+  play: 'Arm out: Cast · Cross wrists: Shield · Step: Move · Both arms out: Special',
+  paused: 'Both hands up to resume',
+  end: 'Both hands up to play again'
+};
+const COACH_RENDER_MS = 80;
 const BODY_LINKS = [[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28]];
 const BODY_POINTS = [11,12,13,14,15,16,23,24,25,26,27,28];
 const DIAGNOSTIC_POINTS = [11,12,13,14,15,16,23,24];
@@ -64,6 +77,15 @@ export function createMotionControls(actions, getGameState) {
   let usesVideoFrameCallback, lastPlaybackTime;
   let baseline, lastSeen, lastFrame, lastFrameAt, lastSampleAt, lastBlockSeen, lastState, menuIndex;
   let lost, recoveryFrames, fps, fpsSince, fpsCount, laneGuideColumns;
+  // Camera coach: framing checks, then lessons the first time. Lessons never dispatch moves.
+  const coachUI = createCoachUI(), plan = createLessonPlan();
+  let coachRecord = readCoachRecord();
+  let learning = !['done', 'skipped'].includes(coachRecord.lessons);
+  let stopReason = '', framing, coachBody, coachHint, coachNote, coachNoteUntil = 0, lastCoachRender = -Infinity;
+  if (Number.isFinite(coachRecord.sensitivity)) {
+    sensitivity.value = String(coachRecord.sensitivity);
+    setText($('sensitivityValue'), sensitivity.value);
+  }
 
   function badge(text) {
     setText($('motionBadge'), text);
@@ -95,6 +117,106 @@ export function createMotionControls(actions, getGameState) {
     setText($('motionToggle'), running ? 'Motion on' : 'Motion');
     $('motionStrip').hidden = !running;
     laneGuide.hidden = !running || lab.active;
+    renderCoach(performance.now(), true);
+  }
+
+  function note(text, time, duration = 1600) {
+    coachNote = text;
+    coachNoteUntil = time + duration;
+  }
+
+  function playLabel() {
+    const state = getGameState().state;
+    return state === 'mode' ? 'Play Waves' : state === 'menu' ? 'Choose an element'
+      : state === 'paused' ? 'Resume battle' : 'Close';
+  }
+
+  function coachView(time) {
+    if (lab.active) return { step: 'off' };
+    if (!running) {
+      return { step: 'camera', figure: 'frame', kicker: 'About one minute', title: 'Play with your body',
+        how: 'Your camera turns your moves into spells. Before you start:',
+        checks: [
+          { label: 'Prop the device up at chest height' },
+          { label: 'Stand 2 to 3 steps back with room to stretch your arms' },
+          { label: 'Face a light. Avoid a bright window behind you' },
+          { label: 'Video stays on this device. Nothing is recorded or uploaded' }
+        ], tip: stopReason, buttons: { start: true } };
+    }
+    if (!detector) {
+      return { step: 'camera', figure: 'frame', kicker: 'Step 1 of 5', title: 'Starting the camera',
+        how: 'Allow camera access if your browser asks. The body-tracking model downloads the first time.' };
+    }
+    const message = time < coachNoteUntil ? coachNote : '';
+    if (!baseline) {
+      const checks = framing?.checks ?? [];
+      const calibrating = Number($('calProgress').getAttribute('aria-valuenow')) > 0;
+      if (calibrating) {
+        return { step: 'still', figure: 'still', kicker: 'Step 3 of 5', title: 'Hold still',
+          how: 'Relax your arms by your sides. The coach is learning your normal stance.',
+          meter: Number($('calProgress').getAttribute('aria-valuenow')) / 100, tip: stanceTip(coachBody) };
+      }
+      return { step: 'frame', figure: 'frame', kicker: 'Step 2 of 5', title: 'Get in frame',
+        how: 'Stand facing the camera in the middle zone, far enough back for your whole upper body.',
+        checks, tip: framing?.tip || stanceTip(coachBody) };
+    }
+    if (lessonsOpen(getGameState().state)) {
+      const lesson = plan.lesson;
+      const tip = message || (lesson.lane === undefined && !plan.rearmed
+        ? 'Relax your arms, then go again.' : coachHint?.tip ?? lesson.how);
+      return { step: 'learn', figure: lesson.id,
+        kicker: `Move ${plan.index + 1} of ${plan.count}`, title: lesson.title, how: lesson.how,
+        meter: coachHint?.progress ?? 0, tip, reps: { done: plan.reps, total: lesson.reps },
+        buttons: { skip: true, skipAll: true } };
+    }
+    const finished = coachRecord.lessons === 'done';
+    return { step: 'ready', figure: 'confirm', kicker: 'Step 5 of 5',
+      title: finished ? 'You are ready to play' : 'Tracking is ready',
+      how: 'Use the moves below in Waves or Boss Battle. In menus, lean to choose and raise both hands to pick.',
+      tip: message, buttons: { play: true, replay: true }, playLabel: playLabel() };
+  }
+
+  // Lessons run only while the coach is on screen and no battle is live.
+  function lessonsOpen(state) {
+    return learning && !plan.done && !panel.hidden && state !== 'play';
+  }
+
+  function renderCoach(time, force = false) {
+    if (!force && (panel.hidden || time - lastCoachRender < COACH_RENDER_MS)) return;
+    lastCoachRender = time;
+    coachUI.render(coachView(time));
+  }
+
+  function finishLessons(time, status = 'done') {
+    learning = false;
+    coachRecord = saveCoachRecord({ lessons: status });
+    if (status === 'done') {
+      coachUI.celebrate();
+      note('All six moves learned. Nice work!', time, 4000);
+    }
+    renderCoach(time, true);
+  }
+
+  function coachLesson(body, aspect, accepted, time) {
+    const lesson = plan.lesson;
+    const level = Number(sensitivity.value);
+    coachHint = lessonHint(lesson, body, baseline, level, aspect);
+    const result = plan.observe({ accepted, lane: laneTracker.lane, hint: coachHint, time, sensitivity: level });
+    if (result.rep) {
+      coachUI.celebrate();
+      if (result.done) finishLessons(time);
+      else if (result.next) note(`Great ${lesson.title}! Next move.`, time);
+      else note('Nice! Relax, then do it once more.', time);
+      coachHint = null;
+    }
+    if (result.sensitivity) {
+      sensitivity.value = String(result.sensitivity);
+      setText($('sensitivityValue'), sensitivity.value);
+      coachRecord = saveCoachRecord({ sensitivity: result.sensitivity });
+      note(`Made moves a little easier to match your reach (sensitivity ${result.sensitivity}).`, time, 3500);
+    }
+    feedback(learning ? `Coach · ${plan.lesson?.title ?? 'done'}` : 'Ready');
+    renderCoach(time, Boolean(result.rep || result.sensitivity));
   }
 
   function resetGestures() {
@@ -111,12 +233,16 @@ export function createMotionControls(actions, getGameState) {
 
   function stop(reason = 'Camera stopped. Touch and keyboard still work.') {
     if (running) pauseCombat();
+    stopReason = reason;
     session++;
     running = false;
     baseline = null;
     lastState = null;
     resetGestures();
     lab.reset();
+    plan.reset();
+    framing = coachBody = coachHint = undefined;
+    coachNoteUntil = 0;
     cancelAnimationFrame(frameHandle);
     cancelVideoCallback();
     stream?.getTracks().forEach(track => track.stop());
@@ -272,6 +398,7 @@ export function createMotionControls(actions, getGameState) {
   function syncState(state) {
     if (lastState === state) return;
     lastState = state;
+    setText($('motionStripHint'), STRIP_HINTS[state] ?? '');
     menuIndex = 0;
     resetGestures();
     panel.ownerDocument.querySelectorAll('.motion-selected').forEach(button => button.classList.remove('motion-selected'));
@@ -400,6 +527,11 @@ export function createMotionControls(actions, getGameState) {
       return confidence;
     }
     if (!body) {
+      if (!baseline || learning) {
+        framing = framingReport(pose, aspect);
+        coachBody = null;
+        renderCoach(time);
+      }
       missingPose(time, baseline ? '' : calibrationFramingCue(pose));
       return;
     }
@@ -415,6 +547,9 @@ export function createMotionControls(actions, getGameState) {
       status('Player found. Stand neutral, then raise both hands or tap Resume.');
     }
     if (!baseline) {
+      framing = framingReport(pose, aspect);
+      coachBody = body;
+      renderCoach(time);
       badge('Calibrating');
       const { left, right } = cameraLaneBounds();
       const position = body.hc.x / aspect;
@@ -439,6 +574,7 @@ export function createMotionControls(actions, getGameState) {
         badge('Tracking ready');
         showLaneGuide(cameraLaneBounds(baseline, aspect, Number(sensitivity.value)), 1);
         status('Calibrated. Step into a zone to move to that lane during combat.');
+        renderCoach(time, true);
       }
       return;
     }
@@ -452,13 +588,25 @@ export function createMotionControls(actions, getGameState) {
     }
     const level = Number(sensitivity.value);
     syncState(snapshot.state);
-    const gesture = classify(body, baseline, level, tracker.active, snapshot.state !== 'play');
+    // Lessons classify like combat (no menu leaning) and never reach the game.
+    const lesson = lessonsOpen(snapshot.state);
+    const gesture = classify(body, baseline, level, tracker.active, !lesson && snapshot.state !== 'play');
     if (gesture === 'block') lastBlockSeen = time;
     badge('Tracking · ' + fps + ' fps');
-    feedback(gesture === 'confirm' && snapshot.state === 'play' && snapshot.game.blend
-      ? 'BLEND · hands overhead' : NAMES[gesture]);
+    let label = gesture === 'confirm' && snapshot.state === 'play' && snapshot.game.blend
+      ? 'BLEND · hands overhead' : NAMES[gesture];
+    if (gesture === 'uncertain') {
+      // Name what is wrong instead of a generic retry message.
+      const report = framingReport(pose, aspect);
+      if (report.tip) label = 'Hold a clear pose · ' + report.tip.split('. ')[0].replace(/\.$/, '');
+    }
+    feedback(label);
     const accepted = tracker.observe(gesture, time);
-    trackLane(body, aspect, cameraLaneBounds(baseline, aspect, level), time, snapshot);
+    trackLane(body, aspect, cameraLaneBounds(baseline, aspect, level), time, lesson ? { ...snapshot, state: 'coach' } : snapshot);
+    if (lesson) {
+      coachLesson(body, aspect, accepted, time);
+      return;
+    }
     dispatch(gesture, accepted, time, snapshot);
   }
 
@@ -568,6 +716,32 @@ export function createMotionControls(actions, getGameState) {
     panel.scrollIntoView({ block: 'nearest' });
   };
   $('cameraStart').onclick = startCamera;
+  $('coachStart').onclick = () => {
+    startCamera();
+    panel.scrollIntoView({ block: 'nearest' });
+  };
+  $('coachSkip').onclick = () => {
+    const time = performance.now();
+    coachHint = null;
+    if (plan.skip(time)) finishLessons(time, 'skipped');
+    else renderCoach(time, true);
+  };
+  $('coachSkipAll').onclick = () => finishLessons(performance.now(), 'skipped');
+  $('coachReplay').onclick = () => {
+    plan.reset();
+    resetGestures();
+    learning = true;
+    coachHint = null;
+    renderCoach(performance.now(), true);
+  };
+  $('coachPlay').onclick = () => {
+    const state = getGameState().state;
+    panel.hidden = true;
+    controls();
+    window.scrollTo(0, 0);
+    if (state === 'mode') $('wavesMode').click();
+    else if (state === 'paused') actions.pause();
+  };
   $('cameraStop').onclick = () => stop();
   $('motionQuickStop').onclick = () => stop();
   $('motionCalibrate').onclick = startCalibration;
@@ -592,7 +766,10 @@ export function createMotionControls(actions, getGameState) {
   };
   mirror.onchange = () => { updateMirror(); startCalibration(); };
   $('showVideo').onchange = () => video.classList.toggle('private', !$('showVideo').checked);
-  sensitivity.oninput = () => setText($('sensitivityValue'), sensitivity.value);
+  sensitivity.oninput = () => {
+    setText($('sensitivityValue'), sensitivity.value);
+    coachRecord = saveCoachRecord({ sensitivity: Number(sensitivity.value) });
+  };
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && running) stop('Camera stopped when the page was hidden. Re-enable to continue.');
   });

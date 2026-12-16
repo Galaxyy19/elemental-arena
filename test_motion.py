@@ -5,6 +5,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
+import json
 import os
 import re
 
@@ -283,10 +284,16 @@ def enter_waves(page):
     page.locator('#wavesMode').click()
 
 
-def motion_page(browser, base, errors, waves=True):
+COACH_DONE = {'lessons': 'done'}
+
+
+def motion_page(browser, base, errors, waves=True, coach=COACH_DONE):
     page = browser.new_page()
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.add_init_script(FAKE_CAMERA)
+    if coach:
+        # By default a returning player: the first-run lessons are already done.
+        page.add_init_script(f"localStorage.setItem('elementalArenaMotionCoach', '{json.dumps(coach)}')")
     page.route('https://cdn.jsdelivr.net/**', lambda route: route.fulfill(
         status=200, content_type='text/javascript',
         headers={'Access-Control-Allow-Origin': '*'}, body=FAKE_DETECTOR))
@@ -424,6 +431,118 @@ def assert_frozen(page):
     assert page.evaluate('inspectGame().game.time') == elapsed
     assert not page.evaluate('inspectGame().game.block')
 
+
+
+def coach_step(page):
+    return page.locator('#motionPanel').get_attribute('data-coach')
+
+
+def verify_camera_coach(browser, base, errors):
+    """First camera session: guided setup, six lessons, near-miss help, then play."""
+    page = motion_page(browser, base, errors, waves=False, coach=None)
+    page.evaluate("() => { window.pose = null; }")
+    # 1. Welcome card with setup tips and one clear button.
+    expect(page.locator('#coachTitle')).to_have_text('Play with your body')
+    expect(page.locator('#coachSteps [data-step="camera"]')).to_have_attribute('aria-current', 'step')
+    expect(page.locator('#coachChecks li')).to_have_count(4)
+    expect(page.locator('#coachStart')).to_be_visible()
+    assert page.locator('#legacyMotionHelp .coach-figure').count() == 6
+    page.locator('#coachStart').click()
+
+    # 2. Framing: one specific correction at a time, and a live checklist.
+    expect(page.locator('#coachTitle')).to_have_text('Get in frame')
+    expect(page.locator('#coachTip')).to_contain_text('Step into the camera view')
+    page.evaluate("() => { window.pose = makePose(); for (const p of pose) if (p) p.x -= .3; }")
+    expect(page.locator('#coachTip')).to_contain_text('middle of the picture')
+    expect(page.locator('#coachChecks li[data-ok]')).to_have_count(2)
+    page.evaluate("() => { window.pose = makePose(); pose[16].visibility = .1; }")
+    expect(page.locator('#coachTip')).to_contain_text('both hands in view')
+    assert coach_step(page) == 'frame'
+
+    # 3. Hold still: the meter follows calibration.
+    page.evaluate("() => { window.cameraInterval = 120; }")
+    set_pose(page, 'neutral')
+    expect(page.locator('#coachTitle')).to_have_text('Hold still')
+    expect(page.locator('#coachMeter')).to_be_visible()
+    wait_calibrated(page)
+
+    # 4. Lessons. Moves are practised without touching the game.
+    expect(page.locator('#coachTitle')).to_have_text('Cast')
+    expect(page.locator('#coachKicker')).to_have_text('Move 1 of 6')
+    expect(page.locator('#coachSkip')).to_be_visible()
+    # A short reach is a near miss: the meter fills part way and names the fix.
+    page.evaluate("() => { window.pose = makePose(); pose[13] = {...pose[13], x: .645, y: .35}; pose[15] = {...pose[15], x: .69, y: .35}; }")
+    expect(page.locator('#coachTip')).to_contain_text('farther out')
+    page.wait_for_function("+document.querySelector('#coachMeter').getAttribute('aria-valuenow') >= 60")
+    # After several seconds of near misses the coach fits sensitivity to the player's reach.
+    page.wait_for_function("+document.querySelector('#motionSensitivity').value > 50", timeout=12000)
+    expect(page.locator('#coachTip')).to_contain_text('easier to match your reach')
+    assert page.evaluate("JSON.parse(localStorage.elementalArenaMotionCoach).sensitivity") > 50
+    # The fitted threshold now accepts the same reach as a Cast.
+    expect(page.locator('#coachReps span[data-done]')).to_have_count(1, timeout=5000)
+
+    def rep(kind, hold=350):
+        set_pose(page, 'neutral')
+        page.wait_for_timeout(300)
+        set_pose(page, kind)
+        page.wait_for_timeout(hold)
+
+    rep('cast')
+    expect(page.locator('#coachTitle')).to_have_text('Shield')
+    rep('block'); rep('block')
+    expect(page.locator('#coachTitle')).to_have_text('Move left')
+    set_pose(page, 'neutral')
+    page.wait_for_timeout(250)
+    set_pose(page, 'step-left')
+    expect(page.locator('#coachTitle')).to_have_text('Move right')
+    set_pose(page, 'neutral')
+    page.wait_for_timeout(250)
+    set_pose(page, 'step-right')
+    expect(page.locator('#coachTitle')).to_have_text('Special')
+    rep('special')
+    expect(page.locator('#coachTitle')).to_have_text('Hands up')
+    assert page.evaluate("inspectGame().state") == 'mode', 'Lessons must not start a game'
+    rep('confirm', 1100)
+    expect(page.locator('#coachTitle')).to_have_text('You are ready to play')
+    assert page.evaluate("inspectGame().state") == 'mode', 'Hands up in a lesson must not pick a menu item'
+    assert page.evaluate("JSON.parse(localStorage.elementalArenaMotionCoach).lessons") == 'done'
+    expect(page.locator('#coachSteps li[data-state="done"]')).to_have_count(4)
+
+    # 5. Play: the panel closes and the menu hint appears in the camera strip.
+    expect(page.locator('#coachPlay')).to_have_text('Play Waves')
+    page.locator('#coachPlay').click()
+    expect(page.locator('#motionPanel')).to_be_hidden()
+    wait_game(page, "state === 'menu'")
+    expect(page.locator('#motionStripHint')).to_contain_text('Both hands up to start')
+    set_pose(page, 'neutral')
+    page.wait_for_timeout(300)
+    set_pose(page, 'confirm')
+    wait_game(page, "state === 'play'")
+    expect(page.locator('#motionStripHint')).to_contain_text('Arm out: Cast')
+    # Uncertain poses say what is wrong.
+    set_pose(page, 'partial')
+    expect(page.locator('#motionStripAction')).to_contain_text('both hands in view')
+    page.close()
+
+    # A returning player goes straight to Ready and can replay or skip lessons.
+    page = motion_page(browser, base, errors, waves=False, coach={'lessons': 'done', 'sensitivity': 64})
+    assert page.locator('#motionSensitivity').input_value() == '64'
+    page.locator('#coachStart').click()
+    wait_calibrated(page)
+    expect(page.locator('#coachTitle')).to_have_text('You are ready to play')
+    page.locator('#coachReplay').click()
+    expect(page.locator('#coachTitle')).to_have_text('Cast')
+    page.locator('#coachSkip').click()
+    expect(page.locator('#coachTitle')).to_have_text('Shield')
+    page.locator('#coachSkipAll').click()
+    expect(page.locator('#coachTitle')).to_have_text('Tracking is ready')
+    assert page.evaluate("JSON.parse(localStorage.elementalArenaMotionCoach).lessons") == 'skipped'
+    # The Training Room keeps its own layout without the coach.
+    page.locator('#motionTraining').click()
+    expect(page.locator('#motionCoach')).to_be_hidden()
+    page.locator('#motionTraining').click()
+    expect(page.locator('#motionCoach')).to_be_visible()
+    page.close()
 
 def verify_training_room(browser, base, errors):
     page = motion_page(browser, base, errors)
@@ -1507,7 +1626,7 @@ def main():
         print(f'{engine}: desktop intro, restart, menu effects and motion preference passed', flush=True)
         for scenario in (play_with_motion, verify_camera_lifecycle, verify_camera_failures,
                          verify_stall_recovery, verify_camera_frame_fallback, verify_slow_calibration, verify_named_camera_switch,
-                         verify_motion_responsiveness, verify_training_room, play_with_touch):
+                         verify_motion_responsiveness, verify_training_room, verify_camera_coach, play_with_touch):
             scenario(classic, base, errors)
             print(f'{engine}: {scenario.__name__} passed', flush=True)
         verify_main_menu_layout(classic, base)
