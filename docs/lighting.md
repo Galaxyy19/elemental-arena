@@ -46,7 +46,13 @@ Budgets live in `GRAPHICS_PROFILES[profile].lighting` (`src/graphics-quality.js`
 | Ultra | 4 | 1.05× | 40 | ✓ | 1.1× | 1.05× |
 | Auto | Follows Low, Medium or High. Drops decorative light first when it lowers render scale. Uses Low while the camera tracks. | | | | | |
 
-Low's no-reflection shaders compile in the background at load (`compileAsync`). The others compile before the first frame, including the Colossus and every companion. Auto and manual profile switches therefore never compile mid-match (tested).
+The renderer queues both shader variants at load with `WebGLRenderer.compile()`, including the Colossus and every companion. The engine can link GPU programs in parallel where the driver supports it. The renderer does not start a separate readiness poll, so quitting, switching renderers, or losing the context during warm-up cannot leave the poll running. Switching between the already warmed profiles reuses the cached programs.
+
+## Ownership and frame updates
+
+Each Three.js renderer owns one PMREM target per atmosphere and one glow-card batch. The environment builder disposes its temporary geometry and materials after each bake. A failed bake or texture upload releases the resources acquired so far, and renderer teardown removes and disposes the batch and all three targets. Quality and boss-phase changes reuse those objects. Materials registered after warm-up inherit the current reflection and rim strengths.
+
+The camera rig updates the view matrix before lighting consumes it. The renderer samples the current special atmosphere once for both the scenery and light update. Light requests contain numeric data only, so pooled requests cannot pin a past run or its effects in memory. Glow cards stop at the configured budget and upload only the active matrix and color ranges. The lighting color list is formatted when diagnostics read it.
 
 ### Bloom and real shadow maps: considered, not shipped
 
@@ -93,6 +99,7 @@ Motion inference was not measured here: the real pose model cannot be downloaded
 
 - `npm test` includes `tests/light-plan.test.js`: budgets, element colours, priorities, decay, Reduced Motion lightning, boss phases, Versus and request reuse.
 - `npm run test:lighting` (Chromium, software WebGL) checks:
+  - failed PMREM and glow texture initialization, immediate disposal after shader warm-up, and the active buffer upload range (`python3 test_lighting.py --resources` runs this subset);
   - each element's special light at Low and at High, within budget;
   - quality switching with no new shaders;
   - boss environments through pause and resume, and their reset on replay;

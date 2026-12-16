@@ -1,4 +1,4 @@
-import { castPose, recentMoments, specialEvent } from '../presentation.js';
+import { castPose, recentMoments, specialEvent, specialWorld as readSpecialWorld } from '../presentation.js';
 import { createDuelStage } from './duel.js';
 import { BOSS_FORMS, bossAppearance } from '../boss.js';
 import { bossAtmosphere } from '../boss-cinematic.js';
@@ -137,6 +137,7 @@ export function createThreeRenderer(T, canvas, labels) {
     const key = new T.DirectionalLight(0xffdfba, 2.68);
     key.position.set(-9, 16, 10);
     scene.add(key);
+    const lights = { hemi, key };
     const edge = new T.DirectionalLight(0xa3caff, 1.72);
     edge.position.set(9, 6, -12);
     scene.add(edge);
@@ -159,7 +160,7 @@ export function createThreeRenderer(T, canvas, labels) {
     const spares = new Map();
     duel = createDuelStage(T, art, labels);
     // Upgrade every lit material before the first frame so no shader compiles mid-combat.
-    lighting = createLighting(T, renderer, scene, art, { torches: arena.torches });
+    lighting = createLighting(T, renderer, scene, { torches: arena.torches });
     for (const [material, role] of art.lit) lighting.patch(material, role);
     art.onLit = (material, role) => lighting.patch(material, role);
     // Compile every lit shader now: the Colossus and companions are otherwise built, and
@@ -176,10 +177,9 @@ export function createThreeRenderer(T, canvas, labels) {
       rigs.add(colossus.root);
       buddies.prewarm(rigs);
       rigs.end();
-      // The current variant compiles now; the no-reflection variant for Low compiles in
-      // the background where the browser supports parallel shader compilation.
-      lighting.warm(() => renderer.compile(scene, camera),
-        () => renderer.compileAsync(scene, camera).catch(() => {}));
+      // Queue both variants. Three's compileAsync also polls them with a timer that
+      // can outlive the renderer if the player switches modes or WebGL is lost.
+      lighting.warm(() => renderer.compile(scene, camera));
       rigs.begin();
       rigs.end();
     }
@@ -384,7 +384,7 @@ export function createThreeRenderer(T, canvas, labels) {
       const cameraMode = frameCamera(camera, aspect, { versus: match }, settings);
       if (canvas.dataset.camera !== cameraMode) canvas.dataset.camera = cameraMode;
       lighting.update({ game: null, duel: match, profile, reduced: settings.reduced, tracking: prioritizeTracking,
-        scale, finale: -1, bossZ: 0, time: seconds, night: 0, world: null }, camera, { hemi, key });
+        scale, finale: -1, bossZ: 0, time: seconds, night: 0, world: null }, camera, lights);
       overlay.sync({ state: 'versus' }, camera);
       duel.labels(match, camera, width, height, settings.reduced);
       submit(time, workStarted, prioritizeTracking);
@@ -495,7 +495,8 @@ export function createThreeRenderer(T, canvas, labels) {
       specialWorld.setNight(night);
       hemi.intensity = 1.52 - night * .5;
       key.intensity = 2.68 - night * .95;
-      specialWorld.update(snapshot.game, tier, settings.reduced);
+      const special = readSpecialWorld(snapshot.game);
+      specialWorld.update(special, tier, settings.reduced);
       const world = bossAtmosphere(snapshot.game);
       const finale = bossVictory(snapshot.game) && snapshot.state === 'end' ? seconds - endTime : -1;
       if (world) {
@@ -518,7 +519,7 @@ export function createThreeRenderer(T, canvas, labels) {
       const cameraMode = frameCamera(camera, aspect, snapshot, settings, finale);
       if (canvas.dataset.camera !== cameraMode) canvas.dataset.camera = cameraMode;
       lighting.update({ game: snapshot.game, chosen: snapshot.chosen, profile, reduced: settings.reduced,
-        tracking: prioritizeTracking, scale, finale, bossZ: lastBossZ, time: seconds, night, world }, camera, { hemi, key });
+        tracking: prioritizeTracking, scale, finale, bossZ: lastBossZ, time: seconds, night, world, special }, camera, lights);
       overlay.sync(snapshot, camera);
       submit(time, workStarted, prioritizeTracking);
     }

@@ -142,6 +142,105 @@ def lights(page):
 
 # --- Regression checks ---------------------------------------------------------------------
 
+def lighting_resources(browser, base):
+    """A partially initialized renderer still owns everything it has already allocated."""
+    with context(browser, 'high') as ctx:
+        page = ctx.new_page()
+        page.goto(base)
+        result = page.evaluate("""async () => {
+          const {THREE_URL} = await import('/src/renderer-manager.js');
+          const [T, {createLighting}] = await Promise.all([import(THREE_URL), import('/src/three/lighting.js')]);
+
+          function setup(failure) {
+            const owned = [];
+            const track = (Type, kind) => class extends Type {
+              constructor(...args) { super(...args); owned.push([kind, this]); }
+              dispose() { this.disposals = (this.disposals ?? 0) + 1; super.dispose(); }
+            };
+            const Target = track(T.WebGLRenderTarget, 'target');
+            const three = { ...T, SphereGeometry: track(T.SphereGeometry, 'geometry'),
+              MeshBasicMaterial: track(T.MeshBasicMaterial, 'material'), CanvasTexture: track(T.CanvasTexture, 'texture'),
+              PlaneGeometry: track(T.PlaneGeometry, 'geometry'), InstancedMesh: track(T.InstancedMesh, 'cards'),
+              PMREMGenerator: class {
+                generated = 0;
+                constructor() { owned.push(['generator', this]); }
+                fromScene() {
+                  if (++this.generated === 2 && failure === 'environment') throw Error(failure);
+                  return new Target();
+                }
+                dispose() { this.disposals = (this.disposals ?? 0) + 1; }
+              }
+            };
+            const scene = new T.Scene();
+            const renderer = { initTexture() { if (failure === 'texture') throw Error(failure); } };
+            const check = () => ({ disposed: owned.every(([, item]) => item.disposals === 1),
+              targets: owned.filter(([kind]) => kind === 'target').length, children: scene.children.length });
+            try { return { lighting: createLighting(three, renderer, scene), scene, check }; }
+            catch (error) { return { error: error.message, ...check() }; }
+          }
+
+          const failedEnvironment = setup('environment'), failedTexture = setup('texture');
+          const { lighting, check, scene } = setup();
+          const material = new T.MeshStandardMaterial();
+          lighting.patch(material, { reflect: .9 });
+          const warmed = [];
+          const compile = () => { warmed.push(Boolean(material.envMap)); if (warmed.length === 2) throw Error('warm'); };
+          let warmFailure;
+          try { lighting.warm(compile, compile); } catch (error) { warmFailure = error.message; }
+          const restored = Boolean(material.envMap);
+
+          const camera = new T.PerspectiveCamera();
+          camera.updateMatrixWorld();
+          const lights = { hemi: new T.HemisphereLight(), key: new T.DirectionalLight() };
+          const state = { game: null, profile: 'ultra', scale: 1, finale: .5, bossZ: 0, time: 1, night: .8 };
+          lighting.update(state, camera, lights);
+          const cardBatch = scene.children[0];
+          const updates = [cardBatch.instanceMatrix, cardBatch.instanceColor].map(attribute => attribute.updateRanges);
+          const late = new T.MeshStandardMaterial();
+          lighting.patch(late, { reflect: .9, rim: 0x808080 });
+          const shader = { uniforms: {}, fragmentShader: '' };
+          late.onBeforeCompile(shader);
+          const lateReflect = late.envMap === material.envMap && late.envMapIntensity === material.envMapIntensity;
+          const lateRim = Math.abs(shader.uniforms.rimColor.value.r - new T.Color(0x808080).r * 1.5 * 1.05 * 1.44) < 1e-8;
+          lighting.update({ ...state, profile: 'low', finale: -1 }, camera, lights);
+          const reset = !late.envMap && !material.envMap && !cardBatch.visible && lighting.stats.colors === '';
+          lighting.dispose();
+          lighting.dispose();
+          material.dispose();
+          late.dispose();
+          return { failedEnvironment, failedTexture, warmed, warmFailure, restored, updates, lateReflect, lateRim, reset, done: check() };
+        }""")
+    assert result['failedEnvironment'] == {'error': 'environment', 'disposed': True, 'targets': 1, 'children': 0}, result
+    assert result['failedTexture'] == {'error': 'texture', 'disposed': True, 'targets': 3, 'children': 0}, result
+    assert result['warmed'] == [True, False] and result['warmFailure'] == 'warm' and result['restored'], result
+    assert result['updates'] == [[{'start': 0, 'count': 16}], [{'start': 0, 'count': 3}]], result
+    assert result['lateReflect'] and result['lateRim'] and result['reset'], result
+    assert result['done'] == {'disposed': True, 'targets': 3, 'children': 0}, result
+    print('Chromium: partial lighting initialization, shader warm-up rollback and instance uploads passed.', flush=True)
+
+
+def dispose_during_warmup(browser, base):
+    """Switching renderer in the same task must not leave a Three.js compile poll running."""
+    with context(browser, 'high') as ctx:
+        page = ctx.new_page()
+        errors = []
+        page.on('pageerror', lambda error: errors.append(str(error)))
+        page.goto(base)
+        page.evaluate("""async () => {
+          const {THREE_URL} = await import('/src/renderer-manager.js');
+          const [T, {createThreeRenderer}] = await Promise.all([import(THREE_URL), import('/src/three/renderer.js')]);
+          const canvas = document.createElement('canvas'), labels = document.createElement('div');
+          const gl = canvas.getContext('webgl2');
+          const getExtension = gl.getExtension.bind(gl);
+          gl.getExtension = name => name === 'KHR_parallel_shader_compile' ? null : getExtension(name);
+          const renderer = createThreeRenderer(T, canvas, labels);
+          renderer.dispose();
+          await new Promise(resolve => setTimeout(resolve, 50));
+        }""")
+        assert not errors, errors
+    print('Chromium: disposing immediately after shader warm-up leaves no stale callbacks.', flush=True)
+
+
 def element_lighting(browser, base):
     """Each element's special lights the arena in its own colour, within every budget."""
     for quality in ('low', 'high'):
@@ -448,9 +547,12 @@ if __name__ == '__main__':
             report = {quality: bench(browser, base, quality) for quality in ('low', 'medium', 'high', 'ultra')}
             json.dump(report, open(out, 'w'), indent=1)
             print(json.dumps({q: {k: v for k, v in r.items() if 'Counters' not in k} for q, r in report.items()}, indent=1))
+        elif '--resources' in sys.argv:
+            lighting_resources(browser, base)
+            dispose_during_warmup(browser, base)
         else:
-            for check in (element_lighting, quality_switching, boss_lighting, renderer_lifecycle, extended_combat,
-                          tracking_priority):
+            for check in (lighting_resources, dispose_during_warmup, element_lighting, quality_switching,
+                          boss_lighting, renderer_lifecycle, extended_combat, tracking_priority):
                 check(browser, base)
             print('Lighting checks passed. Software WebGL timings only; see docs/lighting.md for device checks.')
         browser.close()
