@@ -1,4 +1,3 @@
-import { specialWorld } from '../presentation.js';
 import { PALETTES } from './art.js';
 
 export function createSpecialWorld(T, scene, art, key, edge) {
@@ -57,8 +56,7 @@ export function createSpecialWorld(T, scene, art, key, edge) {
   const storm = new T.LineSegments(skyLines, arcs);
   scene.add(storm);
 
-  function update(game, quality, reduced) {
-    const world = specialWorld(game);
+  function update(world, quality, reduced) {
     const strength = (world?.intensity ?? 0) * (reduced ? .55 : 1);
     const active = strength > 0;
     floor.visible = active;

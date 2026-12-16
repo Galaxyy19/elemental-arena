@@ -48,12 +48,11 @@ export function createLightPlan() {
   const requests = [], ranked = [];
   let used = 0;
 
-  function push(key, priority, x, y, z, color, intensity, radius) {
+  function push(priority, x, y, z, color, intensity, radius) {
     if (!(intensity > .02)) return;
     let request = requests[used];
     if (!request) requests[used] = request = {};
     used++;
-    request.key = key;
     request.priority = priority;
     request.x = x; request.y = y; request.z = z;
     request.color = color;
@@ -67,23 +66,25 @@ export function createLightPlan() {
     const progress = 1 - Math.min(1, game.specialFx / event.duration);
     const swell = reduced ? .7 : Math.sin(Math.PI * Math.min(.999, progress * 1.08)) ** .6;
     const level = event.blend ? 3 : event.level;
-    const targets = event.targets.length ? event.targets : [{ x: event.x, y: 260 }];
+    const targets = event.targets;
     let cx = 0, cy = 0;
     for (const target of targets) { cx += target.x; cy += target.y; }
-    cx = worldX(cx / targets.length);
-    const cz = worldZ(cy / targets.length);
-    const elements = event.blend?.elements ?? [event.element];
-    for (let i = 0; i < elements.length; i++) {
-      const palette = ELEMENT_LIGHT[elements[i]];
+    cx = worldX(targets.length ? cx / targets.length : event.x);
+    const cz = worldZ(targets.length ? cy / targets.length : 260);
+    const elements = event.blend?.elements;
+    const count = elements?.length ?? 1;
+    for (let i = 0; i < count; i++) {
+      const element = elements ? elements[i] : event.element;
+      const palette = ELEMENT_LIGHT[element];
       // Lightning strikes in controlled pulses; Reduced motion holds a steady light.
-      const pulse = elements[i] === 'lightning' && !reduced ? .72 + .28 * Math.max(0, Math.sin(game.time * 31 + i)) : 1;
+      const pulse = element === 'lightning' && !reduced ? .72 + .28 * Math.max(0, Math.sin(game.time * 31 + i)) : 1;
       const strength = (2.4 + level * 1.5) * swell * pulse;
-      push(event, i ? PRIORITY.blend : PRIORITY.special, cx + (i ? 1.6 : -.4) * (elements.length > 1), 1.6 + level * .45,
+      push(i ? PRIORITY.blend : PRIORITY.special, cx + (i ? 1.6 : -.4) * (count > 1), 1.6 + level * .45,
         cz, palette.color, strength, 6 + level * 1.2);
     }
     // The caster glows with the spell's light as it leaves their hands.
-    const near = ELEMENT_LIGHT[elements[0]];
-    push(game, PRIORITY.special - 2, worldX(event.x), 1.7, PLAYER_Z - .8, near.flash,
+    const near = ELEMENT_LIGHT[elements ? elements[0] : event.element];
+    push(PRIORITY.special - 2, worldX(event.x), 1.7, PLAYER_Z - .8, near.flash,
       (1.5 + level * .6) * Math.max(0, 1 - progress * 1.7), 4.2);
   }
 
@@ -96,7 +97,7 @@ export function createLightPlan() {
       const gather = ease(p / reveal);
       const burst = p >= reveal ? flash((p - reveal) * shift.duration, 1.6) : 0;
       const color = BOSS_PHASE_LIGHT[shift.phase - 1];
-      push(shift, PRIORITY.awakening, 0, 3.6 + gather * .8, worldZ(colossus.y) + 1.4, color,
+      push(PRIORITY.awakening, 0, 3.6 + gather * .8, worldZ(colossus.y) + 1.4, color,
         (reduced ? 1.4 : 1.2 + gather * 2.2) + burst * 4.5, 8 + burst * 3);
       return;
     }
@@ -104,18 +105,18 @@ export function createLightPlan() {
       // Each phase keeps its own low light: rift pink, magma from the cracks, void violet.
       const z = worldZ(colossus.y);
       const breathe = reduced ? 1 : .85 + .15 * Math.sin(game.time * (colossus.phase === 2 ? 2.7 : 1.3));
-      push(colossus, PRIORITY.decorative + 10, 0, colossus.phase === 2 ? .5 : 2.4, z + 1.6,
+      push(PRIORITY.decorative + 10, 0, colossus.phase === 2 ? .5 : 2.4, z + 1.6,
         BOSS_PHASE_LIGHT[colossus.phase - 1], (colossus.phase === 1 ? 1.1 : 1.8) * breathe, 7.5);
       if (colossus.wind > 0) {
         const charge = 1 - colossus.wind / colossus.windMax;
-        push(BOSS_MOVES[colossus.move], PRIORITY.bossWindup, 0, 3.9 + charge * .5, z + 1.1,
+        push(PRIORITY.bossWindup, 0, 3.9 + charge * .5, z + 1.1,
           MOVE_LIGHT[colossus.move], 1 + charge * 2.6, 6);
       }
     }
     for (const impact of bossImpacts(game)) {
       const age = game.time - impact.time;
       const wide = impact.move === 'singularity';
-      push(impact, PRIORITY.bossImpact, worldX(impact.x), .9, worldZ(impact.y),
+      push(PRIORITY.bossImpact, worldX(impact.x), .9, worldZ(impact.y),
         MOVE_LIGHT[impact.move], flash(age, .62) * (wide ? 6 : 4.5), wide ? 9 : 6);
     }
   }
@@ -126,7 +127,7 @@ export function createLightPlan() {
       const p = Math.min(1, shot.life / shot.duration);
       const element = shot.kind === 'player' ? shot.element : shot.attack;
       const palette = ELEMENT_LIGHT[element] ?? ELEMENT_LIGHT.caster;
-      push(shot, shot.kind === 'player' ? PRIORITY.playerShot : PRIORITY.enemyShot,
+      push(shot.kind === 'player' ? PRIORITY.playerShot : PRIORITY.enemyShot,
         worldX(shot.x + (shot.tx - shot.x) * p), 1.15 + Math.sin(p * Math.PI) * .43, worldZ(shot.y + (shot.ty - shot.y) * p),
         palette.color, shot.kind === 'player' ? 2.1 : 1.3, 4.2);
     }
@@ -136,33 +137,33 @@ export function createLightPlan() {
       const bolt = impact.element === 'lightning';
       // Earth lands heavy: a low, wide wash of warm stone light across the floor.
       const low = impact.element === 'earth';
-      push(impact, PRIORITY.impact, worldX(impact.x), low ? .45 : 1.1, worldZ(impact.y),
+      push(PRIORITY.impact, worldX(impact.x), low ? .45 : 1.1, worldZ(impact.y),
         age < .06 ? palette.flash : palette.color, flash(age, bolt ? .2 : .36) * (bolt ? 4.2 : 3.2), low ? 5.6 : 4.4);
     }
     for (const moment of recentMoments(game)) {
       if (moment.kind !== 'kill') continue;
       const age = game.time - moment.time;
       const palette = ELEMENT_LIGHT[moment.type] ?? ELEMENT_LIGHT.guardian;
-      push(moment, PRIORITY.kill, worldX(moment.x), 1.2, worldZ(moment.y), palette.flash, flash(age, .45) * 3.6, 5);
+      push(PRIORITY.kill, worldX(moment.x), 1.2, worldZ(moment.y), palette.flash, flash(age, .45) * 3.6, 5);
     }
     const buddy = buddyAttack(game);
     if (buddy) {
       const age = game.time - buddy.time;
-      push(buddy, PRIORITY.buddy, worldX(buddy.primary.x), 1.1, worldZ(buddy.primary.y),
+      push(PRIORITY.buddy, worldX(buddy.primary.x), 1.1, worldZ(buddy.primary.y),
         BUDDY_LIGHT[buddy.id], flash(age, .8) * 3.2, 5);
     }
     const cast = castPose(game);
     if (cast > 0 && ELEMENT_LIGHT[chosen]) {
-      push(chosen, PRIORITY.cast, worldX(game.x), 1.6, PLAYER_Z - .9, ELEMENT_LIGHT[chosen].flash, cast * 1.7, 3.4);
+      push(PRIORITY.cast, worldX(game.x), 1.6, PLAYER_Z - .9, ELEMENT_LIGHT[chosen].flash, cast * 1.7, 3.4);
     }
     for (const enemy of game.enemies) {
       if (enemy.type === 'colossus') continue;
       const z = worldZ(enemy.y), x = worldX(enemy.x);
       if (enemy.wind > 0) {
         const charge = 1 - enemy.wind / (enemy.windMax ?? 1.2);
-        push(enemy, PRIORITY.enemyWindup, x, 1.9, z + .5, ELEMENT_LIGHT[enemy.type]?.color ?? 0xffb54d, charge * 1.6, 3.5);
+        push(PRIORITY.enemyWindup, x, 1.9, z + .5, ELEMENT_LIGHT[enemy.type]?.color ?? 0xffb54d, charge * 1.6, 3.5);
       } else if (enemy.burn > 0 && !reduced) {
-        push(enemy, PRIORITY.decorative, x, .8, z + .4, 0xff7a2a, (.8 + .3 * Math.sin(game.time * 17 + x)) * Math.min(1, enemy.burn / .6), 3);
+        push(PRIORITY.decorative, x, .8, z + .4, 0xff7a2a, (.8 + .3 * Math.sin(game.time * 17 + x)) * Math.min(1, enemy.burn / .6), 3);
       }
     }
   }
@@ -173,16 +174,16 @@ export function createLightPlan() {
       const p = Math.min(1, shot.life / shot.duration);
       const fromZ = DUEL_Z[shot.ownerId], toZ = DUEL_Z[shot.targetId];
       const x0 = worldX(shot.fromX), x1 = worldX(lanes[shot.lane]);
-      push(shot, shot.special ? PRIORITY.special : PRIORITY.playerShot, x0 + (x1 - x0) * p,
+      push(shot.special ? PRIORITY.special : PRIORITY.playerShot, x0 + (x1 - x0) * p,
         1.35 + Math.sin(p * Math.PI) * .6, fromZ + (toZ - fromZ) * p, ELEMENT_LIGHT[shot.element].color,
         shot.special ? 4.5 : 2.2, shot.special ? 6.5 : 4.2);
     }
     for (const player of match.players) {
       if (player.castFlash > 0 && !reduced) {
-        push(player, PRIORITY.cast, worldX(player.x), 1.5, DUEL_Z[player.id], ELEMENT_LIGHT[player.element].flash,
+        push(PRIORITY.cast, worldX(player.x), 1.5, DUEL_Z[player.id], ELEMENT_LIGHT[player.element].flash,
           Math.min(1, player.castFlash / .16) * 2, 3.6);
       } else if (player.block) {
-        push(player, PRIORITY.enemyWindup, worldX(player.x), 1.3, DUEL_Z[player.id], ELEMENT_LIGHT[player.element].color, 1.2, 3.2);
+        push(PRIORITY.enemyWindup, worldX(player.x), 1.3, DUEL_Z[player.id], ELEMENT_LIGHT[player.element].color, 1.2, 3.2);
       }
     }
   }
@@ -200,7 +201,7 @@ export function createLightPlan() {
     if (finale >= 0) {
       // The Colossus's core breaks open, then the light settles into dawn.
       const burst = finale < 1.25 ? ease(finale / 1.25) : flash(finale - 1.25, 2.2);
-      push(plan, PRIORITY.finale, 0, 3.2, bossZ + 1, finale < 1.25 ? 0xffe0a8 : 0xfff2d6, 2 + burst * 7, 9.5);
+      push(PRIORITY.finale, 0, 3.2, bossZ + 1, finale < 1.25 ? 0xffe0a8 : 0xfff2d6, 2 + burst * 7, 9.5);
     }
     ranked.length = 0;
     for (let i = 0; i < used; i++) {

@@ -4,7 +4,6 @@
 // soft additive glow cards in place of full-screen bloom. Every value is rebuilt from the
 // game snapshot each frame, so pause, replay, renderer switches and cinematics never
 // leave stale light behind.
-import { specialWorld } from '../presentation.js';
 import { BOSS_SKIES } from '../boss-cinematic.js';
 import { createLightPlan, LIGHT_SLOTS } from './light-plan.js';
 import { GRAPHICS_PROFILES } from '../graphics-quality.js';
@@ -74,10 +73,12 @@ const ENVIRONMENTS = {
   magma: { top: 0x3a1410, horizon: BOSS_SKIES[1].key, ground: 0x2a1310, sun: [0xffb46a, 12], fill: [0xff6a4a, 4], torch: 0xff8a3a },
   void: { top: 0x150f2e, horizon: BOSS_SKIES[2].edge, ground: 0x1a1426, sun: [0xd8c8ff, 8], fill: [0x8a6cff, 4.5], torch: 0xb69bff }
 };
+const PHASE_ENVIRONMENTS = ['arena', 'magma', 'void'];
+const CARD_LIMIT = 48;
 
-function buildEnvironment(T, pmrem, theme) {
+function environmentScene(T, theme, own) {
   const scene = new T.Scene();
-  const dome = new T.SphereGeometry(10, 32, 16);
+  const dome = own(new T.SphereGeometry(10, 32, 16));
   const colors = [], top = new T.Color(theme.top), horizon = new T.Color(theme.horizon), ground = new T.Color(theme.ground);
   const color = new T.Color(), position = dome.attributes.position;
   for (let i = 0; i < position.count; i++) {
@@ -87,15 +88,11 @@ function buildEnvironment(T, pmrem, theme) {
     colors.push(color.r, color.g, color.b);
   }
   dome.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
-  const resources = [dome];
-  const skyMaterial = new T.MeshBasicMaterial({ vertexColors: true, side: T.BackSide });
-  resources.push(skyMaterial);
+  const skyMaterial = own(new T.MeshBasicMaterial({ vertexColors: true, side: T.BackSide }));
   scene.add(new T.Mesh(dome, skyMaterial));
-  const blob = new T.SphereGeometry(1, 12, 8);
-  resources.push(blob);
+  const blob = own(new T.SphereGeometry(1, 12, 8));
   function emitter(hex, strength, x, y, z, size) {
-    const material = new T.MeshBasicMaterial({ color: new T.Color(hex).multiplyScalar(strength) });
-    resources.push(material);
+    const material = own(new T.MeshBasicMaterial({ color: new T.Color(hex).multiplyScalar(strength) }));
     const mesh = new T.Mesh(blob, material);
     mesh.position.set(x, y, z);
     mesh.scale.setScalar(size);
@@ -108,23 +105,62 @@ function buildEnvironment(T, pmrem, theme) {
     const angle = i / 12 * Math.PI * 2;
     emitter(theme.torch, 6, Math.sin(angle) * 9.2, .8, Math.cos(angle) * 9.2, .32);
   }
-  const target = pmrem.fromScene(scene, .035);
-  for (const resource of resources) resource.dispose();
-  return target;
+  return scene;
+}
+
+function prepareResources(T, renderer) {
+  const resources = [];
+  const own = resource => (resources.push(resource), resource);
+  const environments = {};
+  const started = performance.now();
+  function dispose() {
+    for (const resource of resources) resource.dispose();
+    resources.length = 0;
+  }
+
+  try {
+    const pmrem = new T.PMREMGenerator(renderer);
+    try {
+      for (const [name, theme] of Object.entries(ENVIRONMENTS)) {
+        const temporary = [];
+        try {
+          const scene = environmentScene(T, theme, resource => (temporary.push(resource), resource));
+          environments[name] = own(pmrem.fromScene(scene, .035));
+        } finally {
+          for (const resource of temporary) resource.dispose();
+        }
+      }
+    } finally {
+      pmrem.dispose();
+    }
+    const environmentMs = Math.round(performance.now() - started);
+
+    // Camera-facing additive discs bloom locally without a post-processing pass.
+    const texture = own(radialTexture(T));
+    renderer.initTexture(texture); // Avoid an upload on the first spell.
+    const material = own(new T.MeshBasicMaterial({
+      map: texture, transparent: true, depthWrite: false, blending: T.AdditiveBlending, toneMapped: false, fog: false
+    }));
+    const geometry = own(new T.PlaneGeometry(1, 1));
+    const cards = own(new T.InstancedMesh(geometry, material, CARD_LIMIT));
+    cards.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    cards.instanceColor = new T.InstancedBufferAttribute(new Float32Array(CARD_LIMIT * 3), 3).setUsage(T.DynamicDrawUsage);
+    cards.frustumCulled = false;
+    cards.count = 0;
+    cards.renderOrder = 5;
+    return { environments, environmentMs, cards, dispose };
+  } catch (error) {
+    dispose();
+    throw error;
+  }
 }
 
 // Plan intensities are in "arena units"; these gains map them onto the dark stone and
 // armour albedos. Tuned by eye against the 1920 x 1080 captures in docs/lighting.md.
 const SPELL_GAIN = 4.2, RIM_GAIN = 1.5;
 
-export function createLighting(T, renderer, scene, art, { torches = [] } = {}) {
+export function createLighting(T, renderer, scene, { torches = [] } = {}) {
   const plan = createLightPlan();
-  const pmrem = new T.PMREMGenerator(renderer);
-  const environments = {};
-  const started = performance.now();
-  for (const [name, theme] of Object.entries(ENVIRONMENTS)) environments[name] = buildEnvironment(T, pmrem, theme);
-  pmrem.dispose();
-  const environmentMs = performance.now() - started;
 
   // Shared uniform objects: every patched material reads the same pool.
   const positions = Array.from({ length: LIGHT_SLOTS }, () => new T.Vector4(0, 0, 0, 1));
@@ -135,7 +171,12 @@ export function createLighting(T, renderer, scene, art, { torches = [] } = {}) {
     spellCount: { value: 0 }
   };
   const reflective = new Map(), glows = new Map(), rims = new Map();
-  let environment = 'arena', envScale = -1, rimScale = -1, reflections = true;
+  let environment = 'arena', envScale, rimScale, reflections = true;
+  const transform = new T.Object3D(), tint = new T.Color(), view = new T.Vector3();
+  const hemiGround = new T.Color(), groundTint = new T.Color();
+  const resources = prepareResources(T, renderer);
+  const { environments, cards, environmentMs } = resources;
+  scene.add(cards);
 
   // Materials created after load (patched on creation) follow the current reflection state.
   // `diffuse`: rough stone that fills most of the screen skips the highlight term.
@@ -144,12 +185,16 @@ export function createLighting(T, renderer, scene, art, { torches = [] } = {}) {
     material.userData.lit = true;
     if (reflect > 0) {
       material.envMap = reflections ? environments[environment].texture : null;
-      material.envMapIntensity = reflect;
+      material.envMapIntensity = reflect * (envScale ?? 1);
       reflective.set(material, reflect);
     }
     if (material.emissiveIntensity !== undefined && material.userData.glow) glows.set(material, material.emissiveIntensity);
     const rimColor = rim === null ? null : { value: new T.Color(rim) };
-    if (rimColor) rims.set(rimColor, new T.Color(rim).multiplyScalar(RIM_GAIN));
+    if (rimColor) {
+      const base = rimColor.value.clone().multiplyScalar(RIM_GAIN);
+      rims.set(rimColor, base);
+      if (rimScale !== undefined) rimColor.value.copy(base).multiplyScalar(rimScale);
+    }
     const key = `lit:${spell ? 1 : 0}${rimColor ? 1 : 0}${diffuse ? 1 : 0}`;
     material.customProgramCacheKey = () => key;
     material.onBeforeCompile = shader => {
@@ -166,27 +211,9 @@ export function createLighting(T, renderer, scene, art, { torches = [] } = {}) {
     material.needsUpdate = true;
   }
 
-  // Glow cards: camera-facing soft discs, additive, never depth-writing, so spells,
-  // runes and torches bloom locally without a post-processing pass.
-  const cardTexture = radialTexture(T);
-  // Upload now so the first spell of a match never waits on it.
-  renderer.initTexture(cardTexture);
-  const cardMaterial = new T.MeshBasicMaterial({
-    map: cardTexture, transparent: true, depthWrite: false, blending: T.AdditiveBlending, toneMapped: false, fog: false
-  });
-  const cardGeometry = new T.PlaneGeometry(1, 1);
-  const CARD_LIMIT = 48;
-  const cards = new T.InstancedMesh(cardGeometry, cardMaterial, CARD_LIMIT);
-  cards.instanceMatrix.setUsage(T.DynamicDrawUsage);
-  cards.instanceColor = new T.InstancedBufferAttribute(new Float32Array(CARD_LIMIT * 3), 3).setUsage(T.DynamicDrawUsage);
-  cards.frustumCulled = false;
-  cards.count = 0;
-  cards.renderOrder = 5;
-  scene.add(cards);
-  const transform = new T.Object3D(), tint = new T.Color(), view = new T.Vector3();
-  let cardCount = 0, cardLimit = 0;
+  let cardCount = 0;
   function card(x, y, z, size, hex, strength) {
-    if (cardCount >= cardLimit || strength <= .01) return;
+    if (strength <= .01) return;
     transform.position.set(x, y, z);
     transform.scale.set(size, size, 1);
     transform.updateMatrix();
@@ -199,9 +226,10 @@ export function createLighting(T, renderer, scene, art, { torches = [] } = {}) {
   const torchFlicker = torches.map(() => 1);
   let torchUpdated = -Infinity;
 
-  const hemiGround = new T.Color(), groundTint = new T.Color();
-  let baseGround;
-  const stats = { active: 0, budget: 0, requested: 0, cards: 0, colors: '', environment: 'arena', environmentMs: Math.round(environmentMs) };
+  let baseGround, activeRequests = [];
+  const stats = { active: 0, budget: 0, requested: 0, cards: 0, environment: 'arena', environmentMs,
+    get colors() { return activeRequests.map(request => request.color.toString(16).padStart(6, '0')).join(' '); }
+  };
 
   function useEnvironment(name) {
     if (environment === name) return;
@@ -220,27 +248,24 @@ export function createLighting(T, renderer, scene, art, { torches = [] } = {}) {
     }
   }
 
-  function warm(compileNow, compileLater) {
-    compileNow();
-    setReflections(!reflections);
-    compileLater();
-    setReflections(!reflections);
+  function warm(compile) {
+    const initial = reflections;
+    compile();
+    setReflections(!initial);
+    try { compile(); }
+    finally { setReflections(initial); }
   }
 
-  function update({ game, chosen, duel, profile, reduced, tracking, scale, finale, bossZ, time, night, world }, camera, lights) {
+  function update({ game, chosen, duel, profile, reduced, tracking, scale, finale, bossZ, time, night, world, special }, camera, lights) {
     const budget = (GRAPHICS_PROFILES[profile] ?? GRAPHICS_PROFILES.medium).lighting;
     setReflections(budget.env > 0);
     // Camera tracking and Auto headroom drop decorative light before combat feedback.
     const decorative = !tracking && scale >= 1;
     const requests = plan.plan(game, chosen, { budget: budget.lights, reduced, decorative, finale, bossZ, duel });
-    camera.updateMatrixWorld();
+    // frameCamera already updated the projection and view for this frame.
     const viewMatrix = camera.matrixWorldInverse;
-    for (let i = 0; i < LIGHT_SLOTS; i++) {
+    for (let i = 0; i < requests.length; i++) {
       const request = requests[i];
-      if (!request) {
-        colors[i].setRGB(0, 0, 0);
-        continue;
-      }
       view.set(request.x, request.y, request.z).applyMatrix4(viewMatrix);
       const reach = request.radius * budget.reach;
       positions[i].set(view.x, view.y, view.z, 1 / (reach * reach));
@@ -250,14 +275,14 @@ export function createLighting(T, renderer, scene, art, { torches = [] } = {}) {
 
     // Environment and rim follow the time of day and the boss's form.
     const bossPhase = world ? (world.mix < .5 ? world.from : world.to) : 1;
-    useEnvironment(world && (world.dawn ?? 0) < .5 ? ['arena', 'magma', 'void'][bossPhase - 1] : 'arena');
+    useEnvironment(world && (world.dawn ?? 0) < .5 ? PHASE_ENVIRONMENTS[bossPhase - 1] : 'arena');
     const envTarget = budget.env * (1 - night * .5);
-    if (Math.abs(envTarget - envScale) > .01) {
+    if (envScale === undefined || Math.abs(envTarget - envScale) > .01) {
       envScale = envTarget;
       for (const [material, base] of reflective) material.envMapIntensity = base * envScale;
     }
     const rimTarget = budget.rim * (1 + night * .55);
-    if (Math.abs(rimTarget - rimScale) > .01) {
+    if (rimScale === undefined || Math.abs(rimTarget - rimScale) > .01) {
       rimScale = rimTarget;
       for (const [uniform, base] of rims) uniform.value.copy(base).multiplyScalar(rimScale);
     }
@@ -274,14 +299,14 @@ export function createLighting(T, renderer, scene, art, { torches = [] } = {}) {
       }
       if (key === 'colossus' && world) boost += .6 + (bossPhase - 1) * .35;
       const breathe = reduced ? 1 : .9 + .1 * Math.sin(time * 2.2 + phase);
-      material.emissiveIntensity = base * boost * breathe;
+      const intensity = base * boost * breathe;
+      if (material.emissiveIntensity !== intensity) material.emissiveIntensity = intensity;
     }
 
     // Atmosphere: specials push light up from the floor; awakenings darken, then flash.
     const { hemi, key } = lights;
     baseGround ??= hemi.groundColor.clone();
     hemiGround.copy(baseGround);
-    const special = specialWorld(game);
     if (special) {
       const strength = special.intensity * (reduced ? .6 : 1);
       hemiGround.lerp(groundTint.set(special.colors.floor), strength * .6);
@@ -299,9 +324,9 @@ export function createLighting(T, renderer, scene, art, { torches = [] } = {}) {
 
     // Glow cards for every request, not just the lit ones: Low keeps the glow.
     cardCount = 0;
-    cardLimit = Math.min(CARD_LIMIT, budget.cards);
+    const cardLimit = Math.min(CARD_LIMIT, budget.cards);
     transform.quaternion.copy(camera.quaternion);
-    for (let i = 0; i < plan.requested; i++) {
+    for (let i = 0; i < plan.requested && cardCount < cardLimit; i++) {
       const request = plan.requests[i];
       const size = Math.min(3, .55 + request.radius * .14 * Math.min(1.6, request.intensity / 3));
       card(request.x, request.y, request.z, size, request.color, Math.min(.85, request.intensity * .12));
@@ -311,7 +336,7 @@ export function createLighting(T, renderer, scene, art, { torches = [] } = {}) {
         torchUpdated = time;
         for (let i = 0; i < torches.length; i++) torchFlicker[i] = reduced ? 1 : .82 + .18 * Math.sin(time * 9.3 + i * 2.7) * Math.sin(time * 5.1 + i);
       }
-      for (let i = 0; i < torches.length; i++) {
+      for (let i = 0; i < torches.length && cardCount < cardLimit; i++) {
         const torch = torches[i];
         card(torch.x, torch.y + .18, torch.z, 1.15, 0xff9a3c, .42 * torchFlicker[i] * (1 + night * .6));
       }
@@ -319,11 +344,11 @@ export function createLighting(T, renderer, scene, art, { torches = [] } = {}) {
     cards.count = cardCount;
     cards.visible = cardCount > 0;
     if (cardCount) {
-      cards.instanceMatrix.needsUpdate = true;
-      cards.instanceColor.needsUpdate = true;
+      uploadCards(cards.instanceMatrix);
+      uploadCards(cards.instanceColor);
     }
 
-    stats.colors = requests.map(request => request.color.toString(16).padStart(6, '0')).join(' ');
+    activeRequests = requests;
     stats.active = requests.length;
     stats.budget = budget.lights;
     stats.requested = plan.requested;
@@ -331,12 +356,15 @@ export function createLighting(T, renderer, scene, art, { torches = [] } = {}) {
     stats.environment = environment;
   }
 
+  function uploadCards(attribute) {
+    attribute.clearUpdateRanges();
+    attribute.addUpdateRange(0, cardCount * attribute.itemSize);
+    attribute.needsUpdate = true;
+  }
+
   function dispose() {
-    for (const target of Object.values(environments)) target.dispose();
-    cardTexture.dispose();
-    cardMaterial.dispose();
-    cardGeometry.dispose();
-    cards.dispose();
+    cards.removeFromParent();
+    resources.dispose();
   }
 
   return { patch, update, warm, dispose, stats };

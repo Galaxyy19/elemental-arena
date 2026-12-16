@@ -73,6 +73,23 @@ test('the budget keeps the most important light and never exceeds the pool', () 
   assert.equal(plan.requests.length, before);
 });
 
+test('the light pool reuses numeric requests without retaining previous runs or effects', () => {
+  const plan = createLightPlan();
+  const g = game({ shots: [shot('fire')] });
+  recordSpecial(g, 'fire', 3, [{ x: 480, y: 120 }]);
+  g.specialFx = .5;
+  plan.plan(g, 'fire');
+  const previous = plan.requests.slice();
+  assert.ok(previous.length >= 3);
+  assert.ok(previous.every(request => Object.values(request).every(value => typeof value === 'number')));
+
+  const next = game({ shots: [shot('water')] });
+  const [light] = plan.plan(next, 'water');
+  assert.equal(light, previous[0]);
+  assert.equal(light.color, ELEMENT_LIGHT.water.color);
+  assert.equal(plan.requested, 1);
+});
+
 test('specials and blends light the arena, stronger at higher levels', () => {
   const plan = createLightPlan();
   const strength = level => {
