@@ -35,9 +35,7 @@ Real pinned MediaPipe Lite inference ran against the same local one-person image
 
 ### Visual comparison
 
-The four warriors' cast frames and all twelve special evolution frames were captured at 1366 × 768. Fewer than 0.57% of pixels changed per capture and the maximum difference in any RGB channel was 11 out of 255. The captures showed small animation-phase offsets and no visible change in the lighting or material finish. The animated main menu and character selection frames differed in a few animation details. Their UI, CSS and menu animation code were identical in both builds.
-
-All five graphics settings and the molten Colossus reveal were pixel-identical at 1280 × 720. The void Colossus reveal and all six blends at 844 × 390, plus all three companion attacks at 390 × 844, were also pixel-identical.
+All 34 stabilized pairs matched pixel-for-pixel. The sample includes the main menu, character selection, four basic casts and all twelve special evolutions at 1366 × 768. It also includes all five graphics settings and the molten Colossus reveal at 1280 × 720, the void Colossus reveal and all six blends at 844 × 390, and all three companion attacks at 390 × 844. Holding the presentation clock through startup and letting the stage finish resizing before readback removed the small timing and buffer-size differences in the initial pairs.
 
 [Warrior ultimate comparisons](screenshots/lighting-review-waves.webp) · [Arena and effect comparisons](screenshots/lighting-review-arena.webp)
 
@@ -53,7 +51,7 @@ All five graphics settings and the molten Colossus reveal were pixel-identical a
 | Dual motion, Playwright WebKit | Synthetic match passed, then a simulated restart was unable to calibrate | Two-sided cast damage assertion failed during the simulated match |
 | Lighting | Full run reached its time limit | Both new focused WebGL regressions passed. The full suite hit a page navigation timeout. |
 
-No existing assertion was weakened. The browser suite's camera-coach failure reproduced on the unchanged commit. WebKit had shared-camera failures on both builds at different points, so the review cannot establish WebKit parity. Extended gameplay and GPU resource growth were only partially validated. The warm-up, failure cleanup and one-frame resource counts are reproducible.
+No existing assertion was weakened. The browser suite's camera-coach failure reproduced on the unchanged commit. WebKit had shared-camera failures on both builds at different points, so the review cannot establish WebKit parity. A focused void-phase test kept nine textures and 30 geometries through two renderer switches and a forced WebGL context loss and recovery. The matched frame counters and failure-cleanup tests verify resource use in those cases. They do not establish long-session heap or GPU stability.
 
 ## Reproducing the checks
 
