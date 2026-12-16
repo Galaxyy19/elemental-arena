@@ -17,8 +17,8 @@ export function createBuddyArt(T, art) {
     const eyes = flat(0x13202c);
     const moving = [];
     if (id === 'cinderfox') {
-      const fur = material(0x964822), cream = material(0xe8bc89);
-      const soot = material(0x48302d);
+      const fur = material(0x964822, { lit: { rim: 0x8a4a28 } }), cream = material(0xe8bc89, { lit: { rim: 0x8a4a28 } });
+      const soot = material(0x48302d, { lit: {} });
       mesh(body, rounded, fur, 0, .02, -.08, .248, .245, .45);
       mesh(body, rounded, fur, 0, .20, .24, .224, .224, .264);
       mesh(body, geo.gem, cream, 0, .13, .42, .197, .112, .22);
@@ -40,8 +40,8 @@ export function createBuddyArt(T, art) {
       mesh(tail, geo.gem, glow, .065, .32, -.51, .13, .17, .26).rotation.x = .61;
       moving.push(tail);
     } else if (id === 'moonjelly') {
-      const bell = material(0x6bb0d3, { emissive: 0x295b8c, emissiveIntensity: .6, roughness: .38 });
-      const ribbon = material(0x73bfe5, { emissive: 0x4274c0, emissiveIntensity: .7 });
+      const bell = material(0x6bb0d3, { emissive: 0x295b8c, emissiveIntensity: .6, roughness: .2, lit: { rim: 0x3a7ab8, reflect: .9 } });
+      const ribbon = material(0x73bfe5, { emissive: 0x4274c0, emissiveIntensity: .7, lit: { rim: 0x3a7ab8 } });
       mesh(body, rounded, bell, 0, .14, 0, .48, .29, .43);
       mesh(body, rounded, ribbon, 0, .056, 0, .431, .119, .395);
       mesh(body, geo.ring, glow, 0, .045, 0, .427, .407, 1.6).rotation.x = Math.PI / 2;
@@ -61,7 +61,7 @@ export function createBuddyArt(T, art) {
         moving.push(tentacle);
       }
     } else {
-      const shell = material(0x3c6044, { roughness: .96 }), stone = material(0x84976c);
+      const shell = material(0x3c6044, { roughness: .96, lit: { rim: 0x3a6a3a } }), stone = material(0x84976c, { lit: {} });
       mesh(body, rounded, shell, 0, .10, -.11, .47, .29, .46);
       mesh(body, geo.stone, stone, 0, .005, .35, .22, .18, .23);
       for (let i = 0; i < 7; i++) {
@@ -99,5 +99,13 @@ export function createBuddyArt(T, art) {
     rigs.add(root);
   }
 
-  return { sync };
+  // Build every companion once so their shaders compile at load, not on first summon.
+  function prewarm(rigs) {
+    for (const id of Object.keys(BUDDIES)) {
+      if (!models.has(id)) models.set(id, build(id));
+      rigs.add(models.get(id).root);
+    }
+  }
+
+  return { sync, prewarm };
 }

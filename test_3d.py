@@ -12,7 +12,9 @@ from test_motion import check_landscape_layout, enter_waves, motion_page, open_g
 THREE = 'https://unpkg.com/three@0.170.0/build/three.module.min.js'
 LOCAL_THREE = os.environ.get('THREE_MODULE_PATH')
 CAPTURES = os.environ.get('ARENA_CAPTURES')
-BASE_TEXTURES = 4  # Stone, banners, the shared armor finish, and the backdrop.
+# Stone, banners, the shared armor finish, the backdrop, the glow-card sprite and three
+# prefiltered lighting environments (arena, molten, void; see docs/lighting.md).
+BASE_TEXTURES = 8
 BACKDROP = '**/assets/colosseum-dusk.webp'
 
 

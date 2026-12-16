@@ -12,6 +12,7 @@ import { createEffects } from './effects.js';
 import { createSpecialWorld } from './special-world.js';
 import { frameCamera } from './camera-rig.js';
 import { createAdaptiveQuality, GRAPHICS_PROFILES } from '../graphics-quality.js';
+import { createLighting } from './lighting.js';
 
 const ENEMY_NAMES = { caster: 'CASTER', charger: 'CHARGER', heavy: 'HEAVY', guardian: 'COLOSSEUM GUARDIAN' };
 
@@ -112,12 +113,13 @@ export function createThreeRenderer(T, canvas, labels) {
 
   const renderer = new T.WebGLRenderer({ canvas, context: gl, antialias: false });
   const art = createArt(T);
-  let observer, overlay, duel, removeResize;
+  let observer, overlay, duel, removeResize, lighting;
   function dispose() {
     observer?.disconnect();
     removeResize?.();
     overlay?.dispose();
     duel?.dispose();
+    lighting?.dispose();
     art.dispose();
     renderer.dispose();
     renderer.forceContextLoss();
@@ -153,10 +155,35 @@ export function createThreeRenderer(T, canvas, labels) {
       actor.root.visible = false;
       players[type] = actor;
     }
-    duel = createDuelStage(T, art, labels);
-    let duelMatch, duelResult, duelResultAt = 0, duelExcitement = 0, lastDuelRender;
     const enemies = new Map();
     const spares = new Map();
+    duel = createDuelStage(T, art, labels);
+    // Upgrade every lit material before the first frame so no shader compiles mid-combat.
+    lighting = createLighting(T, renderer, scene, art, { torches: arena.torches });
+    for (const [material, role] of art.lit) lighting.patch(material, role);
+    art.onLit = (material, role) => lighting.patch(material, role);
+    // Compile every lit shader now: the Colossus and companions are otherwise built, and
+    // their programs compiled, the first time they appear.
+    {
+      const colossus = art.warrior('colossus');
+      spares.set('colossus', [colossus]);
+      rigs.begin();
+      for (const actor of Object.values(players)) {
+        actor.root.visible = true;
+        rigs.add(actor.root);
+        actor.root.visible = false;
+      }
+      rigs.add(colossus.root);
+      buddies.prewarm(rigs);
+      rigs.end();
+      // The current variant compiles now; the no-reflection variant for Low compiles in
+      // the background where the browser supports parallel shader compilation.
+      lighting.warm(() => renderer.compile(scene, camera),
+        () => renderer.compileAsync(scene, camera).catch(() => {}));
+      rigs.begin();
+      rigs.end();
+    }
+    let duelMatch, duelResult, duelResultAt = 0, duelExcitement = 0, lastDuelRender;
     let previousGame, previousState, previousChoice, previousSettings, endTime = 0, previewStart = 0;
     let previousLane = 1, dodgeSide = 0;
     const adaptive = createAdaptiveQuality();
@@ -347,6 +374,8 @@ export function createThreeRenderer(T, canvas, labels) {
       const target = match.result ? 1 : match.phase === 'fight' ? .12 : 0;
       duelExcitement += (target - duelExcitement) * Math.min(1, step * 4);
       arena.animate(settings.reduced ? 0 : match.time, tier, settings.reduced, duelExcitement, 0);
+      hemi.intensity = 1.52;
+      key.intensity = 2.68;
       const roots = duel.sync(match, seconds, settings, pose, duelResultAt);
       rigs.begin();
       for (const root of roots) rigs.add(root);
@@ -354,6 +383,8 @@ export function createThreeRenderer(T, canvas, labels) {
       effects.sync(null, null, tier, settings.reduced, -1, 0, 0, match);
       const cameraMode = frameCamera(camera, aspect, { versus: match }, settings);
       if (canvas.dataset.camera !== cameraMode) canvas.dataset.camera = cameraMode;
+      lighting.update({ game: null, duel: match, profile, reduced: settings.reduced, tracking: prioritizeTracking,
+        scale, finale: -1, bossZ: 0, time: seconds, night: 0, world: null }, camera, { hemi, key });
       overlay.sync({ state: 'versus' }, camera);
       duel.labels(match, camera, width, height, settings.reduced);
       submit(time, workStarted, prioritizeTracking);
@@ -382,6 +413,14 @@ export function createThreeRenderer(T, canvas, labels) {
         canvas.dataset.geometries = renderer.info.memory.geometries;
         canvas.dataset.textures = renderer.info.memory.textures;
         canvas.dataset.submitMs = measured.toFixed(1);
+        canvas.dataset.programs = renderer.info.programs?.length ?? 0;
+        const light = lighting.stats;
+        canvas.dataset.lights = `${light.active}/${light.budget}`;
+        canvas.dataset.lightRequests = light.requested;
+        canvas.dataset.glowCards = light.cards;
+        canvas.dataset.lightColors = light.colors;
+        canvas.dataset.environment = light.environment;
+        canvas.dataset.environmentMs = light.environmentMs;
         canvas.dataset.buffer = `${canvas.width}×${canvas.height}`;
       }
       metricsFrames++;
@@ -478,6 +517,8 @@ export function createThreeRenderer(T, canvas, labels) {
       effects.sync(snapshot.game, snapshot.chosen, tier, settings.reduced, finale, SHATTER, lastBossZ);
       const cameraMode = frameCamera(camera, aspect, snapshot, settings, finale);
       if (canvas.dataset.camera !== cameraMode) canvas.dataset.camera = cameraMode;
+      lighting.update({ game: snapshot.game, chosen: snapshot.chosen, profile, reduced: settings.reduced,
+        tracking: prioritizeTracking, scale, finale, bossZ: lastBossZ, time: seconds, night, world }, camera, { hemi, key });
       overlay.sync(snapshot, camera);
       submit(time, workStarted, prioritizeTracking);
     }

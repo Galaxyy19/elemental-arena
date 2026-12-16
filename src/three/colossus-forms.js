@@ -8,10 +8,10 @@ export function buildColossusForms(T, { mesh, geo, material, flat }, { upper, he
     return part;
   });
   const obsidian = build(), voidArmor = build();
-  const basalt = material(0x251f28);
-  const gold = material(0xb07030, { metalness: .42, roughness: .48 });
+  const basalt = material(0x251f28, { lit: { rim: 0x3a2a40 } });
+  const gold = material(0xb07030, { metalness: .42, roughness: .48, lit: { rim: 0x6a3a28 } });
   const magma = flat(0xffb453);
-  const violet = material(0x453379, { metalness: .25 });
+  const violet = material(0x453379, { metalness: .25, roughness: .5, lit: { rim: 0x5a3aa0 } });
   const light = flat(0xc5aeff);
   const silver = flat(0xf6ebff);
 

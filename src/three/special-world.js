@@ -82,7 +82,8 @@ export function createSpecialWorld(T, scene, art, key, edge) {
     key.color.lerp(tone.set(world.colors.light), strength * .77);
     edge.color.lerp(tone.set(world.colors.accent), strength * .9);
     floorMaterial.color.set(world.colors.floor);
-    floorMaterial.opacity = strength * .57;
+    // The spell lights now carry most of the floor glow; keep the flat wash light.
+    floorMaterial.opacity = strength * .34;
     rimMaterial.color.set(world.colors.accent);
     rimMaterial.opacity = strength * .45;
     arcs.opacity = strength * .91;
