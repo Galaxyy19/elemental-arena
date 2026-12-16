@@ -71,7 +71,7 @@ def layouts(browser, base, engine):
         page.locator('#showPerformance').check()
         expect(page.locator('#performanceReadout')).to_contain_text('Classic 2D')
         expect(page.locator('#performanceReadout')).to_contain_text('DPR 2')
-        expect(page.locator('#performanceReadout')).to_contain_text('v0.5.5')
+        expect(page.locator('#performanceReadout')).to_contain_text('v0.5.6')
         page.locator('#closePerformance').click()
         expect(page.locator('#performanceOverlay')).to_be_hidden()
         if page.locator('#fullscreen').is_visible():
