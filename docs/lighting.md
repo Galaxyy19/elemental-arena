@@ -2,6 +2,8 @@
 
 Spells, impacts, specials and boss transformations now light the arena around them. Armour reads as metal, characters keep a readable edge against the floor, and every warrior casts a soft shadow. The work favours the cheapest techniques that change the picture most: one shader loop, one shared environment map and a few instanced quads. It adds no extra render passes.
 
+The [independent implementation review](lighting-review.md) records the follow-up ownership fixes, visual comparisons and performance measurements.
+
 ## What lights the scene
 
 | Layer | Technique | Cost control |
