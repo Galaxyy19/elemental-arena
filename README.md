@@ -1,4 +1,4 @@
-# Elemental Arena v0.5.5 — Compact desktop HUD and action dock
+# Elemental Arena v0.5.6 — Camera coach for new motion players
 
 A three-lane elemental combat game with optional camera motion controls and interchangeable Three.js and Canvas 2D graphics. Publish the repository root with `index.html`, its stylesheets, `src/`, and `assets/` together. No build step. The existing local high score storage keys are unchanged.
 
@@ -49,9 +49,15 @@ The shared camera is optional and video-only. Pose inference stays on the device
 
 ## Play Waves and Boss Battle on iPhone
 1. Open the HTTPS GitHub Pages site in Safari. Use **Graphics → Auto** for the first match. If the view stutters, try **Low** or **Classic 2D**. The match and controls carry over.
-2. Tap Motion, then Enable camera. Allow camera access. First use downloads the tracking code, WebAssembly runtime and model. After permission, a device selector appears if the browser lists multiple named cameras.
-3. Set the phone on a stable surface, ideally in landscape, with shoulders, hips, elbows and wrists visible. The landscape layout expands the arena while keeping the HUD and touch buttons in view. Stand in the Center zone with relaxed arms until calibration completes (approximately 1.5 seconds of valid neutral frames).
-4. Hide settings and choose a mode. With motion controls, lean to highlight a choice and raise both hands to confirm. Use the live action label to practice. Touch and keyboard remain available.
+2. Tap **Motion**, then **Start camera setup**. Allow camera access. The first time, the tracking code, WebAssembly runtime and model download. After permission, a device selector appears if the browser lists several named cameras.
+3. Follow the **camera coach**. It shows five steps:
+   - **Get in frame:** a live checklist (shoulders and hips, both hands, room to reach, standing in the middle) with one specific correction at a time, such as "Take a step back so your arms have room to reach out."
+   - **Hold still:** relax your arms in the Center zone for about 1.5 seconds while a meter fills.
+   - **Learn moves:** the first time, the coach teaches Cast, Shield, Move left, Move right, Special and Hands up, one at a time. A meter shows how close each attempt is, a tip names the fix ("Straighten your elbow", "Move your feet. Leaning alone does not change lanes"), and dots count repetitions. If you keep coming close for a few seconds, the coach lowers the threshold to match your reach and saves that sensitivity. Lessons never act on the game. **Skip this move** and **Skip lessons** are always available, and **Replay lessons** brings them back later.
+   - **Play:** **Play Waves** (or **Resume battle**) closes the panel.
+4. During play, the camera strip names the moves for the current screen ("Lean left or right to choose · Both hands up to start") and says what is wrong when a pose is unclear. Touch and keyboard remain available.
+
+The landscape layout expands the arena while keeping the HUD and touch buttons in view. A phone works best on a stable surface, ideally in landscape.
 
 | Gesture | Action |
 |---|---|
