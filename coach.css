@@ -1,0 +1,176 @@
+/* Camera coach: step-by-step setup and move lessons inside the camera panel. */
+.motion-coach { margin-bottom: 12px; }
+.motion-coach[hidden] { display: none; }
+.coach-steps {
+  list-style: none;
+  display: flex;
+  gap: 4px;
+  margin: 0 0 10px;
+  padding: 0;
+  counter-reset: coach-step;
+}
+.coach-steps li {
+  flex: 1;
+  min-width: 0;
+  padding-top: 6px;
+  border-top: 3px solid #34433f;
+  color: #9fb0ad;
+  font-size: 11.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  counter-increment: coach-step;
+}
+.coach-steps li::before { content: counter(coach-step) " · "; font-weight: 800; }
+.coach-steps li[data-state="done"] { border-color: #6fd0a6; color: #cfeee0; }
+.coach-steps li[data-state="current"] { border-color: #f0c77a; color: #fff3d6; font-weight: 750; }
+
+.coach-card {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+  padding: 14px;
+  border: 1px solid #4c5e59;
+  border-radius: 12px;
+  background: linear-gradient(160deg, #1f2d2a, #151d1c);
+}
+.coach-card[data-celebrate] { animation: coach-pop .55s ease-out; }
+@keyframes coach-pop {
+  0% { box-shadow: 0 0 0 0 #6fd0a6aa; border-color: #6fd0a6; }
+  100% { box-shadow: 0 0 0 16px #6fd0a600; }
+}
+.coach-figure {
+  display: block;
+  width: 100%;
+  height: auto;
+  fill: none;
+  stroke: #e8f4ef;
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.coach-figure .spark { fill: #f0c77a; stroke: none; }
+.coach-figure .spark-line { stroke: #f0c77a; stroke-width: 4; }
+.coach-figure .spark-ring { stroke: #6fd0a6; stroke-width: 3; stroke-dasharray: 9 9; animation: coach-turn 8s linear infinite; transform-origin: 50px 60px; }
+.coach-figure .ghost { opacity: .22; }
+@keyframes coach-turn { to { transform: rotate(1turn); } }
+.coach-art { padding-top: 4px; }
+.coach-kicker {
+  margin: 0 0 2px;
+  color: #f0c77a;
+  font-size: 11px;
+  font-weight: 760;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.coach-copy h3 { margin: 0 0 4px; font-size: 21px; line-height: 1.15; }
+.coach-how { margin: 0 0 8px; color: #d5e2de; font-size: 14px; line-height: 1.4; }
+.coach-checks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 4px 14px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  color: #c7d6d2;
+}
+.coach-checks[hidden] { display: none; }
+.coach-checks li { display: flex; gap: 7px; align-items: baseline; }
+.coach-checks li::before { content: "○"; color: #7d8f8b; font-weight: 800; }
+.coach-checks li[data-ok] { color: #eaf7f1; }
+.coach-checks li[data-ok]::before { content: "✓"; color: #6fd0a6; }
+.motion-panel[data-coach="camera"] .coach-checks li::before { content: "•"; color: #f0c77a; }
+.coach-meter {
+  height: 9px;
+  margin: 6px 0;
+  border-radius: 6px;
+  background: #2a3734;
+  overflow: hidden;
+}
+.coach-meter[hidden] { display: none; }
+.coach-meter i {
+  display: block;
+  width: var(--progress, 0%);
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #d9a34a, #6fd0a6);
+  transition: width .15s linear;
+}
+.coach-tip { min-height: 1.35em; margin: 4px 0; color: #ffe1a6; font-size: 14.5px; font-weight: 720; }
+.coach-reps { display: flex; gap: 6px; margin: 4px 0; }
+.coach-reps[hidden] { display: none; }
+.coach-reps span { width: 12px; height: 12px; border: 2px solid #6fd0a6; border-radius: 50%; }
+.coach-reps span[data-done] { background: #6fd0a6; }
+.coach-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.coach-buttons button[hidden] { display: none; }
+.coach-buttons .coach-primary { border-color: #6fd0a6; background: #2f6b55; color: #fff; font-weight: 760; }
+.coach-buttons .coach-primary:hover { background: #377c63; }
+
+/* While setting up, the camera preview is the main thing to look at. */
+.motion-panel:is([data-coach="frame"], [data-coach="still"], [data-coach="learn"]) .motion-body {
+  grid-template-columns: minmax(220px, 42%) minmax(0, 1fr);
+}
+
+/* Move cards replace the old paragraph of instructions. */
+.motion-moves {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+@media (max-width: 760px) { .motion-moves { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 480px) { .motion-moves { grid-template-columns: 1fr; } }
+.motion-moves[hidden] { display: none; }
+.motion-moves > div {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  gap: 1px 8px;
+  align-items: center;
+  align-content: center;
+  padding: 6px 8px;
+  border: 1px solid #3c4b48;
+  border-radius: 8px;
+  background: #19211f;
+  font-size: 12px;
+  line-height: 1.3;
+}
+.motion-moves .coach-figure { grid-row: span 2; stroke-width: 7; }
+.motion-moves b { color: #f6efe0; }
+
+.motion-strip-hint {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: #c7d6d2;
+  font-size: 11.5px;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.motion-strip-hint:empty { display: none; }
+@media (max-width: 760px), (max-height: 500px) and (orientation: landscape) {
+  .motion-strip-hint { display: none; }
+}
+
+@media (max-width: 600px) {
+  .coach-card { grid-template-columns: 64px minmax(0, 1fr); gap: 10px; padding: 11px; }
+  .coach-copy h3 { font-size: 18px; }
+  .coach-steps li { font-size: 0; }
+  .coach-steps li::before { content: counter(coach-step); font-size: 12px; }
+  .coach-steps li[data-state="current"] { font-size: 11.5px; }
+  .coach-steps li[data-state="current"]::before { content: counter(coach-step) " · "; }
+  .motion-panel:is([data-coach="frame"], [data-coach="still"], [data-coach="learn"]) .motion-body { grid-template-columns: 1fr; }
+}
+
+:root[data-reduced-motion] :is(.coach-card[data-celebrate], .coach-figure .spark-ring) { animation: none; }
+:root[data-reduced-motion] .coach-meter i { transition: none; }
+
+/* The coach card carries setup and lesson feedback, so the older status lines step back. */
+.motion-panel:not([data-coach="off"]) :is(#motionFeedback, #calProgress, .motion-tip) { display: none; }
+.motion-panel:is([data-coach="frame"], [data-coach="still"], [data-coach="learn"]) .motion-moves { display: none; }
+.motion-panel:not([data-coach="off"]) .motion-status { color: #aebdb9; font-size: 12px; }
+@media (max-width: 600px) {
+  .coach-buttons { display: grid; grid-template-columns: 1fr 1fr; }
+  .coach-buttons .coach-primary { grid-column: 1 / -1; }
+}
