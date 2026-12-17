@@ -119,8 +119,18 @@ def verify_dual_match(browser, base, errors):
     # P2 has raised arms: the panel says exactly what to fix, and readiness is never camera-gated.
     expect(page.locator('.dual-player-status [data-player=p2]')).to_contain_text('lower both arms')
     expect(page.get_by_role('button', name='Player 2 ready')).to_be_enabled()
-    page.evaluate('pair()')
+    expect(page.locator('.dual-enable')).to_be_disabled()
+    expect(page.locator('.dual-reset')).to_be_enabled()
+    page.evaluate("""() => {
+      window.controlWrites = 0;
+      window.controlObserver = new MutationObserver(records => { controlWrites += records.length; });
+      for (const node of document.querySelectorAll('.dual-enable, .dual-mirror, .dual-preview')) {
+        controlObserver.observe(node, { attributeFilter: ['disabled', 'hidden'] });
+      }
+      pair();
+    }""")
     expect(page.locator('.dual-status')).to_have_text('Both players tracked.', timeout=12000)
+    assert page.evaluate('controlObserver.disconnect(); controlWrites === 0')
     assert page.evaluate('requestedPoseCounts.join() === "2"')
     video = page.locator('.dual-preview video')
     expect(video).to_have_attribute('playsinline', '')
@@ -203,6 +213,9 @@ def verify_camera_failures(browser, base, errors):
     assert page.evaluate("cameraTrack.readyState === 'ended'")
     page.evaluate('releaseModel(); window.modelGate = null')
     page.wait_for_function('window.closedDual === 1')
+    expect(page.locator('.dual-enable')).to_be_enabled()
+    expect(page.locator('.dual-reset')).to_be_disabled()
+    expect(page.locator('.dual-preview')).to_be_hidden()
 
     page.locator('select[aria-label="Versus camera"]').select_option('environment')
     expect(page.locator('.dual-mirror')).not_to_be_checked()

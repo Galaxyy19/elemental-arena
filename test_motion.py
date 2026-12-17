@@ -75,6 +75,7 @@ export const PoseLandmarker = {createFromOptions: async (_files, {baseOptions}) 
   (window.loadedModels ??= []).push(model);
   return {detectForVideo: () => {
     if (window.failInference) throw new Error('Detector interrupted');
+    window.sampleTime = performance.now();
     return {landmarks: window.pose ? [window.pose] : [], worldLandmarks: window.worldPose ? [window.worldPose] : []};
   }, close: () => (window.closedModels ??= []).push(model)};
 }};
@@ -470,6 +471,10 @@ def verify_camera_coach(browser, base, errors):
     expect(page.locator('#coachTitle')).to_have_text('Cast')
     expect(page.locator('#coachKicker')).to_have_text('Move 1 of 6')
     expect(page.locator('#coachSkip')).to_be_visible()
+    # Calibration consumes its final frame. Let the new lesson observe a
+    # neutral dwell (130 ms) before presenting the first non-neutral pose.
+    page.wait_for_function('sampleTime => window.sampleTime > sampleTime', arg=page.evaluate('sampleTime'))
+    page.wait_for_function('first => window.sampleTime - first >= 130', arg=page.evaluate('sampleTime'))
     # A short reach is a near miss: the meter fills part way and names the fix.
     page.evaluate("() => { window.pose = makePose(); pose[13] = {...pose[13], x: .645, y: .35}; pose[15] = {...pose[15], x: .69, y: .35}; }")
     expect(page.locator('#coachTip')).to_contain_text('farther out')
@@ -723,6 +728,12 @@ def verify_camera_failures(browser, base, errors):
     expect(page.locator('#motionStatus')).to_contain_text('Tracking stopped unexpectedly')
     wait_game(page, 'state === "paused"')
     assert page.evaluate("cameraTrack.readyState === 'ended'")
+    assert page.evaluate("closedModels.join() === 'lite'")
+    page.evaluate('window.failInference = false')
+    page.locator('#cameraStart').click()
+    wait_calibrated(page)
+    assert page.evaluate("loadedModels.join() === 'lite,lite'")
+    wait_game(page, 'state === "paused"')
     page.close()
 
 

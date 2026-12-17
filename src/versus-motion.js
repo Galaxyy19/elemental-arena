@@ -72,12 +72,17 @@ export function createVersusMotion({ send, clear, fault, getState, onClose }) {
   let note = '';
   let fps = 0, samples = 0, rateStart = 0, inferenceMs = 0;
 
-  function refresh(now = performance.now()) {
+  // Only session transitions change these controls. Keep reflected DOM
+  // attributes out of the per-sample feedback path.
+  function syncControls() {
     enable.disabled = running;
     stopButton.disabled = !running;
     resetButton.disabled = !detector;
     facing.disabled = mirror.disabled = device.disabled = running;
     preview.hidden = !running;
+  }
+
+  function refresh(now = performance.now()) {
     const waiting = !pending && running && now - lastFrameAt >= DUAL_TIMING.calibrationGap;
     const message = note || (!running ? 'Camera off. Keyboard and touch are available.'
       : pending ? 'Connecting the camera and loading the pose model…'
@@ -129,6 +134,7 @@ export function createVersusMotion({ send, clear, fault, getState, onClose }) {
       video = replacement;
     }
     stream = detector = null;
+    syncControls();
     getDetector.reset();
     ctx?.clearRect(0, 0, canvas.width, canvas.height);
     note = message;
@@ -234,6 +240,7 @@ export function createVersusMotion({ send, clear, fault, getState, onClose }) {
     tracker.reset();
     note = '';
     running = pending = true;
+    syncControls();
     fault('Camera enabled. Calibrate both players before starting or resuming.');
     refresh();
     try {
@@ -265,6 +272,7 @@ export function createVersusMotion({ send, clear, fault, getState, onClose }) {
       if (id !== session) return;
       detector = loaded;
       pending = false;
+      syncControls();
       pacer = createInferencePacer();
       lastFrame = null;
       lastAspect = 0;
@@ -321,6 +329,7 @@ export function createVersusMotion({ send, clear, fault, getState, onClose }) {
     refresh();
   };
   updateMirror();
+  syncControls();
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && running) stop('Camera stopped when the page was hidden.');
   });

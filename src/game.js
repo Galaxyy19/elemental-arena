@@ -171,7 +171,10 @@ function newWave() {
 
 function spawn() {
   let g = game, r = Math.random(), type = g.bossWave ? 'guardian': g.wave >= 4 && r < .25 ? 'heavy': g.wave >= 2 && r < .55 ? 'charger': 'caster';
-  let occupied = new Set(g.enemies.map(e => e.lane)), free = [0, 1, 2].filter(i => !occupied.has(i));
+  // A full field retries every simulation tick. Keep the type roll above
+  // this guard so a seeded run consumes the same random sequence.
+  if (g.enemies.length === lanes.length) return false;
+  const free = [0, 1, 2].filter(lane => !g.enemies.some(enemy => enemy.lane === lane));
   if (!free.length) return false;
   let lane = type === 'guardian' ? 1: free[Math.floor(Math.random()*free.length)];
   // Linear growth, then +4% compounding per wave after wave 25 so endless runs end.
