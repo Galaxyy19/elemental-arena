@@ -19,7 +19,7 @@ from test_motion import serve
 LANES = [300, 480, 660]
 ROW = {'caster': 135, 'charger': 173, 'heavy': 153, 'guardian': 155}
 WIND = {'caster': .8, 'charger': .65, 'heavy': .8, 'guardian': 1.15}
-OPENING_PARTS = ('.opening-elements .fire', '.opening-seal', '.opening-core', '.opening-heroes', '#openingTitle', '.opening-tagline')
+OPENING_PARTS = ('.opening-elements .fire', '.opening-seal', '.opening-core', '.opening-plate .fire', '.opening-plate .water', '.opening-burst', '#openingTitle', '.opening-tagline')
 
 
 def browser_page(browser, size=(1366, 768), prefs=None, touch=False, init=None):
@@ -55,7 +55,7 @@ def opening(browser, base):
     assert page.evaluate("getComputedStyle(document.querySelector('#opening')).getPropertyValue('--opening-duration')") == '10400ms'
     for part in OPENING_PARTS:
         expect(page.locator(part)).to_be_attached()
-    for asset in ('assets/opening-colosseum.webp', 'assets/opening-heroes.webp'):
+    for asset in ('assets/opening-colosseum.webp',):
         assert page.evaluate(f"fetch('{asset}').then(r => r.ok && r.headers.get('content-type').includes('image'))"), asset
     expect(page.locator('#skipOpening')).to_be_focused()
     page.wait_for_function("Number(getComputedStyle(document.querySelector('.opening-tagline')).opacity) > .96", timeout=15000)
@@ -143,7 +143,7 @@ def opening(browser, base):
         page.clock.run_for(120)
         page.evaluate("() => { for (const a of document.getAnimations()) { a.pause(); a.currentTime = 10400 * .93; } }")
         page.wait_for_timeout(100)
-        boxes = page.evaluate("""() => Object.fromEntries(['#openingTitle', '.opening-tagline', '.opening-heroes', '#skipOpening'].map(s => {
+        boxes = page.evaluate("""() => Object.fromEntries(['#openingTitle', '.opening-tagline', '#skipOpening'].map(s => {
           const r = document.querySelector(s).getBoundingClientRect(); return [s, [r.left, r.top, r.right, r.bottom]]; }))""")
         width, height = size
         for name, (left, top, right, bottom) in boxes.items():
@@ -152,10 +152,24 @@ def opening(browser, base):
         for text in (title, tagline):
             assert text[3] <= skip[1] or text[2] <= skip[0], ('text clear of Skip', size, text, skip)
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), size
+        # The four pillars lean in until their tips meet at the title's centre.
+        meet = page.evaluate("""() => {
+          for (const a of document.getAnimations()) a.currentTime = 10400 * .8;
+          const title = document.querySelector('#openingTitle').getBoundingClientRect();
+          const tips = [...document.querySelectorAll('.opening-plate > i')].map(beam => {
+            const dot = beam.appendChild(document.createElement('b'));
+            dot.style.cssText = 'position:absolute;left:50%;top:0;width:0;height:0';
+            const r = dot.getBoundingClientRect(); dot.remove(); return [r.left, r.top];
+          });
+          return { centre: [title.left + title.width / 2, title.top + title.height / 2], tips };
+        }""")
+        reach = max(28, .06 * min(width, height))
+        for x, y in meet['tips']:
+            assert abs(x - meet['centre'][0]) <= reach and abs(y - meet['centre'][1]) <= reach, ('pillars meet at the title', size, meet)
         assert not errors, errors
         page.close()
     print('Chromium: 10 s opening with no WebGL, skip by key/tap/Escape/button, reduced still card, '
-          'replay score with sound on only, and title layout from 375 px to 4K passed.', flush=True)
+          'replay score with sound on only, and title layout and converging pillars from 375 px to 4K passed.', flush=True)
 
 
 def stage(page, wave, roster, boss_wave=False):
