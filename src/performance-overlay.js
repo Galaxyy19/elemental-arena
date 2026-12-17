@@ -19,9 +19,22 @@ function animation(snapshot) {
   return castPose(game) ? 'Cast' : 'Idle';
 }
 
+// Query only when the player opens diagnostics. Never store the GPU name.
+export function softwareRenderer(gl) {
+  try {
+    const debug = gl?.getExtension('WEBGL_debug_renderer_info');
+    if (!debug) return false;
+    const name = gl.getParameter(debug.UNMASKED_RENDERER_WEBGL);
+    return /\b(?:swiftshader|llvmpipe|softpipe|Microsoft Basic Render Driver)\b/i.test(name);
+  } catch {
+    return false;
+  }
+}
+
 export function createPerformanceOverlay(readTracking) {
   const checkbox = $('showPerformance'), panel = $('performanceOverlay');
   const readout = $('performanceReadout'), graph = $('performanceGraph'), ctx = graph.getContext('2d');
+  const software = new WeakMap();
   const intervals = new Float32Array(240);
   let previous, drawn = -Infinity, cursor = 0, count = 0;
   const agent = navigator.userAgent;
@@ -74,11 +87,15 @@ export function createPerformanceOverlay(readTracking) {
     const rate = ms => ms > 0 ? Math.round(1000 / ms) : '—';
     const mode = stage.dataset.renderer;
     const canvas = $(mode === '3d' ? 'arena3d' : 'arena');
+    if (mode === '3d' && !software.has(canvas)) {
+      software.set(canvas, softwareRenderer(canvas.getContext('webgl2')));
+    }
     const tracking = readTracking();
     const { tier, camera, drawCalls, triangles, renderFps, geometries, textures, lights, lightRequests, glowCards, programs } = canvas.dataset;
     readout.textContent = [
       `FPS ${count ? rate(intervals[(cursor - 1 + intervals.length) % intervals.length]) : '—'}  ·  Avg ${rate(total / count)}  ·  Draw ${renderFps ?? '—'}`,
       `${mode === '3d' ? 'Three.js · WebGL 2' : 'Classic 2D'}${tier ? ' · ' + tier : ''} · ${canvas.width} × ${canvas.height} · DPR ${devicePixelRatio}`,
+      ...(software.get(canvas) ? ['Software WebGL detected · Check browser graphics acceleration'] : []),
       `Calls ${drawCalls ?? '—'}  ·  Triangles ${triangles ?? '—'}`,
       `Geometries ${geometries ?? '—'}  ·  Textures ${textures ?? '—'}  ·  Shaders ${programs ?? '—'}`,
       ...(mode === '3d' && lights ? [`Spell lights ${lights} (${lightRequests} requested)  ·  Glow ${glowCards}`] : []),
