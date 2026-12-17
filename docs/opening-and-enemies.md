@@ -2,19 +2,18 @@
 
 ## Opening cinematic
 
-The opening plays at every launch and lasts about 10 seconds. Skip ends it at once, and so do
+The opening plays at every launch and lasts about 8 seconds. Skip ends it at once, and so do
 any key, a tap or click anywhere, and Escape. Tab only moves focus. It is HTML, CSS and SVG:
 it runs before the game starts and before any WebGL, so the menu never waits for the renderer.
 
 | Time | Scene | What happens |
 | --- | --- | --- |
-| 0.4–3.2 s | The Awakening | In darkness with drifting motes, Fire ignites as a flickering flame with embers. Water follows as an orb with ripples, Earth as a crystal cluster that hovers, and Lightning as a crackling bolt with a brief, capped flicker. |
-| 3.2–6.0 s | The Elemental Core | A rune seal draws itself in, and the four energies glide onto its pedestals. Each pedestal feeds a beam into a crystal core, which pulses faster until one soft burst. |
-| 6.0–7.1 s | The Colosseum | The burst reveals the arena with a slow push-in. The seal settles onto the arena floor and light from each element washes across. |
-| 7.1–10.4 s | Title | The title slams down onto the arena. "Elemental Arena" in metallic Cinzel falls from above, lands at 7.5 s, squashes and settles. On impact a shockwave rolls out across the floor rune, a flash and a ring burst from the title, sparks spray out and the scene shakes for a third of a second. Then a light sweep, four element gems and the tagline *Four elements. One arena. Your power awakens.*, and the menu fades in. |
+| 0–3.3 s | The Elemental Core | In darkness with drifting motes, a rune seal draws itself in. The four elements fade in around it, already alight (a flickering flame with embers, an orb with ripples, a hovering crystal cluster and a crackling bolt), and glide onto its pedestals. Each pedestal feeds a beam into a crystal core, which pulses faster until one soft burst. |
+| 3.3–4.4 s | The Colosseum | The burst reveals the arena with a slow push-in. The seal settles onto the arena floor and light from each element washes across. |
+| 4.4–7.7 s | Title | The title slams down onto the arena. "Elemental Arena" in metallic Cinzel falls from above, lands at 4.8 s, squashes and settles. On impact a shockwave rolls out across the floor rune, a flash and a ring burst from the title, sparks spray out and the scene shakes for a third of a second. Then a light sweep, four element gems and the tagline *Four elements. One arena. Your power awakens.*, and the menu fades in. |
 
 - **Reduced motion.** With the in-game Reduced motion setting, the opening is a still title card for 4.2 seconds. Every element's resting style is its final frame, so nothing moves or flashes.
-- **Sound.** Sound is off until the player turns it on, so the first opening is silent, which also satisfies autoplay rules. **Graphics → Replay intro** with sound on plays a short synthesized score timed to the scenes: a drone, each element as it ignites, a riser into the burst, a rush and a deep impact as the title lands, and a chord under it. Skip silences it.
+- **Sound.** Sound is off until the player turns it on, so the first opening is silent, which also satisfies autoplay rules. **Graphics → Replay intro** with sound on plays a short synthesized score timed to the scenes: a drone as the elements gather, a riser into the burst, a rush and a deep impact as the title lands, and a chord under it. Skip silences it.
 - **Layouts.** The seal and title are sized in viewport units. The arena image sits in a 16:9 plate that covers the screen the way `background-size: cover` would, and the floor shockwave lives inside the plate, so it starts on the image's floor rune at any screen shape. `test_rift.py` checks from 375 × 667 through 3840 × 2160 that the title lands exactly where it rests and that the shockwave is centred on the rune. Portrait stacks the title.
 - **Assets.** One image: the arena at dusk (`assets/opening-colosseum.webp`, 83 KB), rendered from the game's own 3D scene by `render_opening_assets.py`, which drives `render-opening-assets.html`. Run it again whenever the arena changes; if the floor rune moves in the render, update the shockwave's position (`top: 67.9%`) in `opening.css`. The slam's effects are CSS and need no images.
 
@@ -78,7 +77,7 @@ because they carry information.
 
 - `npm test` includes `tests/rift-motion.test.js`: the wind-up matches the gameplay timer, follow-through starts on release, spawns and defeats are timed, tiers, reduced motion, and no allocations.
 - `npm run test:rift` (Chromium) covers:
-  - the opening's 10 s run with no WebGL until it ends;
+  - the opening's 8 s run with no WebGL until it ends;
   - every way to skip (key, tap, Escape, button, and Tab that does not);
   - the reduced still card, and the replay score with sound on only;
   - the title layout from 375 px to 4K;

@@ -2,7 +2,7 @@
 
     npm run test:rift
 
-Opening: the full run lasts about 10 s with no WebGL until it ends; any key, a tap,
+Opening: the full run lasts about 8 s with no WebGL until it ends; any key, a tap,
 Escape and Skip end it at once (Tab does not); Reduced motion shows a still title card;
 Replay intro plays the score only with sound on; the title card fits phones to 4K.
 Enemies (seeded, hand-stepped frames from test_lighting): every type, tier, wind-up,
@@ -39,7 +39,7 @@ def opening_closed(page):
 
 
 def opening(browser, base):
-    # A full, untouched run: about 10 s, every scene present, no WebGL until the menu.
+    # A full, untouched run: about 8 s, every scene present, no WebGL until the menu.
     page, errors = browser_page(browser, prefs={'mode': '2d'}, init="""
       window.openingTimes = []; window.webglDuringOpening = 0;
       new MutationObserver(records => {
@@ -52,7 +52,7 @@ def opening(browser, base):
       };""")
     page.goto(base)
     expect(page.locator('#opening')).to_be_visible()
-    assert page.evaluate("getComputedStyle(document.querySelector('#opening')).getPropertyValue('--opening-duration')") == '10400ms'
+    assert page.evaluate("getComputedStyle(document.querySelector('#opening')).getPropertyValue('--opening-duration')") == '7700ms'
     for part in OPENING_PARTS:
         expect(page.locator(part)).to_be_attached()
     for asset in ('assets/opening-colosseum.webp',):
@@ -61,7 +61,7 @@ def opening(browser, base):
     page.wait_for_function("Number(getComputedStyle(document.querySelector('.opening-tagline')).opacity) > .96", timeout=15000)
     expect(page.locator('#opening')).to_be_hidden(timeout=4000)
     elapsed = page.evaluate('openingTimes[1] - openingTimes[0]')
-    assert 9800 <= elapsed <= 12500, elapsed
+    assert 7100 <= elapsed <= 9500, elapsed
     assert page.evaluate('window.webglDuringOpening') == 0
     expect(page.locator('#wavesMode')).to_be_focused()
     assert not errors, errors
@@ -141,7 +141,7 @@ def opening(browser, base):
         page.clock.install()
         page.goto(base)
         page.clock.run_for(120)
-        page.evaluate("() => { for (const a of document.getAnimations()) { a.pause(); a.currentTime = 10400 * .93; } }")
+        page.evaluate("() => { for (const a of document.getAnimations()) { a.pause(); a.currentTime = 7000; } }")
         page.wait_for_timeout(100)
         boxes = page.evaluate("""() => Object.fromEntries(['#openingTitle', '.opening-tagline', '#skipOpening'].map(s => {
           const r = document.querySelector(s).getBoundingClientRect(); return [s, [r.left, r.top, r.right, r.bottom]]; }))""")
@@ -154,13 +154,13 @@ def opening(browser, base):
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), size
         # The title slams down to exactly where it rests, and the shockwave starts on the arena's floor rune.
         slam = page.evaluate("""() => {
-          const at = f => { for (const a of document.getAnimations()) a.currentTime = 10400 * f; };
+          const at = ms => { for (const a of document.getAnimations()) a.currentTime = ms; };
           const box = s => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, r.width]; };
-          at(.6); const falling = box('#openingTitle');
-          at(.72); const landed = box('#openingTitle');
+          at(4500); const falling = box('#openingTitle');
+          at(7700 * .6218); const landed = box('#openingTitle');
           const plate = document.querySelector('.opening-plate').getBoundingClientRect();
           const ring = box('.opening-plate > i');
-          at(.93); const rest = box('#openingTitle');
+          at(7000); const rest = box('#openingTitle');
           return { falling, landed, rest, ring, rune: [plate.left + plate.width * .5, plate.top + plate.height * .679] };
         }""")
         assert all(abs(a - b) <= 2 for a, b in zip(slam['landed'], slam['rest'])), ('title lands where it rests', size, slam)
@@ -168,7 +168,7 @@ def opening(browser, base):
         assert all(abs(a - b) <= 2 for a, b in zip(slam['ring'][:2], slam['rune'])), ('shockwave on the floor rune', size, slam)
         assert not errors, errors
         page.close()
-    print('Chromium: 10 s opening with no WebGL, skip by key/tap/Escape/button, reduced still card, '
+    print('Chromium: 8 s opening with no WebGL, skip by key/tap/Escape/button, reduced still card, '
           'replay score with sound on only, and title layout and the title slam from 375 px to 4K passed.', flush=True)
 
 

@@ -246,9 +246,9 @@ export function createGameAudio() {
     cheer();
   }
 
-  // The opening's score, timed to opening.css: a drone, each element as it ignites, a riser
-  // into the core's burst, a rush and an impact as the title slams down (7.5 s) and a chord
-  // under it. Returns a stop function for Skip.
+  // The opening's score, timed to opening.css: a drone as the elements gather, a riser into
+  // the core's burst (3.3 s), a rush and an impact as the title slams down (4.8 s) and a
+  // chord under it. Returns a stop function for Skip.
   function opening() {
     if (!ready()) return null;
     const bus = context.createGain();
@@ -261,19 +261,13 @@ export function createGameAudio() {
         source.frequency.setValueAtTime(hz, at);
         const gain = context.createGain();
         gain.gain.setValueAtTime(.0001, at);
-        gain.gain.linearRampToValueAtTime(hz > 80 ? .02 : .045, at + 3);
-        gain.gain.linearRampToValueAtTime(hz > 80 ? .035 : .07, at + 5.8);
-        gain.gain.exponentialRampToValueAtTime(.0001, at + 6.1);
+        gain.gain.linearRampToValueAtTime(hz > 80 ? .02 : .045, at + .6);
+        gain.gain.linearRampToValueAtTime(hz > 80 ? .035 : .07, at + 3.1);
+        gain.gain.exponentialRampToValueAtTime(.0001, at + 3.4);
         source.connect(gain);
         gain.connect(bus);
         source.start(at);
-        source.stop(at + 6.2);
-      }
-      for (const [element, time] of [['fire', .48], ['water', 1.08], ['earth', 1.68], ['lightning', 2.29]]) {
-        const voice = VOICES[element];
-        oscillator(voice.wave, voice.from, voice.to, at + time, .7, .05, bus);
-        texture(voice, at + time, .6, .05, bus);
-        if (voice.echo) oscillator('sine', voice.to * voice.echo, voice.from * voice.echo, at + time + .05, .5, .02, bus);
+        source.stop(at + 3.5);
       }
       const riser = context.createBufferSource();
       riser.buffer = noiseBuffer();
@@ -281,42 +275,42 @@ export function createGameAudio() {
       const band = context.createBiquadFilter();
       band.type = 'bandpass';
       band.Q.value = 6;
-      band.frequency.setValueAtTime(300, at + 3.4);
-      band.frequency.exponentialRampToValueAtTime(3200, at + 5.9);
+      band.frequency.setValueAtTime(300, at + .7);
+      band.frequency.exponentialRampToValueAtTime(3200, at + 3.2);
       const swell = context.createGain();
-      swell.gain.setValueAtTime(.0001, at + 3.4);
-      swell.gain.exponentialRampToValueAtTime(.06, at + 5.85);
-      swell.gain.exponentialRampToValueAtTime(.0001, at + 6);
+      swell.gain.setValueAtTime(.0001, at + .7);
+      swell.gain.exponentialRampToValueAtTime(.06, at + 3.15);
+      swell.gain.exponentialRampToValueAtTime(.0001, at + 3.3);
       riser.connect(band);
       band.connect(swell);
       swell.connect(bus);
-      riser.start(at + 3.4);
-      riser.stop(at + 6.05);
-      oscillator('sine', 90, 28, at + 5.95, 1.2, .14, bus);
-      texture({ filter: 'lowpass', cutoff: 900, grit: 1 }, at + 5.95, .9, .07, bus);
-      texture({ filter: 'highpass', cutoff: 2600, grit: 1 }, at + 5.97, .5, .04, bus);
+      riser.start(at + .7);
+      riser.stop(at + 3.35);
+      oscillator('sine', 90, 28, at + 3.25, 1.2, .14, bus);
+      texture({ filter: 'lowpass', cutoff: 900, grit: 1 }, at + 3.25, .9, .07, bus);
+      texture({ filter: 'highpass', cutoff: 2600, grit: 1 }, at + 3.27, .5, .04, bus);
       const rush = context.createBufferSource();
       rush.buffer = noiseBuffer();
       rush.loop = true;
       const air = context.createBiquadFilter();
       air.type = 'bandpass';
       air.Q.value = 2;
-      air.frequency.setValueAtTime(500, at + 7.1);
-      air.frequency.exponentialRampToValueAtTime(2400, at + 7.48);
+      air.frequency.setValueAtTime(500, at + 4.4);
+      air.frequency.exponentialRampToValueAtTime(2400, at + 4.78);
       const fall = context.createGain();
-      fall.gain.setValueAtTime(.0001, at + 7.1);
-      fall.gain.exponentialRampToValueAtTime(.05, at + 7.46);
-      fall.gain.exponentialRampToValueAtTime(.0001, at + 7.52);
+      fall.gain.setValueAtTime(.0001, at + 4.4);
+      fall.gain.exponentialRampToValueAtTime(.05, at + 4.76);
+      fall.gain.exponentialRampToValueAtTime(.0001, at + 4.82);
       rush.connect(air);
       air.connect(fall);
       fall.connect(bus);
-      rush.start(at + 7.1);
-      rush.stop(at + 7.55);
-      oscillator('sine', 110, 30, at + 7.49, 1.1, .16, bus);
-      texture({ filter: 'lowpass', cutoff: 700, grit: 1 }, at + 7.49, 1, .08, bus);
-      texture({ filter: 'highpass', cutoff: 3000, grit: 1 }, at + 7.5, .35, .035, bus);
-      [196, 294, 392, 494].forEach((hz, i) => oscillator('triangle', hz, hz, at + 7.55 + i * .05, 2.6, .03, bus));
-      [1175, 1568].forEach((hz, i) => oscillator('sine', hz, hz * 1.01, at + 8.2 + i * .12, 1.6, .012, bus));
+      rush.start(at + 4.4);
+      rush.stop(at + 4.85);
+      oscillator('sine', 110, 30, at + 4.79, 1.1, .16, bus);
+      texture({ filter: 'lowpass', cutoff: 700, grit: 1 }, at + 4.79, 1, .08, bus);
+      texture({ filter: 'highpass', cutoff: 3000, grit: 1 }, at + 4.8, .35, .035, bus);
+      [196, 294, 392, 494].forEach((hz, i) => oscillator('triangle', hz, hz, at + 4.85 + i * .05, 2.6, .03, bus));
+      [1175, 1568].forEach((hz, i) => oscillator('sine', hz, hz * 1.01, at + 5.5 + i * .12, 1.6, .012, bus));
     } catch { /* Sound is optional. */ }
     return () => {
       try {
