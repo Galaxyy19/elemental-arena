@@ -1,5 +1,13 @@
 # Elemental Arena captures
 
+## v0.5.9 opening cinematic and Rift enemies
+
+Before (main `0d5484a`) and after, from `capture_rift.py`: seeded, hand-stepped pages in headless Chromium with software WebGL, the same staged line-ups on both builds. Opening frames are seeked through the Web Animations API. See [opening and enemies](../opening-and-enemies.md).
+
+![Opening cinematic frames](opening-after.jpg)
+
+[Opening before](opening-before.jpg) · [Opening on a phone](opening-portrait.jpg) · [Enemy line-up, wind-up, release and late waves](rift-enemies.jpg) · [Guardian](rift-guardian.jpg) · [Combat at laptop, desktop and in Classic 2D](rift-combat.jpg) · [Phone landscape](rift-landscape.jpg) · [Phone portrait](rift-portrait.jpg)
+
 ## v0.5.8 cinematic HUD
 
 Before (main `d73afe6`) and after, from seeded, hand-stepped pages in headless Chromium with software WebGL (`capture_hud.py`, the same game states on both builds). See [combat interface](../interface.md).

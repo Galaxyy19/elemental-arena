@@ -2,16 +2,19 @@ import { detailWarrior } from './warrior-detail.js';
 import { buildColossusForms } from './colossus-forms.js';
 import { forgeArmor } from './armorer.js';
 import { armorTexture } from './textures.js';
+import { buildRiftEnemy } from './rift-enemies.js';
 
 export const PALETTES = {
   fire: { metal: 0x433039, trim: 0xb36d4f, light: 0xff732c, cloth: 0x662823 },
   water: { metal: 0x527589, trim: 0xbad1dc, light: 0x75eeff, cloth: 0x245063 },
   earth: { metal: 0x515b4d, trim: 0x938765, light: 0x91eb64, cloth: 0x394b32 },
   lightning: { metal: 0x373042, trim: 0x9180ae, light: 0xca8aff, cloth: 0x423252 },
-  caster: { metal: 0x44344b, trim: 0xc578a4, light: 0xff77bc, cloth: 0x432538 },
-  charger: { metal: 0x314b4c, trim: 0x84baad, light: 0x76ffc2, cloth: 0x21413f },
-  heavy: { metal: 0x54332e, trim: 0xc9805f, light: 0xffa86c, cloth: 0x4c2b21 },
-  guardian: { metal: 0x3b3443, trim: 0xc1955b, light: 0xffca70, cloth: 0x5d372c },
+  // The Rift-touched (rift-enemies.js): dark corrupted armour; each keeps the energy colour
+  // of its attack so a projectile always reads back to its source.
+  caster: { metal: 0x4a3658, trim: 0xd8c6dc, light: 0xff77bc, cloth: 0x52265a },
+  charger: { metal: 0x2f4a48, trim: 0xa9cbb9, light: 0x76ffc2, cloth: 0x1f403d },
+  heavy: { metal: 0x6a5546, trim: 0xc4864f, light: 0xffa86c, cloth: 0x4a2a1c },
+  guardian: { metal: 0x3d3550, trim: 0xe2b465, light: 0xffca70, cloth: 0x6a2440 },
   colossus: { metal: 0x2c2436, trim: 0xcd815c, light: 0xff7fb5, cloth: 0x59274c }
 };
 
@@ -96,6 +99,16 @@ export function createArt(T) {
     paint[key].glow.userData.glow = key;
   }
   const joint = material(0x191820, { map: artisanMap, metalness: .2, roughness: .6, lit: { rim: 0x2c3444, reflect: .3 } });
+  // Shared by every Rift enemy: corrupted iron, basalt, and the violet core-shard crystal
+  // (hotter in the deepest waves). Created up front so they are patched and compiled at load.
+  const rift = {
+    iron: material(0x3a3048, { map: artisanMap, metalness: .62, roughness: .38, lit: { rim: 0x3a2c52, reflect: 1.1 } }),
+    stone: material(0x433c48, { map: artisanMap, metalness: .06, roughness: .86, lit: { rim: 0x2d2638, reflect: .2 } }),
+    crystal: material(0xb85cff, { emissive: 0x9a3cff, emissiveIntensity: 1.15, roughness: .3, lit: { spell: false } }),
+    hot: material(0xffa3f0, { emissive: 0xff7ae6, emissiveIntensity: 1.5, roughness: .3, lit: { spell: false } })
+  };
+  rift.crystal.userData.glow = 'rift';
+  rift.hot.userData.glow = 'rift';
   const shadow = flat(0x060916, { transparent: true, opacity: .62, depthWrite: false, vertexColors: true });
   // A soft shadow cast away from the key light (renderer.js places it at (-9, 16, 10)).
   const castShadow = flat(0x0a0d1c, { transparent: true, opacity: .34, depthWrite: false, vertexColors: true });
@@ -300,8 +313,26 @@ export function createArt(T) {
     return { root, upper, body, arms, legs, helm, cape, shield, crown, forms };
   }
 
+  // Waves enemies have their own rigs; they share this kit so they batch with the heroes.
+  const ground = (root, broad) => {
+    mesh(root, groundDisc, shadow, 0, .017, 0, .62 * broad, .5, 1).rotation.x = -Math.PI / 2;
+    const castPivot = new T.Group();
+    castPivot.position.y = .016;
+    root.add(castPivot);
+    mesh(castPivot, groundDisc, castShadow, 0, 0, .72, .55 * broad, 1.05, 1).rotation.x = -Math.PI / 2;
+    root.userData.castPivot = castPivot;
+  };
+  const enemyKit = {
+    T, mesh, geo, forged, paint, joint, rift, ground,
+    plates: { visor, lame, shield: shieldPlate },
+    robe: own(new T.CylinderGeometry(.27, .6, 1.28, 10, 1, true))
+  };
+  const enemy = type => buildRiftEnemy(enemyKit, type);
+
   // Rigs remain articulated Object3D trees. Draw their visible parts through
   // pooled instances so the number of actors does not multiply draw calls.
+  // Room for a full field of Rift enemies (their crystals share one batch) plus defeats.
+  const BATCH = 160;
   function rigBatch(scene) {
     const byGeometry = new Map();
     const batches = [];
@@ -311,7 +342,7 @@ export function createArt(T) {
       const byMaterial = byGeometry.get(mesh.geometry);
       let batch = byMaterial.get(mesh.material);
       if (!batch) {
-        batch = own(new T.InstancedMesh(mesh.geometry, mesh.material, 96));
+        batch = own(new T.InstancedMesh(mesh.geometry, mesh.material, BATCH));
         batch.instanceMatrix.setUsage(T.DynamicDrawUsage);
         batch.frustumCulled = false;
         batch.count = 0;
@@ -319,7 +350,7 @@ export function createArt(T) {
         batches.push(batch);
         scene.add(batch);
       }
-      if (batch.count < 96) batch.setMatrixAt(batch.count++, mesh.matrixWorld);
+      if (batch.count < BATCH) batch.setMatrixAt(batch.count++, mesh.matrixWorld);
     }
     return {
       begin() { for (const batch of batches) batch.count = 0; },
@@ -334,14 +365,18 @@ export function createArt(T) {
       end() {
         for (const batch of batches) {
           batch.visible = batch.count > 0;
-          if (batch.visible) batch.instanceMatrix.needsUpdate = true;
+          if (!batch.visible) continue;
+          // Upload only the instances drawn this frame, not the whole pool.
+          batch.instanceMatrix.clearUpdateRanges();
+          batch.instanceMatrix.addUpdateRange(0, batch.count * 16);
+          batch.instanceMatrix.needsUpdate = true;
         }
       }
     };
   }
 
   return {
-    own, material, flat, geo, mesh, warrior, rigBatch, lit,
+    own, material, flat, geo, mesh, warrior, enemy, rigBatch, lit,
     set onLit(callback) { onLit = callback; },
     dispose: () => resources.forEach(resource => resource.dispose())
   };

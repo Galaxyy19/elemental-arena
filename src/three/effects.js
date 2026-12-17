@@ -6,6 +6,10 @@ import { bossImpacts, buddyAttack, chainEvents, recentImpacts, recentMoments, sp
 import { createSpellSeals } from './spell-seals.js';
 import { DUEL_Z, TEAM } from './duel.js';
 import { lanes } from '../shared.js';
+import { RIFT_TIMING } from '../rift-motion.js';
+
+// The violet of the shattered Elemental Core, carried by every Rift enemy.
+const RIFT_SHARD = 0xb85cff;
 
 export function createEffects(T, scene, art) {
   const { geo, flat, own } = art;
@@ -776,7 +780,8 @@ export function createEffects(T, scene, art) {
           const rise = 2.2 + r * 2.2;
           const height = Math.max(.1, 1.3 + rise * age - 4.6 * age * age);
           const size = (.15 + r * .12) * (1 - p * .7) * (big ? 1.35 : 1);
-          const tint = i % 3 === 0 ? palette.light : i % 3 === 1 ? palette.trim : palette.metal;
+          // Armour, energy and the violet core shard every Rift enemy carries.
+          const tint = i % 4 === 0 ? palette.light : i % 4 === 1 ? palette.trim : i % 4 === 2 ? RIFT_SHARD : palette.metal;
           add(debris, x + Math.sin(a) * speed * age, height, z + Math.cos(a) * speed * age * .8,
             size, size * 1.7, size, tint, age * 9 + i, a, age * 7);
         }
@@ -863,13 +868,15 @@ export function createEffects(T, scene, art) {
     });
   }
 
-  // Spawn portals: a glyph circle opens on the floor and a beam drops the enemy in.
+  // Spawn portals: a rift opens on the floor for as long as the enemy takes to emerge
+  // (rift-motion.js); the Guardian's is wider and slower, ringed in core violet.
   function spawnPortals(game, quality, reduced) {
     for (const moment of recentMoments(game)) {
       if (moment.kind !== 'spawn') continue;
       const age = game.time - moment.time;
-      if (age < 0 || age > .75) continue;
-      const p = age / .75;
+      const span = Math.max(.75, RIFT_TIMING[moment.type]?.spawn ?? .75);
+      if (age < 0 || age > span) continue;
+      const p = age / span;
       const open = Math.sin(Math.min(1, p * 1.4) * Math.PI);
       const palette = PALETTES[moment.type] ?? PALETTES.caster;
       const x = worldX(moment.x), z = worldZ(moment.y);
@@ -877,6 +884,7 @@ export function createEffects(T, scene, art) {
       const r = (.4 + open * 1.0) * big;
       add(floorGlow, x, .05, z, r, r, 1, palette.light, -Math.PI / 2);
       add(rings, x, .09, z, r * .78, r * .78, .9, palette.trim, -Math.PI / 2);
+      add(rings, x, .07, z, r * .96, r * .96, .7, RIFT_SHARD, -Math.PI / 2);
       add(floorCore, x, .045, z, r * .7, .01, r * .7, palette.light);
       const beam = Math.max(0, 1 - p * 1.6);
       if (beam > 0) add(hits, x, 2.4, z, .4 * beam * big, 2.6, .4 * beam * big, palette.light);

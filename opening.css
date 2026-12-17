@@ -1,5 +1,19 @@
+/* Opening cinematic (about 10 s, skippable). CSS and SVG only: it runs before the game
+   starts and before any WebGL, so nothing here waits on the renderer.
+     0.4–3.2 s  The Awakening: Fire, Water, Earth and Lightning ignite one by one.
+     3.2–6.0 s  The Elemental Core: the energies take the pedestals of a rune seal and feed
+                a crystal core until it bursts.
+     6.0–8.0 s  The Colosseum: the burst reveals the arena, the seal settles on its floor and
+                the four warriors rise as silhouettes.
+     8.0–10.4 s Title: metallic title, element gems and the tagline, then the menu.
+   Every element's resting style is its final frame, so Reduced motion (no animations)
+   shows the title card at once. Percentages are of --opening-duration (10.4 s). */
 #opening {
-  --opening-duration: 4200ms;
+  --opening-duration: 10400ms;
+  --fire: #ff7a34;
+  --water: #6fdcff;
+  --earth: #96e66a;
+  --lightning: #c496ff;
   position: fixed;
   inset: 0;
   z-index: 20;
@@ -13,165 +27,443 @@
   overflow: hidden;
   isolation: isolate;
   border: 0;
-  background: #111417;
+  background: #040508;
   color: #fff0d6;
 }
 
-#opening[open] {
-  display: grid;
-  place-items: center;
-}
-
-#opening[open]:not([data-waiting]) {
-  animation: opening-reveal-menu var(--opening-duration) linear both;
-}
-
+#opening[open] { display: grid; place-items: center; }
 #opening:not([open]) { display: none; }
-#opening::backdrop { background: transparent; }
+#opening::backdrop { background: #040508; }
+#opening[open]:not([data-waiting]) { animation: opening-reveal-menu var(--opening-duration) linear both; }
 
-.opening-sky, .opening-arches, .opening-elements { position: absolute; inset: 0; pointer-events: none; }
+.opening-scene, .opening-scene > * { position: absolute; pointer-events: none; }
+.opening-scene { inset: 0; perspective: 900px; }
+.opening-scene > :is(.opening-sky, .opening-washes, .opening-motes, .opening-flare) { inset: 0; }
+#opening[open]:not([data-waiting]) :is(.opening-sky, .opening-washes > i, .opening-seal, .seal-line, .seal-dash, .seal-beams path,
+  .seal-pedestals circle, .opening-motes > i, .opening-elements > i, .opening-elements b, .opening-core, .opening-flare,
+  .opening-heroes > i, .opening-type, .opening-type h2, .opening-gems > i, .opening-tagline) {
+  animation-duration: var(--opening-duration);
+  animation-fill-mode: both;
+  animation-timing-function: ease-out;
+}
 
+/* ---- Scene 3: the Colosseum ------------------------------------------------------------ */
 .opening-sky {
-  background: radial-gradient(ellipse at 50% 52%, #15161a45 10%, #111417 83%),
-    linear-gradient(0deg, #121924, #1b1a29a0 52%, #15141750),
-    url("./assets/colosseum-dusk.webp") center 58% / cover;
+  /* The game's own Colosseum, rendered from the 3D scene (docs/opening.md). */
+  background: radial-gradient(ellipse at 50% 55%, #0a0c1200 40%, #06070bcc 100%),
+    linear-gradient(180deg, #06070bb3 0%, #06070b33 38%, #06070b00 55%, #06070b66 100%),
+    url("./assets/opening-colosseum.webp") center 62% / cover;
+  transform-origin: 50% 62%;
+}
+#opening[open]:not([data-waiting]) .opening-sky { animation-name: opening-sky; animation-timing-function: linear; }
+@keyframes opening-sky {
+  0% { opacity: 0; transform: scale(1.24); }
+  55% { opacity: 0; transform: scale(1.17); }
+  64% { opacity: 1; }
+  100% { opacity: 1; transform: scale(1.03); }
 }
 
-#opening[open]:not([data-waiting]) .opening-sky {
-  animation: opening-sky var(--opening-duration) ease-out both;
-}
-
-.opening-arches {
-  display: flex;
-  justify-content: center;
-  align-items: flex-end;
-  gap: min(5vw, 58px);
-  opacity: .66;
-  transform-origin: 50% 85%;
-}
-
-#opening[open]:not([data-waiting]) .opening-arches {
-  animation: opening-arches var(--opening-duration) ease-out both;
-}
-
-.opening-arches i {
-  display: block;
-  flex: 0 0 min(30vw, 350px);
-  height: 77%;
-  border: clamp(9px, 2vw, 24px) solid #11161e;
-  border-top-color: #20232c;
-  border-bottom: 0;
-  border-radius: 52% 52% 0 0 / 38% 38% 0 0;
-  box-shadow: inset 0 1px #e9b67e30, 0 -1px #d29f7540;
-}
-
-.opening-arches i:nth-child(2) { height: 90%; }
-
-.opening-elements {
-  display: grid;
-  place-items: center;
-}
-
-.opening-elements i {
+/* Element light sweeping across the arena after the burst. */
+.opening-washes > i {
   position: absolute;
-  width: min(100vw, 900px);
-  height: 2px;
-  background: linear-gradient(90deg, transparent 12%, var(--light) 57%, transparent 79%);
-  transform: rotate(var(--angle));
+  inset: 0;
+  opacity: 0;
+  mix-blend-mode: screen;
+}
+.opening-washes > i:nth-child(1) { background: radial-gradient(ellipse 55% 70% at 0% 70%, #ff6a2a66, transparent 70%); }
+.opening-washes > i:nth-child(2) { background: radial-gradient(ellipse 60% 55% at 50% 0%, #56cfff55, transparent 70%); }
+.opening-washes > i:nth-child(3) { background: radial-gradient(ellipse 70% 45% at 50% 100%, #8be05e55, transparent 70%); }
+.opening-washes > i:nth-child(4) { background: radial-gradient(ellipse 55% 70% at 100% 70%, #b07cff66, transparent 70%); }
+#opening[open]:not([data-waiting]) .opening-washes > i { animation-name: opening-wash; }
+#opening[open]:not([data-waiting]) .opening-washes > i:nth-child(2) { animation-delay: 160ms; }
+#opening[open]:not([data-waiting]) .opening-washes > i:nth-child(3) { animation-delay: 320ms; }
+#opening[open]:not([data-waiting]) .opening-washes > i:nth-child(4) { animation-delay: 480ms; }
+@keyframes opening-wash {
+  0%, 58% { opacity: 0; }
+  68% { opacity: 1; }
+  86%, 100% { opacity: .45; }
 }
 
-#opening[open]:not([data-waiting]) .opening-elements i {
-  animation: opening-element var(--opening-duration) cubic-bezier(.2,.68,.35,1) both;
-}
-
-.opening-elements i:nth-child(1) { --light: #ff9865; --angle: 24deg; --beam-start: -34%; }
-.opening-elements i:nth-child(2) { --light: #85d9ed; --angle: -25deg; --beam-start: 42%; }
-.opening-elements i:nth-child(3) { --light: #beda9f; --angle: 155deg; --beam-start: 48%; }
-.opening-elements i:nth-child(4) { --light: #cbb3fa; --angle: 204deg; --beam-start: -40%; }
-
+/* ---- Scene 2: the rune seal ------------------------------------------------------------- */
 .opening-seal {
-  position: absolute;
-  display: grid;
-  place-items: center;
-  width: min(71vw, 83vh, 440px);
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  width: min(80vmin, 640px);
   aspect-ratio: 1;
-  border: 1px solid #e9bc775c;
+  overflow: visible;
+  opacity: .5;
+  transform: translateY(18vh) rotateX(72deg) scale(1.15);
+  filter: drop-shadow(0 0 6px #e9b56e80);
+}
+#opening[open]:not([data-waiting]) .opening-seal { animation-name: opening-seal; animation-timing-function: cubic-bezier(.5, 0, .3, 1); }
+@keyframes opening-seal {
+  0%, 26% { opacity: 0; transform: translateY(0) rotateX(0) rotate(-40deg) scale(.86); }
+  34% { opacity: 1; }
+  55% { opacity: 1; transform: translateY(0) rotateX(0) rotate(0) scale(1); }
+  58% { opacity: 1; transform: translateY(0) rotateX(0) rotate(4deg) scale(1.08); }
+  70% { opacity: .75; transform: translateY(18vh) rotateX(72deg) rotate(0) scale(1.15); }
+  100% { opacity: .5; transform: translateY(18vh) rotateX(72deg) rotate(0) scale(1.15); }
+}
+.opening-seal :is(.seal-line, .seal-dash) { fill: none; stroke: #e8bd7e; stroke-width: .7; }
+.opening-seal .faint { stroke: #e8bd7e66; }
+.opening-seal .bright { stroke: #fff0cf; stroke-width: 1.1; }
+.opening-seal .seal-dash { stroke: #e8bd7eaa; stroke-dasharray: 1.2 3.4; stroke-width: 1.6; }
+.opening-seal .seal-line { stroke-dasharray: 1; stroke-dashoffset: 0; }
+#opening[open]:not([data-waiting]) .seal-line { animation-name: opening-draw; }
+#opening[open]:not([data-waiting]) .seal-dash { animation-name: opening-spin; animation-timing-function: linear; }
+.seal-dash { transform-box: fill-box; transform-origin: center; }
+@keyframes opening-draw { 0%, 28% { stroke-dashoffset: 1; } 46%, 100% { stroke-dashoffset: 0; } }
+@keyframes opening-spin { 0%, 26% { transform: rotate(0); opacity: 0; } 34% { opacity: 1; } 100% { transform: rotate(160deg); opacity: 1; } }
+.seal-beams path { fill: none; stroke-width: 2.2; stroke-linecap: round; opacity: 0; }
+.seal-beams path:nth-child(1) { stroke: var(--water); }
+.seal-beams path:nth-child(2) { stroke: var(--lightning); }
+.seal-beams path:nth-child(3) { stroke: var(--earth); }
+.seal-beams path:nth-child(4) { stroke: var(--fire); }
+#opening[open]:not([data-waiting]) .seal-beams path { animation-name: opening-beam; }
+@keyframes opening-beam { 0%, 41% { opacity: 0; } 46% { opacity: .95; } 52% { opacity: .6; } 56% { opacity: 1; } 62%, 100% { opacity: 0; } }
+.seal-pedestals circle { fill: #241c16; stroke: #e8bd7e; stroke-width: .8; }
+.seal-pedestals circle:nth-child(1) { fill: var(--fire); }
+.seal-pedestals circle:nth-child(2) { fill: var(--water); }
+.seal-pedestals circle:nth-child(3) { fill: var(--earth); }
+.seal-pedestals circle:nth-child(4) { fill: var(--lightning); }
+#opening[open]:not([data-waiting]) .seal-pedestals circle { animation-name: opening-pedestal; }
+@keyframes opening-pedestal { 0%, 30% { opacity: 0; } 42%, 100% { opacity: 1; } }
+
+/* ---- Scene 1: atmosphere and the four elements ---------------------------------------- */
+.opening-motes > i {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: 3px;
+  aspect-ratio: 1;
   border-radius: 50%;
-  box-shadow: inset 0 0 35px #f3bc5a24, 0 0 45px #f4b57713;
+  background: #f3d9a8;
+  box-shadow: 0 0 6px #f3c98a;
+  opacity: 0;
 }
-
-#opening[open]:not([data-waiting]) .opening-seal {
-  animation: opening-seal var(--opening-duration) ease-out both;
+#opening[open]:not([data-waiting]) .opening-motes > i { animation-name: opening-mote; animation-timing-function: linear; }
+@keyframes opening-mote {
+  0% { opacity: 0; transform: translate(0, 0); }
+  8% { opacity: .7; }
+  56% { opacity: .5; }
+  64%, 100% { opacity: 0; transform: translate(var(--dx), -18vh); }
 }
+.opening-motes > i:nth-child(1) { --x: 12%; --y: 70%; --dx: 4vw; }
+.opening-motes > i:nth-child(2) { --x: 24%; --y: 38%; --dx: -3vw; width: 2px; }
+.opening-motes > i:nth-child(3) { --x: 33%; --y: 82%; --dx: 2vw; }
+.opening-motes > i:nth-child(4) { --x: 41%; --y: 22%; --dx: 5vw; width: 2px; }
+.opening-motes > i:nth-child(5) { --x: 52%; --y: 64%; --dx: -4vw; }
+.opening-motes > i:nth-child(6) { --x: 61%; --y: 30%; --dx: 3vw; width: 4px; background: #c9b2ff; box-shadow: 0 0 6px #b48cff; }
+.opening-motes > i:nth-child(7) { --x: 70%; --y: 76%; --dx: -2vw; }
+.opening-motes > i:nth-child(8) { --x: 79%; --y: 44%; --dx: 4vw; width: 2px; background: #a6e9ff; box-shadow: 0 0 6px #6fdcff; }
+.opening-motes > i:nth-child(9) { --x: 88%; --y: 62%; --dx: -5vw; }
+.opening-motes > i:nth-child(10) { --x: 7%; --y: 30%; --dx: 3vw; width: 2px; }
+.opening-motes > i:nth-child(11) { --x: 18%; --y: 54%; --dx: -2vw; background: #ffb27a; box-shadow: 0 0 6px #ff7a34; }
+.opening-motes > i:nth-child(12) { --x: 47%; --y: 90%; --dx: 2vw; width: 2px; }
+.opening-motes > i:nth-child(13) { --x: 66%; --y: 12%; --dx: -3vw; background: #c5f2a8; box-shadow: 0 0 6px #96e66a; }
+.opening-motes > i:nth-child(14) { --x: 93%; --y: 20%; --dx: -4vw; width: 2px; }
 
-.opening-seal::before, .opening-seal::after, .opening-seal i {
+/* Each element appears on its own axis, then glides to its pedestal on the seal. */
+.opening-elements { display: contents; }
+.opening-elements > i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--size);
+  aspect-ratio: 1;
+  margin: calc(var(--size) / -2) 0 0 calc(var(--size) / -2);
+  opacity: 0;
+  --size: clamp(46px, 11vmin, 104px);
+  --seat: min(31.6vmin, 252px);
+}
+.opening-elements .fire { --from-x: calc(var(--seat) * -1.32); --from-y: 2vmin; --to-x: calc(var(--seat) * -1); --to-y: 0px; --delay: 4.6%; }
+.opening-elements .water { --from-x: -2vmin; --from-y: calc(var(--seat) * -1.15); --to-x: 0px; --to-y: calc(var(--seat) * -1); --delay: 10.4%; }
+.opening-elements .earth { --from-x: 2vmin; --from-y: calc(var(--seat) * 1.15); --to-x: 0px; --to-y: var(--seat); --delay: 16.2%; }
+.opening-elements .lightning { --from-x: calc(var(--seat) * 1.32); --from-y: -2vmin; --to-x: var(--seat); --to-y: 0px; --delay: 22%; }
+#opening[open]:not([data-waiting]) .opening-elements .fire { animation-name: opening-element-fire; }
+#opening[open]:not([data-waiting]) .opening-elements .water { animation-name: opening-element-water; }
+#opening[open]:not([data-waiting]) .opening-elements .earth { animation-name: opening-element-earth; }
+#opening[open]:not([data-waiting]) .opening-elements .lightning { animation-name: opening-element-lightning; }
+@keyframes opening-element-fire {
+  0%, 4.6% { opacity: 0; transform: translate(var(--from-x), var(--from-y)) scale(.2); }
+  9% { opacity: 1; transform: translate(var(--from-x), var(--from-y)) scale(1.1); }
+  31% { opacity: 1; transform: translate(var(--from-x), var(--from-y)) scale(1); }
+  42% { opacity: 1; transform: translate(var(--to-x), var(--to-y)) scale(.62); }
+  55% { opacity: 1; transform: translate(var(--to-x), var(--to-y)) scale(.7); }
+  60%, 100% { opacity: 0; transform: translate(0, 0) scale(.2); }
+}
+@keyframes opening-element-water {
+  0%, 10.4% { opacity: 0; transform: translate(var(--from-x), var(--from-y)) scale(.2); }
+  15% { opacity: 1; transform: translate(var(--from-x), var(--from-y)) scale(1.06); }
+  31% { opacity: 1; transform: translate(var(--from-x), var(--from-y)) scale(1); }
+  42% { opacity: 1; transform: translate(var(--to-x), var(--to-y)) scale(.62); }
+  55% { opacity: 1; transform: translate(var(--to-x), var(--to-y)) scale(.7); }
+  60%, 100% { opacity: 0; transform: translate(0, 0) scale(.2); }
+}
+@keyframes opening-element-earth {
+  0%, 16.2% { opacity: 0; transform: translate(var(--from-x), var(--from-y)) scale(.2) rotate(-30deg); }
+  21% { opacity: 1; transform: translate(var(--from-x), var(--from-y)) scale(1.08) rotate(0); }
+  31% { opacity: 1; transform: translate(var(--from-x), var(--from-y)) scale(1); }
+  42% { opacity: 1; transform: translate(var(--to-x), var(--to-y)) scale(.62); }
+  55% { opacity: 1; transform: translate(var(--to-x), var(--to-y)) scale(.7); }
+  60%, 100% { opacity: 0; transform: translate(0, 0) scale(.2); }
+}
+@keyframes opening-element-lightning {
+  0%, 22% { opacity: 0; transform: translate(var(--from-x), var(--from-y)) scale(.2); }
+  23% { opacity: 1; transform: translate(var(--from-x), var(--from-y)) scale(1.15); }
+  24% { opacity: .55; }
+  25.5% { opacity: 1; transform: translate(var(--from-x), var(--from-y)) scale(1); }
+  31% { opacity: 1; transform: translate(var(--from-x), var(--from-y)) scale(1); }
+  42% { opacity: 1; transform: translate(var(--to-x), var(--to-y)) scale(.62); }
+  55% { opacity: 1; transform: translate(var(--to-x), var(--to-y)) scale(.7); }
+  60%, 100% { opacity: 0; transform: translate(0, 0) scale(.2); }
+}
+/* Personalities: a flickering flame, a rippling orb, a crystal cluster and a crackling bolt. */
+.opening-elements b { position: absolute; inset: 0; }
+.opening-elements .fire b {
+  background: radial-gradient(ellipse 50% 60% at 50% 62%, #fff4c9 0 18%, #ffb347 34%, #ff5a1f 56%, #ff5a1f00 72%);
+  border-radius: 50% 50% 46% 46% / 64% 64% 36% 36%;
+  filter: drop-shadow(0 0 14px #ff6a1f);
+}
+#opening[open]:not([data-waiting]) .opening-elements .fire b { animation: opening-flicker .34s ease-in-out infinite alternate; }
+@keyframes opening-flicker { from { transform: scale(.94, 1.04) rotate(-3deg); } to { transform: scale(1.05, .95) rotate(3deg); } }
+.opening-elements .fire::before, .opening-elements .fire::after {
   content: '';
   position: absolute;
-  width: 87%;
+  left: 46%;
+  top: 30%;
+  width: 5px;
   aspect-ratio: 1;
-  border: 1px solid #e1aa6260;
   border-radius: 50%;
+  background: #ffd08a;
+  box-shadow: 0 0 6px #ff7a34;
+}
+#opening[open]:not([data-waiting]) .opening-elements .fire::before { animation: opening-ember 1.1s ease-out infinite; }
+#opening[open]:not([data-waiting]) .opening-elements .fire::after { animation: opening-ember 1.1s .55s ease-out infinite; left: 58%; }
+@keyframes opening-ember { from { transform: translate(0, 0); opacity: 1; } to { transform: translate(8px, -60px); opacity: 0; } }
+.opening-elements .water b {
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 36%, #effcff 0 10%, #8fe3ff 30%, #1d7fb8 62%, #0d3c6200 74%);
+  filter: drop-shadow(0 0 12px #3fbfff);
+}
+.opening-elements .water::before, .opening-elements .water::after {
+  content: '';
+  position: absolute;
+  inset: 16%;
+  border: 1.5px solid #9fe6ff;
+  border-radius: 50%;
+  opacity: 0;
+}
+#opening[open]:not([data-waiting]) .opening-elements .water::before { animation: opening-ripple 1.5s ease-out infinite; }
+#opening[open]:not([data-waiting]) .opening-elements .water::after { animation: opening-ripple 1.5s .75s ease-out infinite; }
+@keyframes opening-ripple { from { transform: scale(.7); opacity: .9; } to { transform: scale(2.1); opacity: 0; } }
+.opening-elements .earth b {
+  inset: 14%;
+  background: linear-gradient(135deg, #f0ffd8, #9be86f 38%, #3f7a2c 72%, #23411a);
+  clip-path: polygon(50% 0, 78% 40%, 62% 100%, 38% 100%, 22% 40%);
+  filter: drop-shadow(0 0 10px #7fdc4f);
+}
+.opening-elements .earth::before, .opening-elements .earth::after {
+  content: '';
+  position: absolute;
+  width: 30%;
+  height: 46%;
+  bottom: 8%;
+  background: linear-gradient(135deg, #d6f7b8, #6fbf48 50%, #2a4f1d);
+  clip-path: polygon(50% 0, 100% 45%, 70% 100%, 30% 100%, 0 45%);
+}
+.opening-elements .earth::before { left: 2%; transform: rotate(-24deg); }
+.opening-elements .earth::after { right: 2%; transform: rotate(24deg); }
+#opening[open]:not([data-waiting]) .opening-elements .earth b { animation: opening-hover 1.6s ease-in-out infinite alternate; }
+@keyframes opening-hover { from { transform: translateY(3%); } to { transform: translateY(-5%); } }
+.opening-elements .lightning b {
+  inset: 22%;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fbf7ff 0 14%, #c496ff 40%, #5a2fbf 66%, #2a145800 76%);
+  filter: drop-shadow(0 0 12px #a274ff);
+}
+.opening-elements .lightning::before, .opening-elements .lightning::after {
+  content: '';
+  position: absolute;
+  inset: -8% 30% -8% 30%;
+  background: #f4ecff;
+  clip-path: polygon(55% 0, 20% 52%, 48% 52%, 30% 100%, 82% 40%, 54% 40%, 72% 0);
+  filter: drop-shadow(0 0 6px #c496ff);
+}
+.opening-elements .lightning::after { inset: 6% 0 6% 60%; transform: scaleX(-1); opacity: .7; }
+#opening[open]:not([data-waiting]) .opening-elements .lightning::before { animation: opening-crackle 1.2s steps(1, end) infinite; }
+#opening[open]:not([data-waiting]) .opening-elements .lightning::after { animation: opening-crackle 1.2s .4s steps(1, end) infinite; }
+@keyframes opening-crackle { 0% { opacity: 1; } 18% { opacity: .35; } 30% { opacity: .9; } 60% { opacity: .2; } 80% { opacity: .75; } }
+
+/* The core: a crystal that gathers the four energies and bursts at 5.9 s. */
+.opening-core {
+  left: 50%;
+  top: 50%;
+  width: clamp(34px, 8vmin, 74px);
+  aspect-ratio: .62;
+  translate: -50% -50%;
+  background: linear-gradient(160deg, #ffffff, #e4d8ff 30%, #9c74ff 58%, #43207e);
+  clip-path: polygon(50% 0, 100% 42%, 50% 100%, 0 42%);
+  filter: drop-shadow(0 0 16px #c7a6ff) drop-shadow(0 0 30px #ffd38a);
+  opacity: 0;
+}
+#opening[open]:not([data-waiting]) .opening-core { animation-name: opening-core; animation-timing-function: ease-in-out; }
+@keyframes opening-core {
+  0%, 36% { opacity: 0; transform: scale(.1) rotate(0); }
+  42% { opacity: 1; transform: scale(.8) rotate(0); }
+  46% { transform: scale(.95); }
+  48% { transform: scale(.86); }
+  51% { transform: scale(1.08); }
+  52.5% { transform: scale(.94); }
+  54% { transform: scale(1.22); }
+  55% { transform: scale(1.02); }
+  56.5% { opacity: 1; transform: scale(1.45); }
+  59%, 100% { opacity: 0; transform: scale(2.6); }
+}
+.opening-flare {
+  background: radial-gradient(circle at 50% 50%, #fffaf0 0, #ffe7b0 12%, #ffb86a55 34%, #ffb86a00 60%);
+  opacity: 0;
+  transform-origin: 50% 50%;
+}
+#opening[open]:not([data-waiting]) .opening-flare { animation-name: opening-flare; animation-timing-function: ease-out; }
+@keyframes opening-flare {
+  0%, 55.5% { opacity: 0; transform: scale(.2); }
+  57.5% { opacity: .88; transform: scale(1.2); }
+  66%, 100% { opacity: 0; transform: scale(2.4); }
 }
 
-.opening-seal::after {
-  width: 66%;
-  border-radius: 15%;
-  transform: rotate(45deg);
+/* The four warriors, rendered from their 3D models and backlit (assets/opening-heroes.webp). */
+.opening-heroes {
+  left: 50%;
+  bottom: 0;
+  translate: -50% 0;
+  display: flex;
+  justify-content: center;
+  gap: clamp(0px, 3vw, 46px);
+  width: min(96vw, 900px);
+  height: min(36vh, 380px, 52vw);
+}
+.opening-heroes > i {
+  height: 100%;
+  aspect-ratio: 220 / 380;
+  background: url("./assets/opening-heroes.webp") 0 0 / 400% 100% no-repeat;
+  opacity: .96;
+}
+.opening-heroes > i:nth-child(2) { background-position: 33.333% 0; margin-top: -3%; }
+.opening-heroes > i:nth-child(3) { background-position: 66.667% 0; margin-top: -3%; }
+.opening-heroes > i:nth-child(4) { background-position: 100% 0; }
+#opening[open]:not([data-waiting]) .opening-heroes > i { animation-name: opening-hero; animation-timing-function: cubic-bezier(.2, .7, .2, 1); }
+#opening[open]:not([data-waiting]) .opening-heroes > i:nth-child(2) { animation-delay: 140ms; }
+#opening[open]:not([data-waiting]) .opening-heroes > i:nth-child(3) { animation-delay: 280ms; }
+#opening[open]:not([data-waiting]) .opening-heroes > i:nth-child(4) { animation-delay: 420ms; }
+@keyframes opening-hero {
+  0%, 61% { opacity: 0; transform: translateY(26%); }
+  73%, 100% { opacity: .96; transform: translateY(0); }
 }
 
-.opening-seal i {
-  width: 96%;
-  border-style: dashed;
-  border-color: #f5a279aa #8fdcf1aa #b2df91aa #c9adffaa;
-  opacity: .82;
-}
-
+/* ---- Scene 4: the title --------------------------------------------------------------- */
 .opening-type {
   position: relative;
-  padding-block: clamp(18px, 5vh, 36px);
+  z-index: 1;
+  display: grid;
+  justify-items: center;
+  gap: clamp(8px, 1.6vh, 20px);
+  margin-top: max(-34vh, -260px);
+  padding-inline: 16px;
   text-align: center;
-  text-shadow: 0 4px 25px #11131a, 0 2px 6px #000c;
 }
-
-#opening[open]:not([data-waiting]) .opening-type {
-  animation: opening-type var(--opening-duration) ease-out both;
+.opening-type::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -30% -18%;
+  background: radial-gradient(closest-side, #05060ad0, #05060a80 55%, #05060a00);
 }
-
 .opening-type h2 {
   margin: 0;
-  font: 500 clamp(36px, min(11vw, 17vh), 109px) / .84 Georgia, serif;
-  letter-spacing: -.045em;
+  font: 600 clamp(34px, min(8.6vw, 13vh), 118px) / 1 'Cinzel', Georgia, serif;
+  letter-spacing: .06em;
+  background: linear-gradient(100deg, #fff0 42%, #fffbea 50%, #fff0 58%) 130% 0 / 260% 100% no-repeat,
+    linear-gradient(180deg, #fff7e2 6%, #f2d394 34%, #b07a3e 52%, #f6dba2 66%, #fff3d6 94%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 3px 2px #000000b0) drop-shadow(0 0 22px #e8a2464d);
 }
+.opening-type h2 span { white-space: nowrap; }
+#opening[open]:not([data-waiting]) .opening-type { animation-name: opening-type; }
+@keyframes opening-type {
+  0%, 75% { opacity: 0; transform: translateY(14px) scale(1.06); }
+  84%, 100% { opacity: 1; transform: none; }
+}
+#opening[open]:not([data-waiting]) .opening-type h2 { animation-name: opening-sheen; animation-timing-function: ease-in-out; }
+@keyframes opening-sheen {
+  0%, 80% { background-position: 130% 0, 0 0; }
+  92%, 100% { background-position: -30% 0, 0 0; }
+}
+.opening-gems { display: flex; align-items: center; gap: clamp(10px, 2vw, 22px); }
+.opening-gems::before, .opening-gems::after {
+  content: '';
+  width: clamp(40px, 12vw, 150px);
+  height: 1px;
+  background: linear-gradient(90deg, #e8bd7e00, #e8bd7e);
+}
+.opening-gems::after { background: linear-gradient(270deg, #e8bd7e00, #e8bd7e); }
+.opening-gems > i {
+  width: clamp(7px, 1.1vmin, 11px);
+  aspect-ratio: 1;
+  rotate: 45deg;
+  background: var(--gem);
+  box-shadow: 0 0 10px var(--gem);
+}
+.opening-gems > i:nth-child(1) { --gem: var(--fire); }
+.opening-gems > i:nth-child(2) { --gem: var(--water); }
+.opening-gems > i:nth-child(3) { --gem: var(--earth); }
+.opening-gems > i:nth-child(4) { --gem: var(--lightning); }
+#opening[open]:not([data-waiting]) .opening-gems > i { animation-name: opening-gem; }
+#opening[open]:not([data-waiting]) .opening-gems > i:nth-child(2) { animation-delay: 80ms; }
+#opening[open]:not([data-waiting]) .opening-gems > i:nth-child(3) { animation-delay: 160ms; }
+#opening[open]:not([data-waiting]) .opening-gems > i:nth-child(4) { animation-delay: 240ms; }
+@keyframes opening-gem { 0%, 80% { opacity: 0; transform: scale(.2); } 86%, 100% { opacity: 1; transform: none; } }
+.opening-tagline {
+  margin: 0;
+  color: #eadcc0;
+  font: 500 clamp(12px, min(1.7vw, 2.6vh), 22px) / 1.4 'Cinzel', Georgia, serif;
+  letter-spacing: .16em;
+  text-shadow: 0 1px 3px #000;
+}
+#opening[open]:not([data-waiting]) .opening-tagline { animation-name: opening-tagline; }
+@keyframes opening-tagline { 0%, 85% { opacity: 0; transform: translateY(6px); } 91%, 100% { opacity: 1; transform: none; } }
 
 #skipOpening {
   position: absolute;
+  z-index: 2;
   right: max(14px, env(safe-area-inset-right));
   bottom: max(14px, env(safe-area-inset-bottom));
   min-height: 44px;
   padding: 0 13px;
-  background: #16191eea;
+  background: #0b0d12cc;
   color: #fff1d8;
-  border-color: #b6a38b9c;
+  border-color: #b6a38b8c;
 }
-
 #skipOpening span { margin-inline-start: .5em; }
 
-@keyframes opening-reveal-menu { 0%, 88% { opacity: 1; } 100% { opacity: 0; } }
-@keyframes opening-sky { from { opacity: .25; transform: scale(1.13); } to { opacity: 1; transform: scale(1); } }
-@keyframes opening-arches { from { opacity: 0; transform: scale(1.35); } to { opacity: .66; transform: scale(1); } }
-@keyframes opening-element {
-  0%, 10% { opacity: 0; transform: rotate(var(--angle)) translateX(var(--beam-start)) scaleX(.35); }
-  31% { opacity: .9; }
-  61%, 100% { opacity: 0; transform: rotate(var(--angle)) translateX(0) scaleX(.49); }
+@keyframes opening-reveal-menu { 0%, 94% { opacity: 1; } 100% { opacity: 0; } }
+
+/* Portrait: stack the title, keep the warriors in a row along the bottom. */
+@media (orientation: portrait) {
+  .opening-type { margin-top: max(-30vh, -300px); }
+  .opening-type h2 span { display: block; }
+  .opening-type h2 { font-size: clamp(34px, 12.5vw, 96px); line-height: 1.04; }
+  .opening-tagline { max-width: 22em; letter-spacing: .12em; }
+  .opening-heroes { height: min(30vh, 40vw); gap: 0; bottom: calc(max(14px, env(safe-area-inset-bottom)) + 54px); }
 }
-@keyframes opening-seal {
-  0%, 19% { opacity: 0; transform: rotate(-28deg) scale(.82); }
-  66%, 100% { opacity: 1; transform: rotate(0) scale(1); }
-}
-@keyframes opening-type {
-  0%, 29% { opacity: 0; transform: translateY(12px); }
-  55%, 100% { opacity: 1; transform: translateY(0); }
+@media (max-height: 480px) and (orientation: landscape) {
+  .opening-type { margin-top: -22vh; }
+  .opening-heroes { height: 40vh; }
 }
 
-#opening[data-reduced][open]:not([data-waiting]), #opening[data-reduced][open]:not([data-waiting]) :is(.opening-sky, .opening-arches, .opening-seal, .opening-type) { animation: none; }
-#opening[data-reduced] .opening-elements { display: none; }
+/* Reduced motion: the resting styles are the title card; nothing moves or flashes. */
+#opening[data-reduced] *, #opening[data-reduced][open] { animation: none !important; }
+#opening[data-reduced] :is(.opening-elements, .opening-core, .opening-flare, .opening-motes, .seal-beams) { display: none; }

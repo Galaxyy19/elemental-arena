@@ -13,6 +13,8 @@ import { createSpecialWorld } from './special-world.js';
 import { frameCamera } from './camera-rig.js';
 import { createAdaptiveQuality, GRAPHICS_PROFILES } from '../graphics-quality.js';
 import { createLighting } from './lighting.js';
+import { forgetRift, riftDefeat, riftPose, riftTier, trackRift } from '../rift-motion.js';
+import { poseRift, RIFT_TYPES, setRiftTier } from './rift-enemies.js';
 
 const ENEMY_NAMES = { caster: 'CASTER', charger: 'CHARGER', heavy: 'HEAVY', guardian: 'COLOSSEUM GUARDIAN' };
 
@@ -175,6 +177,15 @@ export function createThreeRenderer(T, canvas, labels) {
         actor.root.visible = false;
       }
       rigs.add(colossus.root);
+      // One of each Rift enemy with every tier part showing, so their batches and shaders
+      // exist before the first wave.
+      for (const type of RIFT_TYPES) {
+        const actor = art.enemy(type);
+        setRiftTier(actor, 3);
+        rigs.add(actor.root);
+        setRiftTier(actor, 0);
+        spares.set(type, [actor]);
+      }
       buddies.prewarm(rigs);
       rigs.end();
       // Queue both variants. Three's compileAsync also polls them with a timer that
@@ -228,6 +239,7 @@ export function createThreeRenderer(T, canvas, labels) {
 
     function reclaim(enemy, actor) {
       enemies.delete(enemy);
+      if (actor.rift) forgetRift(actor.rift);
       const pool = spares.get(enemy.type) ?? [];
       if (pool.length < 5) pool.push(actor);
       spares.set(enemy.type, pool);
@@ -242,15 +254,27 @@ export function createThreeRenderer(T, canvas, labels) {
       for (const enemy of game.enemies) {
         let actor = enemies.get(enemy);
         if (!actor) {
-          actor = spares.get(enemy.type)?.pop() ?? art.warrior(enemy.type);
+          actor = spares.get(enemy.type)?.pop()
+            ?? (RIFT_TYPES.includes(enemy.type) ? art.enemy(enemy.type) : art.warrior(enemy.type));
           enemies.set(enemy, actor);
           actor.born = game.time;
         }
         actor.present = true;
         actor.removed = undefined;
         const t = game.time, wind = enemy.wind > 0 ? 1 - Math.min(1, enemy.wind / (enemy.windMax ?? 1.2)) : 0;
-        const entrance = Math.max(0, 1 - (t - actor.born) * 3.3);
         const charge = enemy.type === 'charger' ? wind * wind * (motion ? .77 : .38) : 0;
+        if (actor.rift) {
+          // Rift enemies: entrance, idle, wind-up, follow-through and flinch, all derived
+          // from the gameplay state (rift-motion.js).
+          trackRift(actor.rift, enemy, t);
+          riftPose(actor.rift, enemy, t, motion, actor.pose);
+          setRiftTier(actor, riftTier(game.wave));
+          actor.baseZ = worldZ(enemy.y) + charge;
+          actor.root.position.set(worldX(enemy.x), .045, actor.baseZ);
+          poseRift(actor, actor.pose);
+          continue;
+        }
+        const entrance = Math.max(0, 1 - (t - actor.born) * 3.3);
         actor.root.position.set(worldX(enemy.x), .045, worldZ(enemy.y) - entrance * 1.62 + charge);
         pose(actor, { time: t + enemy.lane, idle: motion ? 1 : 0, wind, cast: wind,
           hit: enemy.flash / .13, dodge: entrance * .24 });
@@ -289,6 +313,17 @@ export function createThreeRenderer(T, canvas, labels) {
           continue;
         }
         actor.removed ??= game.time;
+        if (actor.rift) {
+          // Each type falls its own way, from the pose it was in when it left play.
+          const fall = riftDefeat(enemy.type, actor.removed, game.time + endElapsed, motion);
+          if (fall >= 1) reclaim(enemy, actor);
+          else {
+            actor.root.position.y = .045;
+            actor.root.position.z = actor.baseZ;
+            poseRift(actor, actor.pose, Math.max(0, fall));
+          }
+          continue;
+        }
         const fall = (game.time + endElapsed - actor.removed) / .43;
         if (fall >= 1 || !motion) reclaim(enemy, actor);
         else pose(actor, { time: game.time, idle: 0, fall, hit: 1 - fall });

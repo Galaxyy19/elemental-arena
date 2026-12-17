@@ -42,22 +42,22 @@ export function createGameAudio() {
     if (!value) setMusic(0);
   }
 
-  function envelope(source, at, duration, volume) {
+  function envelope(source, at, duration, volume, out = master) {
     const gain = context.createGain();
     gain.gain.setValueAtTime(.0001, at);
     gain.gain.exponentialRampToValueAtTime(volume, at + .012);
     gain.gain.exponentialRampToValueAtTime(.0001, at + duration);
     source.connect(gain);
-    gain.connect(master);
+    gain.connect(out);
     return gain;
   }
 
-  function oscillator(shape, from, to, at, duration, volume) {
+  function oscillator(shape, from, to, at, duration, volume, out) {
     const source = context.createOscillator();
     source.type = shape;
     source.frequency.setValueAtTime(from, at);
     source.frequency.exponentialRampToValueAtTime(to, at + duration);
-    envelope(source, at, duration, volume);
+    envelope(source, at, duration, volume, out);
     source.start(at);
     source.stop(at + duration);
   }
@@ -71,7 +71,7 @@ export function createGameAudio() {
     return noise;
   }
 
-  function texture(voice, at, duration, volume) {
+  function texture(voice, at, duration, volume, out) {
     const source = context.createBufferSource();
     source.buffer = noiseBuffer();
     const filter = context.createBiquadFilter();
@@ -79,7 +79,7 @@ export function createGameAudio() {
     filter.frequency.setValueAtTime(voice.cutoff, at);
     filter.frequency.exponentialRampToValueAtTime(voice.cutoff * .58, at + duration);
     source.connect(filter);
-    envelope(filter, at, duration, volume * voice.grit);
+    envelope(filter, at, duration, volume * voice.grit, out);
     source.start(at, Math.random() * .2);
     source.stop(at + duration);
   }
@@ -246,5 +246,64 @@ export function createGameAudio() {
     cheer();
   }
 
-  return { setEnabled, tone, spell, kill, perfect, combo, cheer, setMusic, victory };
+  // The opening's score, timed to opening.css: a drone, each element as it ignites, a riser
+  // into the core's burst and a chord under the title. Returns a stop function for Skip.
+  function opening() {
+    if (!ready()) return null;
+    const bus = context.createGain();
+    bus.connect(master);
+    const at = context.currentTime + .05;
+    try {
+      for (const hz of [55, 55.6, 82.4]) {
+        const source = context.createOscillator();
+        source.type = hz > 80 ? 'triangle' : 'sine';
+        source.frequency.setValueAtTime(hz, at);
+        const gain = context.createGain();
+        gain.gain.setValueAtTime(.0001, at);
+        gain.gain.linearRampToValueAtTime(hz > 80 ? .02 : .045, at + 3);
+        gain.gain.linearRampToValueAtTime(hz > 80 ? .035 : .07, at + 5.8);
+        gain.gain.exponentialRampToValueAtTime(.0001, at + 6.1);
+        source.connect(gain);
+        gain.connect(bus);
+        source.start(at);
+        source.stop(at + 6.2);
+      }
+      for (const [element, time] of [['fire', .48], ['water', 1.08], ['earth', 1.68], ['lightning', 2.29]]) {
+        const voice = VOICES[element];
+        oscillator(voice.wave, voice.from, voice.to, at + time, .7, .05, bus);
+        texture(voice, at + time, .6, .05, bus);
+        if (voice.echo) oscillator('sine', voice.to * voice.echo, voice.from * voice.echo, at + time + .05, .5, .02, bus);
+      }
+      const riser = context.createBufferSource();
+      riser.buffer = noiseBuffer();
+      riser.loop = true;
+      const band = context.createBiquadFilter();
+      band.type = 'bandpass';
+      band.Q.value = 6;
+      band.frequency.setValueAtTime(300, at + 3.4);
+      band.frequency.exponentialRampToValueAtTime(3200, at + 5.9);
+      const swell = context.createGain();
+      swell.gain.setValueAtTime(.0001, at + 3.4);
+      swell.gain.exponentialRampToValueAtTime(.06, at + 5.85);
+      swell.gain.exponentialRampToValueAtTime(.0001, at + 6);
+      riser.connect(band);
+      band.connect(swell);
+      swell.connect(bus);
+      riser.start(at + 3.4);
+      riser.stop(at + 6.05);
+      oscillator('sine', 90, 28, at + 5.95, 1.2, .14, bus);
+      texture({ filter: 'lowpass', cutoff: 900, grit: 1 }, at + 5.95, .9, .07, bus);
+      texture({ filter: 'highpass', cutoff: 2600, grit: 1 }, at + 5.97, .5, .04, bus);
+      [196, 294, 392, 494].forEach((hz, i) => oscillator('triangle', hz, hz, at + 8.1 + i * .05, 2.2, .03, bus));
+      [1175, 1568].forEach((hz, i) => oscillator('sine', hz, hz * 1.01, at + 8.4 + i * .12, 1.6, .012, bus));
+    } catch { /* Sound is optional. */ }
+    return () => {
+      try {
+        bus.gain.setTargetAtTime(0, context.currentTime, .04);
+        setTimeout(() => bus.disconnect(), 400);
+      } catch { /* Sound is optional. */ }
+    };
+  }
+
+  return { setEnabled, tone, spell, kill, perfect, combo, cheer, setMusic, victory, opening };
 }
