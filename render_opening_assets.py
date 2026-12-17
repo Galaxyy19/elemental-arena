@@ -2,9 +2,9 @@
 
     THREE_MODULE_PATH=/path/to/three.module.min.js python3 render_opening_assets.py
 
-Writes assets/opening-colosseum.webp (the arena at dusk, for the reveal). opening.css places
-the elemental light pillars on its four crystal fonts, so if the camera or the fonts move,
-update the --fx/--fy positions there. Needs Chromium with WebGL (software WebGL is fine)."""
+Writes assets/opening-colosseum.webp (the arena at dusk, for the reveal). opening.css starts
+the title slam's shockwave on its floor rune (top: 67.9%), so if the camera moves, update
+that position. Needs Chromium with WebGL (software WebGL is fine)."""
 import base64
 import io
 import os

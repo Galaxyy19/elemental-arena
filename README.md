@@ -1,4 +1,4 @@
-# Elemental Arena v0.5.10 — Elemental pillars in the opening
+# Elemental Arena v0.5.11 — The title slam
 
 A three-lane elemental combat game with optional camera motion controls and interchangeable Three.js and Canvas 2D graphics. Publish the repository root with `index.html`, its stylesheets, `src/`, and `assets/` together. No build step. The existing local high score storage keys are unchanged.
 
@@ -6,7 +6,7 @@ The 3D Colosseum features layered, weathered armor, carved stone archways, and a
 
 ## Choose a mode
 
-The game opens with a 10-second cinematic. The four elements ignite and gather around the Elemental Core, its burst reveals the Colosseum, and the arena's four crystal fonts erupt in pillars of elemental light that swing in and meet where the title appears. Select **Skip intro**, press any key or tap anywhere to go straight to the main menu. Play it again from **Graphics → Replay intro**; with sound on, the replay has its own score. Animations are on at every launch. Only the in-game **Reduced motion** setting in Graphics turns them off, and that choice is saved. If your system asks for less motion, Graphics shows a reminder next to the setting but nothing is switched off for you. With Reduced motion on, **Enable animations** on the main menu restores the animated background and replays the intro.
+The game opens with a 10-second cinematic. The four elements ignite and gather around the Elemental Core, its burst reveals the Colosseum, and the title slams down onto the arena with a shockwave across the floor. Select **Skip intro**, press any key or tap anywhere to go straight to the main menu. Play it again from **Graphics → Replay intro**; with sound on, the replay has its own score. Animations are on at every launch. Only the in-game **Reduced motion** setting in Graphics turns them off, and that choice is saved. If your system asks for less motion, Graphics shows a reminder next to the setting but nothing is switched off for you. With Reduced motion on, **Enable animations** on the main menu restores the animated background and replays the intro.
 
 - **Waves** is the survival run. Choose an element and earn Spirits as you clear waves.
 - **Boss Battle** is a duel with the **Rift Colossus**. Choose an element and difficulty, then spend up to **150 Spirits** on the normal blessings, special ranks, and companion ranks. You can also pick one free blend and one free spirit buddy. **View stats** shows the build, **Reset build** restores the budget, and **Fight boss** starts the duel. **Rematch** reuses the build after the fight, and **Edit build** lets you adjust it.

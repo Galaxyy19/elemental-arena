@@ -1,5 +1,13 @@
 # Elemental Arena captures
 
+## v0.5.11 the title slam
+
+Before (main `56b4594`, the pillars) and after, from `capture_rift.py` with the opening frames moved to the end of the cinematic (6.9–9.7 s). The title now slams down onto the arena at 7.5 s: a shockwave across the floor rune, a flash and ring from the title, sparks and a short shake. See [opening and enemies](../opening-and-enemies.md).
+
+![Opening ending, before and after](slam-laptop.jpg)
+
+[Phone portrait](slam-portrait.jpg) · [Desktop 1920 × 1080](slam-desktop.jpg)
+
 ## v0.5.10 elemental pillars in the opening
 
 Before (main `abe0680`) and after, from `capture_rift.py` with the opening frames moved to the end of the cinematic (6.4–9.7 s). The warrior silhouettes are gone: the arena's four crystal fonts erupt in pillars of light that swing in and meet at the title. See [opening and enemies](../opening-and-enemies.md).
