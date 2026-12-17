@@ -1,6 +1,6 @@
 {
   "name": "elemental-arena",
-  "version": "0.5.7",
+  "version": "0.5.8",
   "private": true,
   "type": "module",
   "scripts": {
@@ -11,6 +11,7 @@
     "test:dual-motion": "python test_dual_motion.py",
     "test:platform": "python test_platform.py",
     "test:lighting": "python test_lighting.py",
+    "test:hud": "python test_hud.py",
     "bench:lighting": "python test_lighting.py --bench lighting-bench.json"
   }
 }

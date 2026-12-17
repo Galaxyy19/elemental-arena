@@ -892,6 +892,16 @@ function setMeter(node, fraction) {
   if (node.style.transform !== transform) node.style.transform = transform;
 }
 
+// Buttons draw their charge, shield or cooldown as a fill (CSS --fill). Quantised so the style
+// only changes when the bar visibly moves.
+function setFill(node, fraction) {
+  const value = (Math.round(clamp(fraction, 0, 1) * 50) / 50).toFixed(2);
+  if (node.dataset.fill !== value) {
+    node.dataset.fill = value;
+    node.style.setProperty('--fill', value);
+  }
+}
+
 function setDisabled(button, disabled) {
   if (button.disabled !== disabled) button.disabled = disabled;
 }
@@ -919,17 +929,23 @@ function hud() {
   if (!scene.hidden) {
     const form = BOSS_FORMS[awakening.phase - 1];
     if (scene.dataset.form !== String(awakening.phase)) scene.dataset.form = awakening.phase;
-    setText($('bossTransformStage'), `Power-up · ${Math.round(form.threshold * 100)}% health`);
     setText($('bossTransformName'), form.name);
-    setText($('bossTransformAttack'), `New attack · ${BOSS_MOVES[form.attack].name}`);
+    // The name lands with the new form's reveal and clears before control returns. The
+    // camera, sky and armour carry the rest of the transformation.
+    const time = awakening.elapsed / awakening.duration;
+    const beat = time < form.reveal - .1 ? 'gather' : time < .88 ? 'title' : 'out';
+    if (scene.dataset.beat !== beat) scene.dataset.beat = beat;
   }
   const bossHud = $('bossHud');
-  setHidden(bossHud, !boss || state !== 'play' || Boolean(awakening));
+  // The bar rises in as the opening "Rift Colossus" card fades (renderer-manager.js).
+  setHidden(bossHud, !boss || state !== 'play' || Boolean(awakening) || g.time < 1.2);
   if (!bossHud.hidden) {
-    const phase = BOSS_FORMS[boss.phase - 1].name;
     const move = boss.wind > 0 ? boss.move : g.shots.find(shot => shot.attack === 'colossus')?.move;
     const callout = BOSS_MOVES[move];
-    setText($('bossPhase'), `Phase ${boss.phase} · ${phase}`);
+    // The bar is named for the current form. The attack cue shows only with Combat tips on;
+    // the lane telegraphs and #live carry it otherwise.
+    setText($('bossName'), BOSS_FORMS[boss.phase - 1].name);
+    setText($('bossPhase'), `Phase ${boss.phase} of ${BOSS_FORMS.length}`);
     setText($('bossWarning'), callout ? `${callout.name} · ${callout.cue}` : '');
     if ($('bossHealth').value !== 100 * boss.hp / boss.max) $('bossHealth').value = 100 * boss.hp / boss.max;
     // The bar carries the phase colour and a trailing "damage taken" segment (CSS eases it).
@@ -941,6 +957,8 @@ function hud() {
   healthBar.toggleAttribute('data-critical', g.hp > 0 && g.hp <= g.maxHp * .3);
   setText($('roundLabel'), bossMode ? 'Phase' : 'Wave');
   setText($('wave'), bossMode ? boss?.phase ?? '—' : g.wave);
+  const left = g.spawnLeft + g.enemies.length;
+  setText($('waveLeft'), bossMode || g.breakTimer > 0 || !left ? '' : g.bossWave ? 'Guardian' : `${left} left`);
   setText($('score'), g.score);
   setText($('charge'), Math.floor(g.charge)+'%');
   setMeter(chargeBar, g.charge / 100);
@@ -955,7 +973,7 @@ function hud() {
   const canFight = state === 'play' && !awakening;
   for (const button of primaryButtons) setDisabled(button, !canFight);
   setDisabled(specialButton, !canFight || g.charge < 100);
-  setText($('specialName'), g.specialLevel === 1 ? 'Special' : `Special · Lv. ${g.specialLevel}`);
+  setText($('specialLevel'), g.specialLevel === 1 ? '' : ` Lv. ${g.specialLevel}`);
   const specialName = SPECIALS[chosen][g.specialLevel - 1].name;
   if (specialButton.title !== specialName) specialButton.title = specialName;
   const blend = BLENDS[g.blend];
@@ -964,11 +982,19 @@ function hud() {
   blendButton.parentElement.classList.toggle('has-blend', Boolean(blend));
   if (blend) {
     if (blendButton.title !== blend.name) blendButton.title = blend.name;
-    setText(blendLabel, g.blendCooldown > 0 ? `${Math.ceil(g.blendCooldown)}s` : 'E · Ready');
+    setText(blendLabel, g.blendCooldown > 0 ? `${Math.ceil(g.blendCooldown)}s` : 'E');
+    setFill(blendButton, 1 - g.blendCooldown / BLEND_COOLDOWN);
+    blendButton.toggleAttribute('data-cooling', g.blendCooldown > 0);
   }
-  $('block').classList.toggle('active', g.block);
-  setText(shieldLabel, g.shieldLock > 0 ? 'Recovering': `${Math.floor(g.shield)}% · Hold S`);
-  setText(specialLabel, g.charge >= 100 ? 'Q · Ready': 'Q · '+Math.floor(g.charge)+'%')
+  // Keys on the buttons; the fills show charge, shield energy and cooldowns.
+  const block = $('block');
+  block.classList.toggle('active', g.block);
+  block.toggleAttribute('data-locked', g.shieldLock > 0);
+  setFill(block, g.shield / 100);
+  setText(shieldLabel, g.shieldLock > 0 ? 'Recovering' : 'Hold S');
+  setFill(specialButton, g.charge / 100);
+  specialButton.toggleAttribute('data-ready', g.charge >= 100);
+  setText(specialLabel, 'Q')
 }
 
 function finish(won = false) {
