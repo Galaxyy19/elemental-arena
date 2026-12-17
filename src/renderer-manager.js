@@ -1,15 +1,16 @@
 import { $ } from './shared.js';
-import { createCanvasRenderer } from './render.js?v=0.5.7';
-import { createElementalMenu } from './elemental-menu.js?v=0.5.7';
+import { createCanvasRenderer } from './render.js?v=0.5.8';
+import { createElementalMenu } from './elemental-menu.js?v=0.5.8';
 import { waveSpirits } from './rules.js';
 import { BOSS_DIFFICULTIES } from './boss.js';
 import { GRAPHICS_PROFILES } from './graphics-quality.js';
-import { applyReducedMotion, readGraphicsPreferences, reducedMotionOverride, resolveReducedMotion, saveGraphicsPreferences } from './graphics-preferences.js?v=0.5.7';
+import { applyReducedMotion, readGraphicsPreferences, reducedMotionOverride, resolveReducedMotion, saveGraphicsPreferences } from './graphics-preferences.js?v=0.5.8';
 
 export const THREE_URL = 'https://unpkg.com/three@0.170.0/build/three.module.min.js';
 const COMBO_POP = [{ transform: 'scale(1.35)' }, { transform: 'scale(1)' }];
-const BANNER_POP = [{ transform: 'translate(-50%, -50%) scaleX(.2)' }, { transform: 'translate(-50%, -50%) scaleX(1)' }];
-const BANNER_TITLE = [{ transform: 'scaleX(1.25)', opacity: 0 }, { transform: 'scaleX(1)', opacity: 1 }];
+// Title cards rise and settle; the title eases in from a slightly larger size.
+const BANNER_POP = [{ transform: 'translate(-50%, -38%)', opacity: 0 }, { transform: 'translate(-50%, -50%)', opacity: 1 }];
+const BANNER_TITLE = [{ transform: 'scale(1.06)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }];
 
 export function createRendererManager({ deferStart = false } = {}) {
   const canvas2d = $('arena');
@@ -20,6 +21,8 @@ export function createRendererManager({ deferStart = false } = {}) {
   const reduce = $('reduceVisualMotion');
   const enableAnimations = $('enableMenuMotion');
   const shake = $('cameraShake');
+  const hints = $('combatHints');
+  const screen = document.querySelector('.game-screen');
   const fallback = createCanvasRenderer(canvas2d);
   const menuArt = createElementalMenu($('elementalMenuArt'));
   const vignette = $('combatVignette');
@@ -40,12 +43,15 @@ export function createRendererManager({ deferStart = false } = {}) {
     mode: ['2d', '3d'].includes(saved.mode) ? saved.mode : '3d',
     quality: saved.quality === 'auto' || Object.hasOwn(GRAPHICS_PROFILES, saved.quality) ? saved.quality : 'auto',
     reduced: resolveReducedMotion(saved),
-    shake: saved.shake !== false
+    shake: saved.shake !== false,
+    hints: saved.hints === true
   };
   let versus = false, singleMode = '2d', singleMessage = '';
   select.value = settings.mode;
   quality.value = settings.quality;
   shake.checked = settings.shake;
+  hints.checked = settings.hints;
+  screen.toggleAttribute('data-hints', settings.hints);
   syncMotion();
 
   function syncMotion() {
@@ -59,7 +65,8 @@ export function createRendererManager({ deferStart = false } = {}) {
   }
 
   function configure() {
-    settings = { mode: select.value, quality: quality.value, reduced: settings.reduced, shake: shake.checked };
+    settings = { mode: select.value, quality: quality.value, reduced: settings.reduced, shake: shake.checked, hints: hints.checked };
+    screen.toggleAttribute('data-hints', settings.hints);
     saveGraphicsPreferences({ ...settings, reduced: motionOverride });
   }
 
@@ -111,7 +118,7 @@ export function createRendererManager({ deferStart = false } = {}) {
     if (mode === '2d') return;
     try {
       const [THREE, { createThreeRenderer }] = await Promise.all([
-        import(THREE_URL), import('./three/renderer.js?v=0.5.7')
+        import(THREE_URL), import('./three/renderer.js?v=0.5.8')
       ]);
       if (id !== request) return;
       const onLoss = event => {
@@ -132,7 +139,7 @@ export function createRendererManager({ deferStart = false } = {}) {
     configure();
     void switchTo(select.value);
   });
-  for (const input of [quality, shake]) input.addEventListener('change', configure);
+  for (const input of [quality, shake, hints]) input.addEventListener('change', configure);
   reduce.addEventListener('change', () => setReducedMotion(reduce.checked));
   show('2d');
   if (!deferStart) start();
@@ -184,20 +191,33 @@ export function createRendererManager({ deferStart = false } = {}) {
     shownCombo = value;
   }
 
-  // Title cards for a new wave, a cleared wave and the start of the boss duel.
+  // What the HUD shows depends on the scene, the mode and whether a boss transformation is
+  // playing (hud.css). Written only when they change.
+  let screenScene = '', screenMode = '', screenCinematic = false;
+  function screenFeedback({ state, game, versus: duel }) {
+    const scene = state ?? '';
+    const mode = duel ? 'versus' : game?.mode ?? '';
+    const cinematic = state === 'play' && Boolean(game?.bossAwakening);
+    if (scene !== screenScene) screen.dataset.scene = screenScene = scene;
+    if (mode !== screenMode) screen.dataset.mode = screenMode = mode;
+    if (cinematic !== screenCinematic) screen.toggleAttribute('data-cinematic', screenCinematic = cinematic);
+  }
+
+  // Title cards for a new wave, a cleared wave and the start of the boss duel. Instructions
+  // on the cards show only with Combat tips on.
   function bannerFeedback({ state, game }) {
     let card = null;
     if (game && state === 'play' && !game.bossAwakening) {
       if (game.mode === 'boss' && game.time < 1.5) {
-        card = { key: `boss:${game.bossDifficulty}`, kind: 'guardian', kicker: 'Boss battle', title: 'Rift Colossus',
-          detail: `${BOSS_DIFFICULTIES[game.bossDifficulty].name} · Watch the marked lanes`, fade: (1.5 - game.time) * 2.4 };
+        card = { key: `boss:${game.bossDifficulty}`, kind: 'boss', kicker: BOSS_DIFFICULTIES[game.bossDifficulty].name,
+          title: 'Rift Colossus', detail: 'Watch the marked lanes', fade: (1.5 - game.time) * 2.4 };
       } else if (game.breakTimer > 0) {
         card = { key: `clear:${game.wave}`, kind: 'clear', kicker: `Wave ${game.wave}`, title: 'Cleared',
           detail: `+12 health · +${waveSpirits} Spirits`, fade: game.breakTimer * 2.2 };
       } else if (game.waveText > 0 && game.mode !== 'boss') {
         card = { key: `wave:${game.wave}`, kind: game.bossWave ? 'guardian' : 'wave',
-          kicker: game.bossWave ? 'Guardian wave' : 'Incoming', title: `Wave ${game.wave}`,
-          detail: game.bossWave ? 'The Colosseum Guardian strikes two lanes' : `${game.spawnLeft + game.enemies.length} enemies · watch the marked lanes`,
+          kicker: game.bossWave ? 'Guardian' : '', title: `Wave ${game.wave}`,
+          detail: game.bossWave ? 'The Guardian strikes two lanes at once' : 'Watch the marked lanes · shield just before impact',
           fade: (game.waveText - .9) * 2.2 };
       }
     }
@@ -216,8 +236,8 @@ export function createRendererManager({ deferStart = false } = {}) {
       bannerTitle.textContent = card.title;
       $('waveBannerDetail').textContent = card.detail;
       if (animate) {
-        bannerPop = animateFeedback(bannerPop, banner, BANNER_POP, 450, 'cubic-bezier(.2, 1.4, .4, 1)');
-        titlePop = animateFeedback(titlePop, bannerTitle, BANNER_TITLE, 550, 'ease-out');
+        bannerPop = animateFeedback(bannerPop, banner, BANNER_POP, 600, 'cubic-bezier(.2, .7, .2, 1)');
+        titlePop = animateFeedback(titlePop, bannerTitle, BANNER_TITLE, 750, 'ease-out');
       }
     }
     const opacity = Math.min(1, Math.max(0, card.fade)).toFixed(2);
@@ -236,6 +256,7 @@ export function createRendererManager({ deferStart = false } = {}) {
       }
       const menuTime = snapshot.presentationTime === undefined ? time : snapshot.presentationTime * 1000;
       menuArt(menuTime, snapshot.state === 'mode', settings.reduced, snapshot.chosen);
+      screenFeedback(snapshot);
       edgeFeedback(time, snapshot);
       comboFeedback(snapshot);
       bannerFeedback(snapshot);

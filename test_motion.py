@@ -1538,7 +1538,9 @@ def verify_boss_awakenings(browser, base):
       return [game.time, game.hp];
     }""")
     expect(page.locator('#bossTransformName')).to_have_text('Obsidian Ascendant')
-    expect(page.locator('#bossTransformStage')).to_contain_text('66%')
+    # The card names the new form and nothing else; the HUD steps aside for the cinematic.
+    expect(page.locator('#bossCinematic')).to_have_text('Obsidian Ascendant')
+    expect(page.locator('.game-screen')).to_have_attribute('data-cinematic', '')
     expect(page.locator('[data-action=cast]')).to_be_disabled()
     assert page.evaluate("""() => {
       const {game} = inspectGame(), boss = game.enemies[0];
@@ -1557,10 +1559,12 @@ def verify_boss_awakenings(browser, base):
     assert page.evaluate('(() => { const {game} = inspectGame(); return [game.time, game.hp]; })()') == opening
     wait_game(page, "state === 'play' && !game.bossAwakening && game.enemies[0].move === 'eruption'")
     expect(page.locator('#bossHealth')).to_be_visible()
+    expect(page.locator('#bossName')).to_have_text('Obsidian Ascendant')
+    expect(page.locator('.game-screen')).not_to_have_attribute('data-cinematic', '')
     assert page.evaluate('inspectGame().game.hp') == opening[1]
     page.evaluate("() => { inspectGame().game.enemies[0].hp = 1; }")
     expect(page.locator('#bossTransformName')).to_have_text('Void Incarnate')
-    expect(page.locator('#bossTransformStage')).to_contain_text('33%')
+    expect(page.locator('#bossCinematic')).to_have_text('Void Incarnate')
     wait_game(page, 'game.bossAwakening?.elapsed >= 2')
     expect(page.locator('[data-action=cast]')).to_be_disabled()
     wait_game(page, "!game.bossAwakening && game.enemies[0].move === 'void'")

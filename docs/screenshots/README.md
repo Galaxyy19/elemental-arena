@@ -1,5 +1,13 @@
 # Elemental Arena captures
 
+## v0.5.8 cinematic HUD
+
+Before (main `d73afe6`) and after, from seeded, hand-stepped pages in headless Chromium with software WebGL (`capture_hud.py`, the same game states on both builds). See [combat interface](../interface.md).
+
+![Boss bar and transformation title cards before and after](hud-boss.jpg)
+
+[Waves, wave card, special and Versus](hud-combat.jpg) · [Phone portrait](hud-portrait.jpg) · [Phone landscape](hud-landscape.jpg) · [Desktop, ultrawide and television](hud-screens.jpg)
+
 ## Local Versus
 
 `npm run test:versus` captures the shared Classic 2D arena in Chromium. The same-element duel shows both players casting at once. Player 2's Cast binding has been changed to Z for that capture.

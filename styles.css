@@ -136,48 +136,6 @@ canvas {
 .overlay[hidden] {
   display: none;
 }
-.boss-hud:not([hidden]) {
-  display: grid;
-  gap: 3px;
-  position: absolute;
-  z-index: 1;
-  top: 8px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(430px, 64%);
-  padding: 5px 8px;
-  border: 1px solid #9b7593;
-  border-radius: 8px;
-  background: #171325e8;
-  pointer-events: none;
-  font-size: clamp(10px, 1.7vw, 13px);
-}
-.boss-hud-heading { display: flex; justify-content: space-between; gap: 5px; }
-.boss-hud progress { width: 100%; height: 9px; accent-color: #ff8dbe; }
-#bossWarning { color: #ffe5bc; font-weight: 750; }
-#bossWarning:empty { display: none; }
-.boss-cinematic:not([hidden]) {
-  display: grid;
-  gap: 2px;
-  position: absolute;
-  z-index: 3;
-  inset: auto 8px 10% 8px;
-  margin: auto;
-  width: fit-content;
-  max-width: 90%;
-  padding: 6px 13px;
-  color: #fff3db;
-  background: #131320eb;
-  border: 1px solid #c98c50;
-  border-radius: 8px;
-  box-shadow: 0 0 28px #73452b71;
-  text-align: center;
-  pointer-events: none;
-}
-.boss-cinematic[data-form="3"] { color: #eee9ff; border-color: #a292ff; box-shadow: 0 0 28px #553abb80; }
-.boss-cinematic span { color: #dad3dd; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; font-weight: 700; }
-.boss-cinematic strong { font-size: clamp(19px, 3.3vw, 30px); line-height: 1; }
-.boss-cinematic small { color: #ede3f4; font-size: 12px; font-weight: 650; }
 #buildSetup:not([hidden]) {
   border-bottom: 1px solid #465671;
   margin-bottom: 8px;
@@ -196,9 +154,6 @@ canvas {
 #upgrade[data-build] .shop-actions { flex-wrap: wrap; }
 @media (max-width: 600px) and (orientation: portrait) {
   .stage:has(#upgrade[data-build]:not([hidden])) > canvas { height: clamp(355px, 72svh, 630px); }
-}
-@media (max-height: 480px) and (orientation: landscape) {
-  .boss-hud:not([hidden]) { top: 6px; width: min(390px, 53%); }
 }
 .panel {
   width: min(680px,100%);
