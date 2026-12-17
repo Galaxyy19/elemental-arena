@@ -1,5 +1,13 @@
 # Elemental Arena captures
 
+## v0.5.10 elemental pillars in the opening
+
+Before (main `abe0680`) and after, from `capture_rift.py` with the opening frames moved to the end of the cinematic (6.4–9.7 s). The warrior silhouettes are gone: the arena's four crystal fonts erupt in pillars of light that swing in and meet at the title. See [opening and enemies](../opening-and-enemies.md).
+
+![Opening ending, before and after](pillars-laptop.jpg)
+
+[Phone portrait, after](pillars-portrait.jpg) · [Phone portrait, before](pillars-portrait-before.jpg) · [Desktop 1920 × 1080](pillars-desktop.jpg)
+
 ## v0.5.9 opening cinematic and Rift enemies
 
 Before (main `0d5484a`) and after, from `capture_rift.py`: seeded, hand-stepped pages in headless Chromium with software WebGL, the same staged line-ups on both builds. Opening frames are seeked through the Web Animations API. See [opening and enemies](../opening-and-enemies.md).
