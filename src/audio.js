@@ -247,7 +247,8 @@ export function createGameAudio() {
   }
 
   // The opening's score, timed to opening.css: a drone, each element as it ignites, a riser
-  // into the core's burst and a chord under the title. Returns a stop function for Skip.
+  // into the core's burst, a rush and an impact as the title slams down (7.5 s) and a chord
+  // under it. Returns a stop function for Skip.
   function opening() {
     if (!ready()) return null;
     const bus = context.createGain();
@@ -294,8 +295,28 @@ export function createGameAudio() {
       oscillator('sine', 90, 28, at + 5.95, 1.2, .14, bus);
       texture({ filter: 'lowpass', cutoff: 900, grit: 1 }, at + 5.95, .9, .07, bus);
       texture({ filter: 'highpass', cutoff: 2600, grit: 1 }, at + 5.97, .5, .04, bus);
-      [196, 294, 392, 494].forEach((hz, i) => oscillator('triangle', hz, hz, at + 8.1 + i * .05, 2.2, .03, bus));
-      [1175, 1568].forEach((hz, i) => oscillator('sine', hz, hz * 1.01, at + 8.4 + i * .12, 1.6, .012, bus));
+      const rush = context.createBufferSource();
+      rush.buffer = noiseBuffer();
+      rush.loop = true;
+      const air = context.createBiquadFilter();
+      air.type = 'bandpass';
+      air.Q.value = 2;
+      air.frequency.setValueAtTime(500, at + 7.1);
+      air.frequency.exponentialRampToValueAtTime(2400, at + 7.48);
+      const fall = context.createGain();
+      fall.gain.setValueAtTime(.0001, at + 7.1);
+      fall.gain.exponentialRampToValueAtTime(.05, at + 7.46);
+      fall.gain.exponentialRampToValueAtTime(.0001, at + 7.52);
+      rush.connect(air);
+      air.connect(fall);
+      fall.connect(bus);
+      rush.start(at + 7.1);
+      rush.stop(at + 7.55);
+      oscillator('sine', 110, 30, at + 7.49, 1.1, .16, bus);
+      texture({ filter: 'lowpass', cutoff: 700, grit: 1 }, at + 7.49, 1, .08, bus);
+      texture({ filter: 'highpass', cutoff: 3000, grit: 1 }, at + 7.5, .35, .035, bus);
+      [196, 294, 392, 494].forEach((hz, i) => oscillator('triangle', hz, hz, at + 7.55 + i * .05, 2.6, .03, bus));
+      [1175, 1568].forEach((hz, i) => oscillator('sine', hz, hz * 1.01, at + 8.2 + i * .12, 1.6, .012, bus));
     } catch { /* Sound is optional. */ }
     return () => {
       try {

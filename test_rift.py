@@ -19,7 +19,7 @@ from test_motion import serve
 LANES = [300, 480, 660]
 ROW = {'caster': 135, 'charger': 173, 'heavy': 153, 'guardian': 155}
 WIND = {'caster': .8, 'charger': .65, 'heavy': .8, 'guardian': 1.15}
-OPENING_PARTS = ('.opening-elements .fire', '.opening-seal', '.opening-core', '.opening-plate .fire', '.opening-plate .water', '.opening-burst', '#openingTitle', '.opening-tagline')
+OPENING_PARTS = ('.opening-elements .fire', '.opening-seal', '.opening-core', '.opening-plate > i:first-child', '.opening-burst', '.opening-sparks > i:first-child', '#openingTitle', '.opening-tagline')
 
 
 def browser_page(browser, size=(1366, 768), prefs=None, touch=False, init=None):
@@ -152,24 +152,24 @@ def opening(browser, base):
         for text in (title, tagline):
             assert text[3] <= skip[1] or text[2] <= skip[0], ('text clear of Skip', size, text, skip)
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), size
-        # The four pillars lean in until their tips meet at the title's centre.
-        meet = page.evaluate("""() => {
-          for (const a of document.getAnimations()) a.currentTime = 10400 * .8;
-          const title = document.querySelector('#openingTitle').getBoundingClientRect();
-          const tips = [...document.querySelectorAll('.opening-plate > i')].map(beam => {
-            const dot = beam.appendChild(document.createElement('b'));
-            dot.style.cssText = 'position:absolute;left:50%;top:0;width:0;height:0';
-            const r = dot.getBoundingClientRect(); dot.remove(); return [r.left, r.top];
-          });
-          return { centre: [title.left + title.width / 2, title.top + title.height / 2], tips };
+        # The title slams down to exactly where it rests, and the shockwave starts on the arena's floor rune.
+        slam = page.evaluate("""() => {
+          const at = f => { for (const a of document.getAnimations()) a.currentTime = 10400 * f; };
+          const box = s => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, r.width]; };
+          at(.6); const falling = box('#openingTitle');
+          at(.72); const landed = box('#openingTitle');
+          const plate = document.querySelector('.opening-plate').getBoundingClientRect();
+          const ring = box('.opening-plate > i');
+          at(.93); const rest = box('#openingTitle');
+          return { falling, landed, rest, ring, rune: [plate.left + plate.width * .5, plate.top + plate.height * .679] };
         }""")
-        reach = max(28, .06 * min(width, height))
-        for x, y in meet['tips']:
-            assert abs(x - meet['centre'][0]) <= reach and abs(y - meet['centre'][1]) <= reach, ('pillars meet at the title', size, meet)
+        assert all(abs(a - b) <= 2 for a, b in zip(slam['landed'], slam['rest'])), ('title lands where it rests', size, slam)
+        assert slam['falling'][2] > slam['rest'][2] * 1.5, ('title falls from larger', size, slam)
+        assert all(abs(a - b) <= 2 for a, b in zip(slam['ring'][:2], slam['rune'])), ('shockwave on the floor rune', size, slam)
         assert not errors, errors
         page.close()
     print('Chromium: 10 s opening with no WebGL, skip by key/tap/Escape/button, reduced still card, '
-          'replay score with sound on only, and title layout and converging pillars from 375 px to 4K passed.', flush=True)
+          'replay score with sound on only, and title layout and the title slam from 375 px to 4K passed.', flush=True)
 
 
 def stage(page, wave, roster, boss_wave=False):

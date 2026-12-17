@@ -3,10 +3,10 @@
      0.4–3.2 s  The Awakening: Fire, Water, Earth and Lightning ignite one by one.
      3.2–6.0 s  The Elemental Core: the energies take the pedestals of a rune seal and feed
                 a crystal core until it bursts.
-     6.0–8.0 s  The Colosseum: the burst reveals the arena, the seal settles on its floor and
-                the arena's four crystal fonts erupt in pillars of elemental light.
-     8.0–10.4 s Title: the pillars swing in and meet where the title ignites; element gems
-                and the tagline, then the menu.
+     6.0–7.1 s  The Colosseum: the burst reveals the arena and the seal settles on its floor.
+     7.1–10.4 s Title: the title slams down onto the arena (impact at 7.5 s) with a shockwave
+                across the floor, a shake and sparks; element gems and the tagline, then the
+                menu.
    Every element's resting style is its final frame, so Reduced motion (no animations)
    shows the title card at once. Percentages are of --opening-duration (10.4 s). */
 #opening {
@@ -15,7 +15,7 @@
   --water: #6fdcff;
   --earth: #96e66a;
   --lightning: #c496ff;
-  /* Where the title's centre sits above the middle of the screen: the pillars aim there. */
+  /* Where the title's centre sits above the middle of the screen: its flash and sparks go there. */
   --title-rise: max(-21vh, -168px);
   /* The arena plate covers the screen at the image's 16:9 shape. */
   --plate-w: max(100vw, 177.78vh);
@@ -47,7 +47,7 @@
 .opening-scene > :is(.opening-sky, .opening-washes, .opening-motes, .opening-flare) { inset: 0; }
 #opening[open]:not([data-waiting]) :is(.opening-sky, .opening-washes > i, .opening-seal, .seal-line, .seal-dash, .seal-beams path,
   .seal-pedestals circle, .opening-motes > i, .opening-elements > i, .opening-elements b, .opening-core, .opening-flare,
-  .opening-plate > i, .opening-burst, .opening-type, .opening-type h2, .opening-gems > i, .opening-tagline) {
+  .opening-plate > i, .opening-burst, .opening-sparks > i, .opening-type, .opening-type h2, .opening-gems > i, .opening-tagline) {
   animation-duration: var(--opening-duration);
   animation-fill-mode: both;
   animation-timing-function: ease-out;
@@ -56,7 +56,7 @@
 /* ---- Scene 3: the Colosseum ------------------------------------------------------------ */
 .opening-sky { overflow: hidden; transform-origin: 50% 62%; }
 /* The game's own Colosseum, rendered from the 3D scene (render_opening_assets.py). The plate
-   keeps the image's 16:9 shape and covers the screen, so the pillars stay on its fonts. */
+   keeps the image's 16:9 shape and covers the screen, so the shockwave stays on its floor rune. */
 .opening-plate {
   position: absolute;
   left: 50%;
@@ -351,100 +351,115 @@
   66%, 100% { opacity: 0; transform: scale(2.4); }
 }
 
-/* Pillars of light: each crystal font in the arena erupts in turn, then the four beams swing
-   in like searchlights and meet where the title ignites. */
+/* The title slam: the title drops onto the arena and lands at 72% (7.5 s). A shockwave rolls
+   out across the floor rune, the scene shakes, and sparks spray from the landing. */
+#opening[open]:not([data-waiting]) .opening-scene { animation: opening-shake var(--opening-duration) linear both; }
+@keyframes opening-shake {
+  0%, 72% { transform: none; }
+  72.4% { transform: translate(-1.1vmin, .8vmin); }
+  72.8% { transform: translate(1vmin, -.9vmin); }
+  73.2% { transform: translate(-.8vmin, -.5vmin); }
+  73.6% { transform: translate(.6vmin, .6vmin); }
+  74.1% { transform: translate(-.35vmin, .2vmin); }
+  74.6% { transform: translate(.2vmin, -.15vmin); }
+  75.2%, 100% { transform: none; }
+}
+/* Two rings across the floor rune of the arena image (its centre is at 50%, 67.9%). */
 .opening-plate > i {
-  /* --off: how far the font sits left of the screen's centre line; --fy: its height in the
-     image. The lean points the beam straight at the title's centre. */
-  --off: calc((.5 - var(--fx)) * var(--plate-w));
-  --rise: calc(12vh + (var(--fy) - .62) * var(--plate-h) - var(--title-rise));
-  --lean: atan2(var(--off), var(--rise));
-  position: absolute;
-  left: calc(50% - var(--off));
-  top: calc(var(--fy) * 100%);
-  width: 2.4%;
-  /* Exactly as long as the way to the title, so the four tips meet there. */
-  height: 70%;
-  height: hypot(var(--off), var(--rise));
-  translate: -50% -100%;
-  transform-origin: 50% 100%;
-  background: linear-gradient(to top, #fffaf0 0%, var(--light) 8%, color-mix(in srgb, var(--light) 72%, transparent) 55%, color-mix(in srgb, var(--light) 50%, transparent) 92%, transparent 100%);
-  border-radius: 50% 50% 0 0 / 6% 6% 0 0;
-  mix-blend-mode: screen;
-  opacity: 0;
-}
-.opening-plate > i::before {
-  content: '';
-  position: absolute;
-  inset: 0 -260%;
-  background: radial-gradient(ellipse 50% 100% at 50% 100%, color-mix(in srgb, var(--light) 45%, transparent), transparent 70%);
-}
-.opening-plate > i::after {
-  content: '';
   position: absolute;
   left: 50%;
-  bottom: 0;
-  width: 700%;
-  aspect-ratio: 3;
-  translate: -50% 50%;
-  background: radial-gradient(closest-side, #fffaf0, var(--light) 30%, transparent);
+  top: 67.9%;
+  width: 22%;
+  aspect-ratio: 100 / 23;
+  translate: -50% -50%;
+  border-radius: 50%;
+  border: .35vmin solid #fff1d0;
+  box-shadow: 0 0 1.6vmin #ffd58a, inset 0 0 1.6vmin #ffd58a;
+  opacity: 0;
 }
-.opening-plate .fire { --fx: .197; --fy: .639; --light: var(--fire); }
-.opening-plate .earth { --fx: .273; --fy: .594; --light: var(--earth); }
-.opening-plate .lightning { --fx: .726; --fy: .592; --light: var(--lightning); }
-.opening-plate .water { --fx: .803; --fy: .65; --light: var(--water); }
-#opening[open]:not([data-waiting]) .opening-plate .fire { animation-name: opening-pillar-1; }
-#opening[open]:not([data-waiting]) .opening-plate .earth { animation-name: opening-pillar-2; }
-#opening[open]:not([data-waiting]) .opening-plate .lightning { animation-name: opening-pillar-3; }
-#opening[open]:not([data-waiting]) .opening-plate .water { animation-name: opening-pillar-4; }
-@keyframes opening-pillar-1 {
-  0%, 63% { opacity: 0; transform: rotate(0) scaleY(0); }
-  65.5% { opacity: 1; transform: rotate(0) scaleY(1.06); }
-  67% { opacity: .85; transform: rotate(0) scaleY(1); }
-  75% { opacity: .9; transform: rotate(0) scaleY(1); }
-  79.5% { opacity: .95; transform: rotate(var(--lean)) scaleY(1); }
-  84%, 100% { opacity: 0; transform: rotate(var(--lean)) scaleY(1); }
+.opening-plate > i:nth-child(2) { border-color: #ffc46b; border-width: .25vmin; }
+.opening-plate > i:nth-child(3) {
+  width: 34%;
+  border: 0;
+  box-shadow: none;
+  background: radial-gradient(closest-side, #ffe9b8, #ffd58a66 45%, #0000);
+  mix-blend-mode: screen;
 }
-@keyframes opening-pillar-2 {
-  0%, 65.5% { opacity: 0; transform: rotate(0) scaleY(0); }
-  68% { opacity: 1; transform: rotate(0) scaleY(1.06); }
-  69.5% { opacity: .85; transform: rotate(0) scaleY(1); }
-  75% { opacity: .9; transform: rotate(0) scaleY(1); }
-  79.5% { opacity: .95; transform: rotate(var(--lean)) scaleY(1); }
-  84%, 100% { opacity: 0; transform: rotate(var(--lean)) scaleY(1); }
+#opening[open]:not([data-waiting]) .opening-plate > i:nth-child(1) { animation-name: opening-shock; animation-timing-function: linear; }
+#opening[open]:not([data-waiting]) .opening-plate > i:nth-child(2) { animation-name: opening-shock-late; animation-timing-function: linear; }
+#opening[open]:not([data-waiting]) .opening-plate > i:nth-child(3) { animation-name: opening-floor-flare; }
+@keyframes opening-shock {
+  0%, 72% { opacity: 0; transform: scale(.1); }
+  72.2% { opacity: 1; transform: scale(.25); }
+  74% { opacity: .8; transform: scale(2.6); }
+  76% { opacity: .35; transform: scale(4.2); }
+  78%, 100% { opacity: 0; transform: scale(5.2); }
 }
-@keyframes opening-pillar-3 {
-  0%, 68% { opacity: 0; transform: rotate(0) scaleY(0); }
-  70.5% { opacity: 1; transform: rotate(0) scaleY(1.06); }
-  72% { opacity: .85; transform: rotate(0) scaleY(1); }
-  75% { opacity: .9; transform: rotate(0) scaleY(1); }
-  79.5% { opacity: .95; transform: rotate(var(--lean)) scaleY(1); }
-  84%, 100% { opacity: 0; transform: rotate(var(--lean)) scaleY(1); }
+@keyframes opening-shock-late {
+  0%, 73.6% { opacity: 0; transform: scale(.1); }
+  73.8% { opacity: .9; transform: scale(.25); }
+  76% { opacity: .5; transform: scale(2.4); }
+  79%, 100% { opacity: 0; transform: scale(3.8); }
 }
-@keyframes opening-pillar-4 {
-  0%, 70.5% { opacity: 0; transform: rotate(0) scaleY(0); }
-  73% { opacity: 1; transform: rotate(0) scaleY(1.06); }
-  74.5% { opacity: .85; transform: rotate(0) scaleY(1); }
-  75% { opacity: .9; transform: rotate(0) scaleY(1); }
-  79.5% { opacity: .95; transform: rotate(var(--lean)) scaleY(1); }
-  84%, 100% { opacity: 0; transform: rotate(var(--lean)) scaleY(1); }
+@keyframes opening-floor-flare {
+  0%, 71.8% { opacity: 0; transform: scale(.4); }
+  72.6% { opacity: 1; transform: scale(1); }
+  80%, 100% { opacity: 0; transform: scale(1.4); }
 }
-/* Where the beams meet, the title ignites. */
+/* The flash behind the title and a ring thrown out from it. */
 .opening-burst {
   left: 50%;
   top: calc(50% + var(--title-rise));
-  width: min(80vw, 1000px);
+  width: min(90vw, 1100px);
   aspect-ratio: 2.6;
   translate: -50% -50%;
   background: radial-gradient(closest-side, #fff8e6, #ffd28a99 35%, #ffb86a33 60%, transparent);
   mix-blend-mode: screen;
   opacity: 0;
 }
+.opening-burst::after {
+  content: '';
+  position: absolute;
+  inset: 32% 30%;
+  border-radius: 50%;
+  border: .3vmin solid #ffe2a8;
+  box-shadow: 0 0 1.6vmin #ffd58a, inset 0 0 1.6vmin #ffd58a;
+  opacity: 0;
+}
 #opening[open]:not([data-waiting]) .opening-burst { animation-name: opening-burst; }
+#opening[open]:not([data-waiting]) .opening-burst::after { animation: opening-ring var(--opening-duration) linear both; }
 @keyframes opening-burst {
-  0%, 77.5% { opacity: 0; transform: scale(.3); }
-  80.5% { opacity: .85; transform: scale(1); }
-  92%, 100% { opacity: 0; transform: scale(1.3); }
+  0%, 71.8% { opacity: 0; transform: scale(.4); }
+  72.6% { opacity: .9; transform: scale(1); }
+  82%, 100% { opacity: 0; transform: scale(1.3); }
+}
+@keyframes opening-ring {
+  0%, 72% { opacity: 0; transform: scale(.3); }
+  72.3% { opacity: 1; transform: scale(.45); }
+  76%, 100% { opacity: 0; transform: scale(2.4); }
+}
+/* Sparks spray up and out from under the title. Each has its own throw (--x, --y). */
+.opening-sparks { left: 50%; top: calc(50% + var(--title-rise) + 4vh); width: 0; height: 0; }
+.opening-sparks > i {
+  position: absolute;
+  width: 1.1vmin;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: #fffaf0;
+  box-shadow: 0 0 1.4vmin .3vmin #ffb060, 0 0 .5vmin #ffe0a0;
+  opacity: 0;
+}
+.opening-sparks > i:nth-child(3n) { width: .75vmin; }
+.opening-sparks > i:nth-child(4n) { box-shadow: 0 0 1.4vmin .3vmin #ffe0a0; }
+#opening[open]:not([data-waiting]) .opening-sparks > i { animation-name: opening-spark; animation-timing-function: linear; }
+#opening[open]:not([data-waiting]) .opening-sparks > i:nth-child(2n) { animation-delay: 40ms; }
+#opening[open]:not([data-waiting]) .opening-sparks > i:nth-child(3n) { animation-delay: 80ms; }
+@keyframes opening-spark {
+  0%, 72% { opacity: 0; transform: translate(0, 0); }
+  72.3% { opacity: 1; transform: translate(calc(var(--x) * .15), calc(var(--y) * .15)); animation-timing-function: cubic-bezier(.15, .7, .4, 1); }
+  76% { opacity: 1; transform: translate(calc(var(--x) * .8), calc(var(--y) * .8)); animation-timing-function: ease-in; }
+  81%, 100% { opacity: 0; transform: translate(var(--x), calc(var(--y) + 9vmin)); }
 }
 
 /* ---- Scene 4: the title --------------------------------------------------------------- */
@@ -478,9 +493,18 @@
 }
 .opening-type h2 span { white-space: nowrap; }
 #opening[open]:not([data-waiting]) .opening-type { animation-name: opening-type; }
+/* The shade behind the title only comes in once it has landed. */
+#opening[open]:not([data-waiting]) .opening-type::before { animation: opening-type-shade var(--opening-duration) linear both; }
+@keyframes opening-type-shade { 0%, 72% { opacity: 0; } 76%, 100% { opacity: 1; } }
+/* The slam: it falls faster and faster from above and behind the camera, lands at 72%,
+   squashes and settles. */
 @keyframes opening-type {
-  0%, 75% { opacity: 0; transform: translateY(14px) scale(1.06); }
-  84%, 100% { opacity: 1; transform: none; }
+  0%, 68.5% { opacity: 0; transform: translateY(-12vh) scale(1.9); animation-timing-function: cubic-bezier(.55, 0, .9, .4); }
+  70% { opacity: .55; }
+  72% { opacity: 1; transform: none; animation-timing-function: ease-out; }
+  73.2% { transform: scale(1.06, .86); }
+  74.6% { transform: scale(.98, 1.04); }
+  76%, 100% { opacity: 1; transform: none; }
 }
 #opening[open]:not([data-waiting]) .opening-type h2 { animation-name: opening-sheen; animation-timing-function: ease-in-out; }
 @keyframes opening-sheen {
@@ -536,19 +560,13 @@
 
 @keyframes opening-reveal-menu { 0%, 94% { opacity: 1; } 100% { opacity: 0; } }
 
-/* Portrait: stack the title. The image is cropped to the centre arch, so the pillars stand on
-   the visible floor and lean in less. */
+/* Portrait: stack the title. */
 @media (orientation: portrait) {
   .opening-type { margin-top: max(-30vh, -300px); }
   .opening-type h2 span { display: block; }
   .opening-type h2 { font-size: clamp(34px, 12.5vw, 96px); line-height: 1.04; }
   .opening-tagline { max-width: 22em; letter-spacing: .12em; }
   #opening { --title-rise: -19vh; }
-  .opening-plate > i { width: 3vw; }
-  .opening-plate .fire { --off: 40vw; --fy: .66; }
-  .opening-plate .earth { --off: 20vw; --fy: .61; }
-  .opening-plate .lightning { --off: -20vw; --fy: .61; }
-  .opening-plate .water { --off: -40vw; --fy: .66; }
 }
 @media (max-height: 480px) and (orientation: landscape) {
   .opening-type { margin-top: -22vh; }
@@ -556,5 +574,5 @@
 }
 
 /* Reduced motion: the resting styles are the title card; nothing moves or flashes. */
-#opening[data-reduced] *, #opening[data-reduced][open] { animation: none !important; }
-#opening[data-reduced] :is(.opening-elements, .opening-core, .opening-flare, .opening-motes, .seal-beams, .opening-plate > i, .opening-burst) { display: none; }
+#opening[data-reduced] *, #opening[data-reduced] ::before, #opening[data-reduced] ::after, #opening[data-reduced][open] { animation: none !important; }
+#opening[data-reduced] :is(.opening-elements, .opening-core, .opening-flare, .opening-motes, .seal-beams, .opening-plate > i, .opening-burst, .opening-sparks) { display: none; }
