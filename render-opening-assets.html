@@ -1,0 +1,59 @@
+<!doctype html><meta charset="utf-8"><body style="margin:0;background:#000">
+<!-- Development tool: renders the opening's Colosseum backdrop and warrior silhouettes from
+     the game's own 3D models. Not loaded by the game: run render_opening_assets.py. -->
+<canvas id="c" width="1600" height="900"></canvas>
+<script type="module">
+import * as T from 'https://unpkg.com/three@0.170.0/build/three.module.min.js';
+import { createArt } from './src/three/art.js';
+import { buildColosseum } from './src/three/colosseum.js';
+const canvas = document.getElementById('c');
+const renderer = new T.WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true });
+renderer.outputColorSpace = T.SRGBColorSpace;
+renderer.toneMapping = T.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+const art = createArt(T);
+const scene = new T.Scene();
+scene.background = new T.Color(0x293d54);
+scene.fog = new T.FogExp2(0x394d65, .022);
+scene.add(new T.HemisphereLight(0xd4e6ff, 0x655365, 1.52));
+const key = new T.DirectionalLight(0xffdfba, 2.68);
+key.position.set(-9, 16, 10);
+scene.add(key);
+const edge = new T.DirectionalLight(0xa3caff, 1.72);
+edge.position.set(9, 6, -12);
+scene.add(edge);
+const shots = {};
+// 1. The Colosseum at dusk, empty, for the opening's reveal (opening-colosseum.webp).
+const arena = await new Promise(resolve => { const built = buildColosseum(T, art, scene, () => resolve(built)); });
+arena.animate(0, 2, true, 0, 0);
+const camera = new T.PerspectiveCamera(50, 16 / 9, .16, 120);
+camera.position.set(0, 3.6, 17.5);
+camera.lookAt(0, 2.6, -8);
+renderer.render(scene, camera);
+shots.colosseum = canvas.toDataURL('image/png');
+// 2. The four warriors on a transparent background; render_opening_assets.py turns them
+//    into backlit silhouettes (opening-heroes.webp).
+const poses = {
+  fire: a => { a.arms[1].rotation.set(-.3, 0, 2.3); a.arms[0].rotation.set(0, 0, -.45); a.cape.rotation.x = -.5; },
+  water: a => { a.arms[0].rotation.set(-.2, 0, -1.25); a.arms[1].rotation.set(-.1, 0, .35); a.cape.rotation.x = -.35; },
+  earth: a => { a.arms[0].rotation.set(0, 0, -.75); a.arms[1].rotation.set(0, 0, .75); a.legs[0].rotation.z = -.12; a.legs[1].rotation.z = .12; },
+  lightning: a => { a.arms[1].rotation.set(0, 0, 2.85); a.arms[0].rotation.set(0, 0, -.55); a.cape.rotation.x = -.6; }
+};
+renderer.setSize(440, 760, false);
+renderer.setClearColor(0x000000, 0);
+renderer.toneMapping = T.NoToneMapping;
+for (const key of Object.keys(poses)) {
+  const stage = new T.Scene();
+  stage.add(new T.AmbientLight(0xffffff, 2));
+  const actor = art.warrior(key);
+  poses[key](actor);
+  actor.root.rotation.y = { fire: .35, water: .15, earth: -.1, lightning: -.35 }[key];
+  stage.add(actor.root);
+  const view = new T.PerspectiveCamera(30, 440 / 760, .1, 100);
+  view.position.set(0, .7, 9.8);
+  view.lookAt(0, 1.52, 0);
+  renderer.render(stage, view);
+  shots[key] = canvas.toDataURL('image/png');
+}
+window.shots = shots;
+</script>

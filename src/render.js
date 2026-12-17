@@ -7,9 +7,11 @@ import { BOSS_SKIES, awakeningShot, bossAtmosphere } from './boss-cinematic.js';
 import { paintBossSky } from './boss-sky.js';
 import { bossImpacts, buddyAttack, recentImpacts, recentMoments, specialEvent, specialWorld } from './presentation.js';
 import { createVersusPainter } from './versus-render.js';
+import { createRiftPainter } from './rift-render.js';
 
 export function createCanvasRenderer(canvas) {
   let ctx = canvas.getContext('2d');
+  const rift = createRiftPainter(() => ctx);
   const { width: W, height: H } = canvas;
   const arenas = new Map();
   let lastState, lastGame, lastTime, lastChoice, lastReduced;
@@ -716,6 +718,7 @@ export function createCanvasRenderer(canvas) {
     }
     drawSpecialWorld(g, reduced);
     if (world) bossStage(g, reduced, world);
+    rift.drawDefeats(g, reduced);
     for (const a of g.enemies) {
       if (a.type === 'colossus') {
         colossus(a, g, reduced);
@@ -732,12 +735,7 @@ export function createCanvasRenderer(canvas) {
         }
       }
       let col = a.type === 'guardian' ? '#ffce75': a.type === 'heavy' ? '#f9ad70': a.type === 'charger' ? '#70e0b0': '#dc8fc1';
-      if (a.type === 'guardian') {
-        ctx.lineWidth = 3;
-        ellipse(a.x, a.y-20, 65, 58, '#ffbd6320', '#ffc870aa');
-        ctx.lineWidth = 1
-      }
-      character(a.x, a.y, col, true, a.type === 'heavy' || a.type === 'guardian', a.flash > 0);
+      if (!rift.draw(a, g, reduced)) character(a.x, a.y, col, true, a.type === 'heavy' || a.type === 'guardian', a.flash > 0);
       label(a.type.toUpperCase(), a.x, a.y+34, col, 11);
       const percent = healthPercent(a);
       const barY = Math.max(55, a.y - (a.type === 'guardian' ? 102 : 83));

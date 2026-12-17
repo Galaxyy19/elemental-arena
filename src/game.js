@@ -1238,6 +1238,9 @@ export function duelSound(kind, element) {
   else if (kind === 'cast' || kind === 'special') audio.spell([element], kind);
 }
 
+// The opening's soundtrack plays only when the player has turned sound on.
+export const openingScore = () => soundOn ? audio.opening() : null;
+
 export const playerActions = { act, blockOn, blockOff, holdMotion, releaseMotionCast, selectMotionLane, pause, start, retry, select };
 
 export { advanceCombat, update };

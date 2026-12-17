@@ -4,25 +4,43 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#111415">
-<title>Elemental Arena | Shared-Camera Versus / v0.5.8</title>
-<meta name="arena-release" content="0.5.8">
-<link rel="stylesheet" href="./styles.css?v=0.5.8">
-<link rel="stylesheet" href="./interface.css?v=0.5.8">
-<link rel="stylesheet" href="./opening.css?v=0.5.8">
-<link rel="stylesheet" href="./versus.css?v=0.5.8">
-<link rel="stylesheet" href="./coach.css?v=0.5.8">
-<link rel="stylesheet" href="./desktop.css?v=0.5.8">
-<link rel="stylesheet" href="./hud.css?v=0.5.8">
+<title>Elemental Arena | Shared-Camera Versus / v0.5.9</title>
+<meta name="arena-release" content="0.5.9">
+<link rel="stylesheet" href="./styles.css?v=0.5.9">
+<link rel="stylesheet" href="./interface.css?v=0.5.9">
+<link rel="stylesheet" href="./opening.css?v=0.5.9">
+<link rel="stylesheet" href="./versus.css?v=0.5.9">
+<link rel="stylesheet" href="./coach.css?v=0.5.9">
+<link rel="stylesheet" href="./desktop.css?v=0.5.9">
+<link rel="stylesheet" href="./hud.css?v=0.5.9">
 <link rel="preload" href="./assets/fonts/cinzel-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
 </head>
 <body>
 <dialog id="opening" aria-labelledby="openingTitle">
-<div class="opening-sky" aria-hidden="true"></div>
-<div class="opening-arches" aria-hidden="true"><i></i><i></i><i></i></div>
-<div class="opening-elements" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-<div class="opening-seal" aria-hidden="true"><i></i></div>
+<div class="opening-scene" aria-hidden="true">
+<div class="opening-sky"></div>
+<div class="opening-washes"><i></i><i></i><i></i><i></i></div>
+<svg class="opening-seal" viewBox="-100 -100 200 200">
+<circle class="seal-line" r="93" pathLength="1"></circle>
+<circle class="seal-line faint" r="86" pathLength="1"></circle>
+<circle class="seal-dash" r="79"></circle>
+<path class="seal-line" pathLength="1" d="M0 -62 L62 0 L0 62 L-62 0 Z"></path>
+<path class="seal-line" pathLength="1" d="M-44 -44 L44 -44 L44 44 L-44 44 Z"></path>
+<circle class="seal-line" r="30" pathLength="1"></circle>
+<path class="seal-line bright" pathLength="1" d="M0 -22 L19 12 L-19 12 Z M0 -8 L0 12"></path>
+<g class="seal-beams"><path d="M0 -79 L0 -32"></path><path d="M79 0 L32 0"></path><path d="M0 79 L0 32"></path><path d="M-79 0 L-32 0"></path></g>
+<g class="seal-pedestals"><circle cx="-79" cy="0" r="5.5"></circle><circle cx="0" cy="-79" r="5.5"></circle><circle cx="0" cy="79" r="5.5"></circle><circle cx="79" cy="0" r="5.5"></circle></g>
+</svg>
+<div class="opening-motes"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+<div class="opening-elements"><i class="fire"><b></b></i><i class="water"><b></b></i><i class="earth"><b></b></i><i class="lightning"><b></b></i></div>
+<div class="opening-core"></div>
+<div class="opening-flare"></div>
+<div class="opening-heroes"><i></i><i></i><i></i><i></i></div>
+</div>
 <div class="opening-type">
-<h2 id="openingTitle">Elemental<br>Arena</h2>
+<h2 id="openingTitle"><span>Elemental</span> <span>Arena</span></h2>
+<div class="opening-gems" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+<p class="opening-tagline">Four elements. One arena. Your power awakens.</p>
 </div>
 <button type="button" id="skipOpening">Skip intro <span aria-hidden="true">→</span></button>
 </dialog>
@@ -52,7 +70,7 @@
 <label><input id="showPerformance" type="checkbox"> Performance diagnostics</label>
 <button type="button" id="fullscreen" hidden>Fullscreen</button>
 <button type="button" id="replayOpening">Replay intro</button>
-<span id="releaseLabel">v0.5.8</span>
+<span id="releaseLabel">v0.5.9</span>
 <p id="graphicsStatus" role="status"></p>
 </div>
 </details>
@@ -464,7 +482,7 @@
 <span>Best (this difficulty): <strong id="best">0</strong> · Keyboard / touch / camera</span>
 </div>
 </main>
-<script type="module" src="./src/main.js?v=0.5.8">
+<script type="module" src="./src/main.js?v=0.5.9">
 </script>
 </body>
 </html>

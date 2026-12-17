@@ -1,4 +1,4 @@
-# Elemental Arena v0.5.8 — Cinematic HUD
+# Elemental Arena v0.5.9 — Opening cinematic and the Rift enemies
 
 A three-lane elemental combat game with optional camera motion controls and interchangeable Three.js and Canvas 2D graphics. Publish the repository root with `index.html`, its stylesheets, `src/`, and `assets/` together. No build step. The existing local high score storage keys are unchanged.
 
@@ -6,7 +6,7 @@ The 3D Colosseum features layered, weathered armor, carved stone archways, and a
 
 ## Choose a mode
 
-The game opens with a 4.2-second Colosseum title sequence. Select **Skip intro** or press Escape to go straight to the main menu. Play it again from **Graphics → Replay intro**. Animations are on at every launch. Only the in-game **Reduced motion** setting in Graphics turns them off, and that choice is saved. If your system asks for less motion, Graphics shows a reminder next to the setting but nothing is switched off for you. With Reduced motion on, **Enable animations** on the main menu restores the animated background and replays the intro.
+The game opens with a 10-second cinematic. The four elements ignite and gather around the Elemental Core, its burst reveals the Colosseum and its four warriors, and then the title appears. Select **Skip intro**, press any key or tap anywhere to go straight to the main menu. Play it again from **Graphics → Replay intro**; with sound on, the replay has its own score. Animations are on at every launch. Only the in-game **Reduced motion** setting in Graphics turns them off, and that choice is saved. If your system asks for less motion, Graphics shows a reminder next to the setting but nothing is switched off for you. With Reduced motion on, **Enable animations** on the main menu restores the animated background and replays the intro.
 
 - **Waves** is the survival run. Choose an element and earn Spirits as you clear waves.
 - **Boss Battle** is a duel with the **Rift Colossus**. Choose an element and difficulty, then spend up to **150 Spirits** on the normal blessings, special ranks, and companion ranks. You can also pick one free blend and one free spirit buddy. **View stats** shows the build, **Reset build** restores the budget, and **Fight boss** starts the duel. **Rematch** reuses the build after the fight, and **Edit build** lets you adjust it.
@@ -122,7 +122,7 @@ The interface stays out of the way. The duel shows a slim boss bar named for the
 
 Spells light the arena around them: fire glows orange on the stone, water casts cool cyan, earth lands with an emerald and warm-stone wash, and lightning flashes violet and white. Armour reflects the dusk sky, characters keep a soft rim and cast shadows, and each boss phase brings its own light and reflections. Lower settings light fewer spells at once but keep the glow. See [lighting](docs/lighting.md).
 
-The 3D Colosseum features carved stone, tiered walls, heraldic banners, and a moonlit backdrop. Armor details distinguish the four warriors and enemy silhouettes. Fire impacts shed embers, Water leaves ripples and falling ice, Earth throws debris, and Lightning branches from the point of impact. Higher graphics settings add secondary detail. Directional chevrons mark threatened lanes during enemy windups.
+The 3D Colosseum features carved stone, tiered walls, heraldic banners, and a moonlit backdrop. Armor details distinguish the four warriors. The Waves enemies are the Rift-touched, Colosseum champions corrupted by the shattered Elemental Core: a hooded Caster with a floating spell focus, a crouched Charger with forearm blades, a boulder-shouldered Heavy with a stone maul, and a haloed Guardian with a glaive. Each has its own entrance, wind-up, follow-through and defeat, timed to the real attack, and deeper waves show more crystal corruption. Classic 2D draws the same four silhouettes. Fire impacts shed embers, Water leaves ripples and falling ice, Earth throws debris, and Lightning branches from the point of impact. Higher graphics settings add secondary detail. Directional chevrons mark threatened lanes during enemy windups.
 
 3D loads by default on WebGL 2-capable browsers. Use **Graphics** to choose Classic 2D, quality, reduced motion, camera shake, and combat tips. A failed download, unavailable WebGL 2, or context loss falls back to 2D during the current match. Select 3D again to retry. Reduced motion keeps combat cues and disables camera shake even if the shake checkbox remains checked.
 
@@ -154,7 +154,7 @@ Camera is opt-in, video only. The game has no frame upload or recording code. It
 Run `python -m http.server 8000` from the project root and visit `http://localhost:8000`. GitHub Pages uses HTTPS for camera access. The game uses native browser modules and has no bundling step.
 
 - `src/game.js` owns run state, game rules, the HUD, and keyboard/touch bindings.
-- `src/opening.js` runs the one-shot intro. `src/shop-display.js` previews upgrades with the same rules used to apply purchases.
+- `src/opening.js` runs the opening cinematic (`opening.css`; see [opening and enemies](docs/opening-and-enemies.md)). `render_opening_assets.py` re-renders its two images from the 3D scene. `src/shop-display.js` previews upgrades with the same rules used to apply purchases.
 - `src/render.js` implements the Canvas 2D renderer. `src/renderer-manager.js` selects the renderer and handles lifecycle. `src/three/` owns procedural scenery, rigs, GPU resources, and effects.
 - `src/motion.js` manages the camera and detector, draws the skeleton, and translates gesture commands into player actions. `src/gestures.js` contains landmark geometry, calibration, and gesture timing without a camera or DOM dependency.
 - Versus uses the separate shared-camera adapter in `src/versus-motion.js`. Its device-independent tracker in `src/dual-tracking.js` assigns poses to calibrated preview zones and isolates motion input from keyboard and touch.
@@ -172,6 +172,7 @@ Switching cameras, enabling or stopping motion during combat, and changing calib
 - Install Python Playwright with `python -m pip install playwright`, then run `python -m playwright install chromium` and `npm run test:browser`. Set `CHROMIUM_EXECUTABLE` to use a system Chromium binary.
 - Run `npm run test:platform` for desktop arena fill and the compact HUD and action dock (seven laptop and desktop sizes), eleven CSS viewport sizes, live resize, fullscreen, zoom emulation, diagnostics, and 3D cinematic pause and recovery. Set `PLATFORM_CAPTURES` for screenshots and `PLATFORM_RECORD` for a Chromium WebM.
 - Run `npm run test:lighting` for light budgets per profile, element colours, quality switching without new shaders, boss phase lighting through pause and replay, renderer switching and context loss, and a long fight with overlapping effects. `npm run bench:lighting` writes a software-WebGL frame-time benchmark to `lighting-bench.json`, and `python3 test_lighting.py --ab <main checkout> low,medium 2` compares against another checkout with interleaved runs.
+- Run `npm run test:rift` for the opening cinematic (timing, every way to skip, reduced motion, the replay score, layouts) and the Rift enemies (every type and tier through a full lifecycle with no new shaders or geometry, Classic 2D, renderer switching).
 - Run `npm run test:hud` for the cinematic HUD. It covers the boss bar and title cards, the HUD fading out and back during transformations, pausing mid-transformation, contextual meters and button fills, Combat tips, reduced motion, the mirrored Versus HUD, and placement at 11 viewports from 320 × 568 to 3840 × 2160.
 - Run `npm run test:3d` for real WebGL lifecycle, all four elements, replays, mobile layouts and synthetic motion through the 3D renderer. The test uses Chromium software WebGL for reproducibility. Set `THREE_MODULE_PATH` to a local copy of the exact Three.js module to test without downloading the CDN script. Set `ARENA_CAPTURES` to export screenshots.
 - To run the browser suite with the Playwright WebKit engine, install it using `python -m playwright install webkit` and run `PLAYWRIGHT_ENGINE=webkit npm run test:browser`.
