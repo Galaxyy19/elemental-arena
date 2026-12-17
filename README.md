@@ -6,7 +6,7 @@ The 3D Colosseum features layered, weathered armor, carved stone archways, and a
 
 ## Choose a mode
 
-The game opens with an 8-second cinematic. The four elements gather around the Elemental Core, its burst reveals the Colosseum, and the title slams down onto the arena with a shockwave across the floor. Select **Skip intro**, press any key or tap anywhere to go straight to the main menu. Play it again from **Graphics → Replay intro**; with sound on, the replay has its own score. Animations are on at every launch. Only the in-game **Reduced motion** setting in Graphics turns them off, and that choice is saved. If your system asks for less motion, Graphics shows a reminder next to the setting but nothing is switched off for you. With Reduced motion on, **Enable animations** on the main menu restores the animated background and replays the intro.
+The game opens with a 7.7-second cinematic. The four elements gather around the Elemental Core, its burst reveals the Colosseum, and the title slams down onto the arena with a shockwave across the floor. Select **Skip intro**, press any key or tap anywhere to go straight to the main menu. Play it again from **Graphics → Replay intro**; with sound on, the replay has its own score. Animations are on at every launch. Only the in-game **Reduced motion** setting in Graphics turns them off, and that choice is saved. If your system asks for less motion, Graphics shows a reminder next to the setting but nothing is switched off for you. With Reduced motion on, **Enable animations** on the main menu restores the animated background and replays the intro.
 
 - **Waves** is the survival run. Choose an element and earn Spirits as you clear waves.
 - **Boss Battle** is a duel with the **Rift Colossus**. Choose an element and difficulty, then spend up to **150 Spirits** on the normal blessings, special ranks, and companion ranks. You can also pick one free blend and one free spirit buddy. **View stats** shows the build, **Reset build** restores the budget, and **Fight boss** starts the duel. **Rematch** reuses the build after the fight, and **Edit build** lets you adjust it.
@@ -185,3 +185,7 @@ Use HTTPS and a current version of iPhone Safari. The camera uses muted inline v
 MediaPipe inference and drawing both use the browser main thread. On iPhone, test all four elements, a Guardian wave, pause/replay, switching renderers mid-match, and stepping out of view. Repeat with the Motion panel collapsed and compare Auto, Low, and Classic 2D. Check both orientations and verify touch controls remain usable with the camera stopped.
 
 Physical iPhone and Nex camera performance, lighting tolerance, and end-to-end gesture latency require on-device testing.
+
+## Engine verification
+
+See the [v0.5.12 engine audit](docs/engine-audit.md) for matched captures, measurements, portability risks and hardware checks. If performance is unexpectedly low, open the performance overlay in Graphics. A software WebGL message appears only when the browser reports a known software renderer. Check graphics acceleration and restart the browser if you change it. Close the overlay to dismiss the message. A missing message does not confirm GPU acceleration.
