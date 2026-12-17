@@ -114,20 +114,20 @@ export function createThreeRenderer(T, canvas, labels) {
   if (!gl) throw new Error('WebGL 2 unavailable');
 
   const renderer = new T.WebGLRenderer({ canvas, context: gl, antialias: false });
-  const art = createArt(T);
-  let observer, overlay, duel, removeResize, lighting;
+  let art, observer, overlay, duel, removeResize, lighting;
   function dispose() {
     observer?.disconnect();
     removeResize?.();
     overlay?.dispose();
     duel?.dispose();
     lighting?.dispose();
-    art.dispose();
+    art?.dispose();
     renderer.dispose();
     renderer.forceContextLoss();
   }
 
   try {
+    art = createArt(T);
     renderer.outputColorSpace = T.SRGBColorSpace;
     renderer.toneMapping = T.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.15;

@@ -278,8 +278,9 @@ export function createVersusUI({ enter, leave, stopMotion, playSound }) {
       const row = rows[i], player = players[i];
       if (selecting) {
         if (row.select.value !== player.element) row.select.value = player.element;
-        row.select.disabled = player.ready;
-        row.ready.setAttribute('aria-pressed', String(player.ready));
+        if (row.select.disabled !== player.ready) row.select.disabled = player.ready;
+        const pressed = String(player.ready);
+        if (row.ready.getAttribute('aria-pressed') !== pressed) row.ready.setAttribute('aria-pressed', pressed);
         text(row.ready, player.ready ? 'Ready ✓' : 'Ready');
         continue;
       }

@@ -266,10 +266,46 @@ def classic_and_switching(browser, base):
     print('Chromium: Classic 2D Rift enemies at every tier and renderer switching mid-wave passed.', flush=True)
 
 
+def rig_transforms(browser, base):
+    """Compare cached local transforms with a full Three.js recomposition."""
+    with L.context(browser, 'low') as ctx:
+        page = ctx.new_page()
+        page.goto(base)
+        result = page.evaluate("""async () => {
+          const {THREE_URL} = await import('/src/renderer-manager.js');
+          const [T, {createArt}, {poseRift, setRiftTier}] = await Promise.all([
+            import(THREE_URL), import('/src/three/art.js'), import('/src/three/rift-enemies.js')
+          ]);
+          const art = createArt(T);
+          let cached = 0;
+          try {
+            for (const type of ['caster', 'charger', 'heavy', 'guardian']) {
+              const actor = art.enemy(type);
+              const expected = new T.Matrix4();
+              actor.root.traverse(node => { if (!node.matrixAutoUpdate) cached++; });
+              for (const tier of [0, 1, 2, 3, 0]) {
+                setRiftTier(actor, tier);
+                for (const phase of [0, .37, .9]) {
+                  poseRift(actor, {phase, spawn: phase, wind: phase, strike: phase, hit: phase}, phase);
+                  actor.root.updateMatrixWorld(true);
+                  actor.root.traverse(node => {
+                    expected.compose(node.position, node.quaternion, node.scale);
+                    if (!node.matrix.equals(expected)) throw Error(type + ' has a stale local transform');
+                  });
+                }
+              }
+            }
+            return cached;
+          } finally { art.dispose(); }
+        }""")
+        assert result > 0
+    print(f'Rift transforms matched full composition with {result} rigid parts cached.', flush=True)
+
+
 def main():
     with serve() as base, sync_playwright() as p:
         browser = p.chromium.launch(executable_path=os.environ.get('CHROMIUM_EXECUTABLE') or None, args=L.GL_ARGS)
-        for check in (opening, enemies, classic_and_switching):
+        for check in (rig_transforms, opening, enemies, classic_and_switching):
             check(browser, base)
         browser.close()
     print('Opening and Rift enemy checks passed. Software WebGL; see docs/opening-and-enemies.md for device checks.', flush=True)

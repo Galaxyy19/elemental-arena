@@ -677,6 +677,8 @@ export function createMotionControls(actions, getGameState) {
       }
     } catch {
       stop('Tracking stopped unexpectedly. Re-enable camera or use touch controls.');
+      // A failed Lite instance can keep throwing on every subsequent session.
+      getDetector.reset();
     }
   }
 

@@ -299,7 +299,13 @@ export const RIFT_TYPES = Object.keys(BUILDERS);
 
 export function buildRiftEnemy(kit, type) {
   const actor = BUILDERS[type](kit);
-  actor.root.updateMatrixWorld(true);
+  // Rigid armor inherits its animated parent's world transform. Only the cape
+  // and core meshes animate locally. Keep every joint and shadow pivot live.
+  actor.root.traverse(part => {
+    if (!part.isMesh || part === actor.cape || part === actor.core) return;
+    part.updateMatrix();
+    part.matrixAutoUpdate = false;
+  });
   return actor;
 }
 
