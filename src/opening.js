@@ -1,8 +1,8 @@
 import { $ } from './shared.js';
 
-// The cinematic runs about 10 s (opening.css has the scene timeline). With Reduced motion
+// The cinematic runs about 8 s (opening.css has the scene timeline). With Reduced motion
 // it is a still title card for a few seconds. Any key, a tap or Skip goes straight to the menu.
-const OPENING_MS = 10400;
+const OPENING_MS = 7700;
 const STILL_MS = 4200;
 const IGNORED_KEYS = new Set(['Tab', 'Shift', 'Control', 'Alt', 'Meta', 'CapsLock']);
 

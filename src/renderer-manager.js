@@ -1,10 +1,10 @@
 import { $ } from './shared.js';
-import { createCanvasRenderer } from './render.js?v=0.5.11';
-import { createElementalMenu } from './elemental-menu.js?v=0.5.11';
+import { createCanvasRenderer } from './render.js?v=0.5.12';
+import { createElementalMenu } from './elemental-menu.js?v=0.5.12';
 import { waveSpirits } from './rules.js';
 import { BOSS_DIFFICULTIES } from './boss.js';
 import { GRAPHICS_PROFILES } from './graphics-quality.js';
-import { applyReducedMotion, readGraphicsPreferences, reducedMotionOverride, resolveReducedMotion, saveGraphicsPreferences } from './graphics-preferences.js?v=0.5.11';
+import { applyReducedMotion, readGraphicsPreferences, reducedMotionOverride, resolveReducedMotion, saveGraphicsPreferences } from './graphics-preferences.js?v=0.5.12';
 
 export const THREE_URL = 'https://unpkg.com/three@0.170.0/build/three.module.min.js';
 const COMBO_POP = [{ transform: 'scale(1.35)' }, { transform: 'scale(1)' }];
@@ -118,7 +118,7 @@ export function createRendererManager({ deferStart = false } = {}) {
     if (mode === '2d') return;
     try {
       const [THREE, { createThreeRenderer }] = await Promise.all([
-        import(THREE_URL), import('./three/renderer.js?v=0.5.11')
+        import(THREE_URL), import('./three/renderer.js?v=0.5.12')
       ]);
       if (id !== request) return;
       const onLoss = event => {

@@ -1,5 +1,11 @@
 # Elemental Arena captures
 
+## v0.5.12 a shorter opening
+
+Before (main `a9f0c8c`) and after: the first 2.7 s, where the elements light up one by one in the dark, is cut. The opening now starts on the rune seal with the elements fading in already lit, and runs about 7.7 s. Frames seeked through the Web Animations API in headless Chromium.
+
+![The opening's timeline, before and after](opening-trim.jpg)
+
 ## v0.5.11 the title slam
 
 Before (main `56b4594`, the pillars) and after, from `capture_rift.py` with the opening frames moved to the end of the cinematic (6.9–9.7 s). The title now slams down onto the arena at 7.5 s: a shockwave across the floor rune, a flash and ring from the title, sparks and a short shake. See [opening and enemies](../opening-and-enemies.md).
