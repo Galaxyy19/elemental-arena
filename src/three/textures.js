@@ -55,6 +55,23 @@ export function stoneTexture(T, own) {
         ctx.stroke();
       }
     }
+    // Worn bevels catch the sunset at the joints without extra mesh edges.
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#fbedd063';
+    ctx.strokeRect(2, 2, size - 4, size - 4);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#2c283459';
+    ctx.strokeRect(5, 5, size - 10, size - 10);
+    for (let i = 0; i < 4; i++) {
+      ctx.translate(size, 0);
+      ctx.rotate(Math.PI / 2);
+      ctx.strokeStyle = '#52443955';
+      ctx.beginPath();
+      ctx.moveTo(11, 38);
+      ctx.lineTo(11, 11);
+      ctx.lineTo(38, 11);
+      ctx.stroke();
+    }
   }, true);
 }
 
@@ -180,6 +197,45 @@ export function skyTexture(T, own, onReady) {
     const ctx = canvas.getContext('2d');
     ctx.resetTransform();
     ctx.drawImage(matte, 0, 0, canvas.width, canvas.height);
+    // Paint distant, mist-softened spires directly into the existing matte.
+    // The foreground arches occlude them naturally. The boss skies inherit
+    // the same landmarks. No extra texture, shader or per-frame parallax.
+    ctx.save();
+    ctx.scale(canvas.width / 1024, canvas.height / 512);
+    const light = ctx.createRadialGradient(556, 302, 2, 556, 302, 94);
+    light.addColorStop(0, '#ffdea473');
+    light.addColorStop(.35, '#ffb67730');
+    light.addColorStop(1, '#ffbe8000');
+    ctx.fillStyle = light;
+    ctx.fillRect(462, 208, 188, 188);
+    for (const [x, y, scale] of [[307, 326, .8], [411, 312, .74], [592, 318, .53], [675, 310, .95]]) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(scale, scale);
+      const haze = ctx.createLinearGradient(0, -61, 0, 6);
+      haze.addColorStop(0, '#332942c9');
+      haze.addColorStop(.52, '#604453bc');
+      haze.addColorStop(1, '#80617200');
+      for (let i = -2; i <= 2; i++) {
+        const u = i * 10, h = [18, 30, 44, 24, 16][i + 2];
+        ctx.fillStyle = haze;
+        ctx.beginPath();
+        ctx.moveTo(u - 5, 6);
+        ctx.lineTo(u - 3, -h);
+        ctx.lineTo(u - 5, -h - 3);
+        ctx.lineTo(u - 2, -h - 4);
+        ctx.lineTo(u, -h * 1.4);
+        ctx.lineTo(u + 3, -h - 4);
+        ctx.lineTo(u + 5, -h - 3);
+        ctx.lineTo(u + 3, -h);
+        ctx.lineTo(u + 5, 6);
+        ctx.fill();
+        ctx.fillStyle = '#ffdca687';
+        ctx.fillRect(u, 2 - h, .9, 3.5);
+      }
+      ctx.restore();
+    }
+    ctx.restore();
     texture.needsUpdate = true;
     onReady();
   };

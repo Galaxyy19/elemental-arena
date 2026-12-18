@@ -47,6 +47,7 @@ export function createArt(T) {
   const cylinder = (top, bottom, height, sides = 8) => own(new T.CylinderGeometry(top, bottom, height, sides));
   const geo = {
     panel: own(new T.BoxGeometry(1, 1, 1)),
+    plane: own(new T.PlaneGeometry(1, 1)),
     stone: own(new T.DodecahedronGeometry(1, 0)),
     facet: own(new T.IcosahedronGeometry(1, 0)),
     gem: own(new T.OctahedronGeometry(1, 0)),
@@ -57,6 +58,18 @@ export function createArt(T) {
     halo: own(new T.RingGeometry(0.81, 1, 48)),
     wedge: own(new T.ConeGeometry(1, 1, 5))
   };
+  // Bake contrast into spell facets once. Only unlit effects opt into these
+  // colours. Character and scenery materials keep their own light response.
+  for (const shape of [geo.gem, geo.wedge, geo.facet, geo.stone]) {
+    const { position, normal } = shape.attributes;
+    const colors = new Float32Array(position.count * 3);
+    for (let i = 0; i < position.count; i++) {
+      const face = .81 + normal.getY(i) * .39 - normal.getX(i) * .32;
+      const light = Math.max(.23, face + position.getY(i) * .22);
+      colors.set([light, light, light * 1.04], i * 3);
+    }
+    shape.setAttribute('color', new T.BufferAttribute(colors, 3));
+  }
   const mesh = (parent, geometry, mat, x, y, z, sx = 1, sy = sx, sz = sx) => {
     const object = new T.Mesh(geometry, mat);
     object.position.set(x, y, z);
@@ -109,7 +122,7 @@ export function createArt(T) {
   };
   rift.crystal.userData.glow = 'rift';
   rift.hot.userData.glow = 'rift';
-  const shadow = flat(0x060916, { transparent: true, opacity: .62, depthWrite: false, vertexColors: true });
+  const shadow = flat(0x060916, { transparent: true, opacity: .70, depthWrite: false, vertexColors: true });
   // A soft shadow cast away from the key light (renderer.js places it at (-9, 16, 10)).
   const castShadow = flat(0x0a0d1c, { transparent: true, opacity: .34, depthWrite: false, vertexColors: true });
   const KEY_YAW = Math.atan2(9, -10);
@@ -138,6 +151,7 @@ export function createArt(T) {
     return geometry;
   }
   const groundDisc = softDisc([[0, 1], [.42, .92], [.7, .55], [.88, .18], [1, 0]]);
+  geo.softDisc = groundDisc;
   function warrior(key) {
     const p = paint[key];
     const root = new T.Group(), body = new T.Group(), upper = new T.Group();
@@ -295,6 +309,12 @@ export function createArt(T) {
       crown.position.set(0, .61, -.18);
       helm.add(crown);
       mesh(crown, geo.ring, p.glow, 0, 0, 0, .51, .32, .55).rotation.x = Math.PI / 2;
+      // Satellite shards turn with the existing crown pivot.
+      for (let i = 0; i < 8; i++) {
+        const a = i * Math.PI / 4;
+        mesh(crown, geo.gem, p.glow, Math.sin(a) * .51, 0, Math.cos(a) * .32,
+          .026, i % 2 ? .043 : .082, .026);
+      }
       mesh(crown, geo.gem, p.glow, 0, .22, 0, .11, .29, .11);
       mesh(upper, geo.ring, p.trim, 0, .51, .29, .30, .32, .75);
       mesh(upper, geo.gem, p.glow, 0, .51, .37, .14, .24, .07);

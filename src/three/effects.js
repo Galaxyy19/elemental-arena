@@ -14,7 +14,7 @@ const RIFT_SHARD = 0xb85cff;
 export function createEffects(T, scene, art) {
   const { geo, flat, own } = art;
   const seals = createSpellSeals(T, scene, art);
-  const vivid = flat(0xffffff);
+  const vivid = flat(0xffffff, { vertexColors: true });
   const translucent = flat(0xffffff, { transparent: true, opacity: .55, depthWrite: false, side: T.DoubleSide });
   const transform = new T.Object3D(), color = new T.Color();
   const lightning = own(new T.BufferGeometry());
@@ -41,7 +41,7 @@ export function createEffects(T, scene, art) {
   const sparks = pool(geo.facet, vivid, 220);
   const stones = pool(geo.stone, vivid, 44);
   const shards = pool(geo.gem, vivid, 96);
-  const rings = pool(geo.ring, vivid, 16);
+  const rings = pool(geo.ring, flat(0xffffff), 16);
   const marks = pool(geo.panel, translucent, 18);
   const flames = pool(geo.wedge, vivid, 64);
   const mist = flat(0xffffff, { transparent: true, opacity: .28, depthWrite: false });
@@ -63,7 +63,12 @@ export function createEffects(T, scene, art) {
   const prints = pool(geo.gem, vivid, 24);
   const glowMat = flat(0xffffff, { transparent: true, opacity: .42, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide });
   const floorGlow = pool(geo.halo, glowMat, 28);
-  const floorCore = pool(geo.disc, glowMat, 20);
+  const floorCore = pool(geo.softDisc, flat(0xffffff, {
+    vertexColors: true, transparent: true, opacity: .49, depthWrite: false, blending: T.AdditiveBlending
+  }), 20);
+  function spill(x, y, z, width, depth, tint) {
+    add(floorCore, x, y, z, width, depth, 1, tint, -Math.PI / 2);
+  }
   // Local Versus: a team-coloured ward disc in front of each guarding fighter.
   const wards = pool(geo.disc, glowMat, 4);
   const hits = pool(geo.gem, vivid, 90);
@@ -71,6 +76,8 @@ export function createEffects(T, scene, art) {
   const auraMotes = pool(geo.gem, afterglow, 18);
   const statusFlames = pool(geo.wedge, vivid, 40);
   const frost = pool(geo.gem, vivid, 60);
+  // Separate allowance for fine accents, sharing the other opaque gem draw.
+  const filaments = pool(geo.gem, vivid, 72);
   for (const group of groups) {
     const batch = group.batch = own(new T.InstancedMesh(group.geometry, group.material, group.capacity));
     batch.count = 0;
@@ -164,7 +171,7 @@ export function createEffects(T, scene, art) {
     const tint = PALETTES[element]?.light ?? 0xff8468;
     // Light pooled on the floor under each projectile grounds it and reads as cast light.
     const spread = .5 + Math.sin(p * Math.PI) * .25;
-    add(floorCore, x, .035, z, spread * .55, .01, spread * .55, tint);
+    spill(x, .035, z, spread * .55, spread * .55, tint);
     if (quality > 0) add(floorGlow, x, .04, z, spread * 1.1, spread * 1.1, 1, tint, -Math.PI / 2);
     const dx = worldX(shot.tx) - worldX(shot.x), dz = worldZ(shot.ty) - worldZ(shot.y);
     const angle = Math.atan2(dx, dz);
@@ -190,11 +197,16 @@ export function createEffects(T, scene, art) {
     }
     const trail = [3, 5, 8][quality];
     for (let i = 1; i <= trail; i++) {
-      const f = Math.max(0, p - i * .024);
+      // No trail ahead of the release point. The old clamped samples
+      // accumulated in a bright clump at the wrist on the first frame.
+      const f = p - i * .024;
+      if (f < 0) break;
       const size = .15 * (1 - i / (trail + 1));
       const a = (reduced ? 0 : time) * 9 + i * 1.7;
       const trailPool = element === 'water' ? shards : element === 'earth' ? stones : sparks;
-      const trailColor = element === 'earth' && i % 2 === 0 ? 0xb3a784 : tint;
+      const trailColor = element === 'earth' && i % 2 === 0 ? 0xb3a784 :
+        element === 'fire' ? (i < 3 ? 0xffda86 : 0xff5729) :
+        element === 'water' && i % 2 ? 0xe3ffff : tint;
       add(trailPool, worldX(shot.x + (shot.tx - shot.x) * f) + Math.sin(a) * size,
         1.12 + Math.sin(f * Math.PI) * .40 + Math.cos(a) * .12,
         worldZ(shot.y + (shot.ty - shot.y) * f), size, size * 1.45, size, trailColor, a);
@@ -221,6 +233,19 @@ export function createEffects(T, scene, art) {
     add(riftHalos, 0, .12, z, radius, radius, 1, form.color, -Math.PI / 2);
     add(rings, 0, .23, z, radius * .82, radius * .82, 1.1, form.color, -Math.PI / 2);
     add(rings, 0, 3.25 + energy * .42, z + .85, radius * .65, radius * .43, .95, form.color, .16, 0, .23);
+    // The transformation overtakes the inscribed circle and breaks it
+    // into four streams. The streams follow cinematic time while play pauses.
+    if (!reduced && quality > 0) {
+      seals.place(0, z, radius * 1.34, p * (earth ? 1.7 : -2.8), form.color, .95, .105);
+      const flare = Math.sin(p * Math.PI);
+      for (let i = 0; i < 24; i++) {
+        const j = i >> 2, a = i % 4 * Math.PI / 2 + (earth ? 1 : -1) * (p * 4.1 - j * .105);
+        const reach = radius + j * .095;
+        const width = (.034 - j * .004) * flare;
+        add(filaments, Math.sin(a) * reach, .24 + (1 - j / 6) * flare * 2.45,
+          z + Math.cos(a) * reach, width, width * 6, width, j ? form.color : 0xfff1cf, 0, a, -.75);
+      }
+    }
     const count = reduced ? 6 : [12, 18, 24][quality];
     for (let i = 0; i < count; i++) {
       const angle = i * Math.PI * 2 / count + (reduced ? 0 : p * (earth ? 2.6 : 9.6));
@@ -306,21 +331,21 @@ export function createEffects(T, scene, art) {
   function bossPresence(boss, time, quality, reduced) {
     const z = worldZ(boss.y);
     if (boss.phase === 1) {
-      add(floorCore, 0, .05, z + .4, 2.3, .01, 1.8, 0x5c2a4a);
+      spill(0, .05, z + .4, 2.3, 1.8, 0x5c2a4a);
       if (!reduced && quality > 0 && Math.sin(time * 7.3) > .55) {
         const side = Math.sin(time * 2.1) > 0 ? 1 : -1;
         bolt(side * 1.7, 2.3, z + .7, side * (2.2 + Math.sin(time * 5)), .1, z + 1.2, time, .25);
       }
     } else if (boss.phase === 2) {
       add(floorGlow, 0, .06, z + .4, 3.2, 2.5, 1, 0xff7a2a, -Math.PI / 2);
-      add(floorCore, 0, .05, z + .4, 2.4, .01, 1.9, 0xff8f3a);
+      spill(0, .05, z + .4, 2.4, 1.9, 0xff8f3a);
       if (reduced) return;
       for (let i = 0; i < [3, 5, 7][quality]; i++) {
         const side = i % 2 ? 1 : -1;
         const fall = (time * .9 + i * .37) % 1;
         const x = side * (1.35 + (i % 3) * .25), y = 3.7 - fall * 3.6;
         add(flames, x, y, z + .8, .09, .2 + fall * .14, .09, fall < .5 ? 0xffc067 : 0xff6a1f, 0, 0, Math.PI);
-        if (fall > .9) add(floorCore, x, .06, z + .8, .35, .01, .3, 0xff8a2a);
+        if (fall > .9) spill(x, .06, z + .8, .35, .3, 0xff8a2a);
       }
       for (let i = 0; i < [1, 2, 3][quality]; i++) {
         const rise = (time * .35 + i / 3) % 1;
@@ -435,7 +460,7 @@ export function createEffects(T, scene, art) {
     const big = enemy.type === 'guardian' ? 1.45 : enemy.type === 'heavy' ? 1.2 : enemy.type === 'colossus' ? 2.2 : 1;
     if (enemy.burn > 0) {
       const heat = Math.min(1, enemy.burn / .6);
-      add(floorCore, x, .045, z, .9 * big * heat, .01, .7 * big * heat, 0xff6a1f);
+      spill(x, .045, z, .9 * big * heat, .7 * big * heat, 0xff6a1f);
       const tongues = reduced ? 4 : 8;
       for (let i = 0; i < tongues; i++) {
         // Tongues sit on the camera-facing half so the body never hides them.
@@ -455,7 +480,7 @@ export function createEffects(T, scene, art) {
     }
     if (enemy.slow > 0) {
       const chill = Math.min(1, enemy.slow / .6);
-      add(floorCore, x, .05, z, 1.05 * big * chill, .01, .8 * big * chill, 0x9ae8ff);
+      spill(x, .05, z, 1.05 * big * chill, .8 * big * chill, 0x9ae8ff);
       add(rings, x, .1, z, .95 * big, .72 * big, .5, 0xd8f7ff, -Math.PI / 2);
       // Crystals lean outward from the feet, growing as the slow takes hold.
       const n = reduced ? 6 : 11;
@@ -482,6 +507,15 @@ export function createEffects(T, scene, art) {
       status(enemy, x, z, t, reduced);
     }
     const px = worldX(game.x);
+    if (game.block && !reduced) {
+      // Short rim highlights carry the loadout colour past the silhouette.
+      const tint = PALETTES[chosen].light;
+      for (let i = 0; i < 8; i++) {
+        const a = i * Math.PI / 4 + t * .78;
+        add(filaments, px + Math.cos(a) * .93, 1.17 + Math.sin(a) * 1.02, PLAYER_Z - .59,
+          .034, .137, .038, i % 2 ? tint : 0xfff4de, 0, 0, a);
+      }
+    }
     if (game.block && chosen === 'lightning' && !reduced) {
       bolt(px - .73, .45, PLAYER_Z - .72, px + .73, 1.87, PLAYER_Z - .72, t);
     }
@@ -558,8 +592,10 @@ export function createEffects(T, scene, art) {
       for (let i = 1; i <= 9; i++) {
         const part = i / 9;
         const wingX = x + side * part * 3.65 * spread;
-        const wingY = altitude + part * part * 1.05;
+        const wingY = altitude + part * part * (1.05 + Math.sin(progress * 8) * .42);
         const wingZ = z + .25 + part * part * 1.25;
+        add(filaments, wingX, wingY - .15, wingZ + .22, .053, (.34 + part * .37) * fade, .04,
+          0xffedaa, 1.14, side * .48, side * -.59);
         add(flames, wingX, wingY, wingZ, .28 * fade + .11, .92 - part * .35,
           .24, i % 2 ? 0xffca69 : 0xff713c, 1.19, side * .48, side * -.59);
       }
@@ -597,6 +633,21 @@ export function createEffects(T, scene, art) {
       }
     }
     if (element === 'fire' && level === 3) phoenix(px, progress);
+    // Echo the opening's four converging paths in the upgraded shock front.
+    // Streaks extend along the tangent of the ring and fade by tapering.
+    if (detail && level > 1) {
+      const arms = level === 3 ? 4 : 2;
+      const size = Math.sin(progress * Math.PI) * .048;
+      for (let i = 0; i < arms; i++) {
+        const light = blend ? PALETTES[blend.elements[i % 2]].light : tint;
+        for (let j = 0; j < 6; j++) {
+          const a = i * Math.PI * 2 / arms + progress * 3.5 - j * .112;
+          const r = radius * (1 - j * .042), width = size * (1 - j * .143);
+          add(filaments, px + Math.sin(a) * r, .20 + width * 7, PLAYER_Z + Math.cos(a) * r,
+            width, Math.min(.68, r * .069), width, j ? light : 0xfff3d6, 0, a, Math.PI / 2);
+        }
+      }
+    }
     const count = [8, 12, 17][quality];
     for (let i = 0; i < count; i++) {
       const a = i * Math.PI * 2 / count;
@@ -815,7 +866,19 @@ export function createEffects(T, scene, art) {
       const scale = hit.chained ? 1 : 1.7;
       const n = reduced ? 3 : [5, 7, 9][quality];
       const detail = quality > 0 && !reduced && !hit.chained;
-      add(floorCore, x, .04, z - .7, (.4 + p * 1.1) * scale, .01, (.4 + p * 1.1) * scale, tint);
+      if (detail && (hit.element === 'earth' || hit.element === 'lightning')) {
+        // Brief forked fractures anchored to the actual impact, under warnings.
+        for (let i = 0; i < 5; i++) {
+          const a = i * 2.51 + index;
+          const reach = Math.min(1, p * 4) * (.65 + (i % 3) * .19);
+          add(filaments, x + Math.sin(a) * reach, .056, z - .7 + Math.cos(a) * reach,
+            .048 * fade, .009, reach * .92, tint, 0, a + .19);
+          add(filaments, x + Math.sin(a) * reach * 1.77, .055, z - .7 + Math.cos(a) * reach * 1.77,
+            .035 * fade, .009, reach * .52, tint, 0, a - .48);
+        }
+      }
+      const bloom = (.4 + p * 1.1) * scale;
+      spill(x, .04, z - .7, bloom, bloom, color.set(tint).multiplyScalar(fade));
       if (hit.element === 'fire') {
         // A low flare leads the rising embers. The outer edge cools first.
         if (detail) add(floorGlow, x, .08, z - .55, .7 + p * 1.6, .58 + p * 1.1, 1, 0xff7838, -Math.PI / 2);
@@ -885,7 +948,7 @@ export function createEffects(T, scene, art) {
       add(floorGlow, x, .05, z, r, r, 1, palette.light, -Math.PI / 2);
       add(rings, x, .09, z, r * .78, r * .78, .9, palette.trim, -Math.PI / 2);
       add(rings, x, .07, z, r * .96, r * .96, .7, RIFT_SHARD, -Math.PI / 2);
-      add(floorCore, x, .045, z, r * .7, .01, r * .7, palette.light);
+      spill(x, .045, z, r * .7, r * .7, palette.light);
       const beam = Math.max(0, 1 - p * 1.6);
       if (beam > 0) add(hits, x, 2.4, z, .4 * beam * big, 2.6, .4 * beam * big, palette.light);
       if (reduced) continue;
@@ -952,7 +1015,7 @@ export function createEffects(T, scene, art) {
         add(hits, Math.sin(a) * length * .5, core + Math.cos(a) * length * .5, z + .3,
           .07 + build * .08, length, .07 + build * .08, i % 2 ? 0xffffff : 0xffe2a8, 0, 0, -a);
       }
-      add(floorCore, 0, .05, bossZ + .6, 2 + build * 3, .01, 1.6 + build * 2.4, 0x6e5232);
+      spill(0, .05, bossZ + .6, 2 + build * 3, 1.6 + build * 2.4, 0x6e5232);
       return;
     }
     const t = elapsed - shatter;
@@ -1016,7 +1079,7 @@ export function createEffects(T, scene, art) {
       for (let lane = 0; lane < 3; lane++) {
         if (!(shot.laneMask & (1 << lane))) continue;
         const lx = worldX(lanes[lane]);
-        add(floorCore, lx, .04, toZ + toward * 1.1, .8 + p * .25, .01, 1.5 + p * .6, tint);
+        spill(lx, .04, toZ + toward * 1.1, .8 + p * .25, 1.5 + p * .6, tint);
         const r = 1.25 - p * .4;
         add(rings, lx, .1, toZ, r, r * .78, .25 + p * .75, p > .7 ? 0xffffff : tint, -Math.PI / 2);
       }
@@ -1024,7 +1087,7 @@ export function createEffects(T, scene, art) {
       const x = x0 + (x1 - x0) * p, z = fromZ + (toZ - fromZ) * p;
       const y = 1.35 + Math.sin(p * Math.PI) * (shot.special ? .9 : .55);
       const size = shot.special ? 1.6 : 1;
-      add(floorCore, x, .035, z, .5 * size, .01, .5 * size, tint);
+      spill(x, .035, z, .5 * size, .5 * size, tint);
       if (shot.element === 'fire') {
         add(sparks, x, y, z, .3 * size, .3 * size, .3 * size, 0xfff0b0, t * 9, t * 7);
         add(sparks, x, y, z, .48 * size, .48 * size, .48 * size, palette.trim);
@@ -1056,7 +1119,7 @@ export function createEffects(T, scene, art) {
       const tint = PALETTES[player.element].light;
       const facing = player.id === 'p1' ? -1 : 1;
       add(rings, x, .08, z, 1.05, .8, .9, TEAM[player.id], -Math.PI / 2);
-      add(floorCore, x, .03, z, .9, .01, .7, TEAM[player.id]);
+      spill(x, .03, z, .9, .7, TEAM[player.id]);
       status({ burn: player.burn, slow: player.slow, type: 'warrior' }, x, z, t, reduced);
       if (player.block) {
         // The ward faces the opponent, team-coloured, with a bright rim.

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createCombatStepper, createFrameClock } from '../src/frame-clock.js';
-import { castPose, recordCast } from '../src/presentation.js';
+import { castPose, recordCast, recordSpecial } from '../src/presentation.js';
 import { frameCamera } from '../src/three/camera-rig.js';
 
 test('30 minutes of visible combat ticks agree across 10, 30, 60, 120, and 144 Hz', () => {
@@ -81,5 +81,28 @@ test('boss camera holds on pause, reframes on resize, and restores zoom and roll
     game.bossAwakening.elapsed = 4;
     frameCamera(camera, 16 / 9, snapshot, settings);
     assert.deepEqual([...camera.position.xyz, camera.zoom, camera.roll], standard);
+  }
+});
+
+test('special camera push is bounded, reversible, and respects reduced motion and shake', () => {
+  const camera = mockCamera();
+  const game = { mode: 'waves', time: 3, hit: 0, specialFx: 0, x: 480 };
+  const sample = (state = 'play', shake = true, reduced = false) => {
+    frameCamera(camera, 16 / 9, { game, state }, { shake, reduced });
+    return camera.position.xyz;
+  };
+  const base = sample();
+  for (const rank of [1, 2, 3]) {
+    recordSpecial(game, 'fire', rank, []);
+    assert.deepEqual(sample(), base);
+    game.specialFx *= .5;
+    const peak = sample();
+    assert.deepEqual(peak.slice(0, 2), base.slice(0, 2));
+    assert.ok(base[2] - peak[2] > 0 && base[2] - peak[2] < .2);
+    assert.deepEqual(sample('paused'), peak);
+    assert.deepEqual(sample('play', false), base);
+    assert.deepEqual(sample('play', true, true), base);
+    game.specialFx = 0;
+    assert.deepEqual(sample(), base);
   }
 });

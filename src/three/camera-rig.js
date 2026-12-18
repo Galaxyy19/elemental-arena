@@ -1,5 +1,5 @@
 import { awakeningShot } from '../boss-cinematic.js';
-import { recentMoments } from '../presentation.js';
+import { recentMoments, specialEvent } from '../presentation.js';
 import { clamp } from '../shared.js';
 import { worldZ } from './colosseum.js';
 
@@ -68,7 +68,14 @@ export function frameCamera(camera, aspect, snapshot, settings, finale = -1) {
         x += Math.sin(rise * Math.PI) * 1.4;
       }
       if (shake) {
-        const amount = game.hit * .22 + game.specialFx * .078;
+        // One small axial push follows the spell envelope. Leave side-to-side
+        // movement to damage feedback, without disturbing the player's aim.
+        const spell = specialEvent(game);
+        if (spell) {
+          const progress = 1 - clamp(game.specialFx / spell.duration, 0, 1);
+          z -= (.07 + spell.level * .04) * Math.sin(progress * Math.PI) ** 2;
+        }
+        const amount = game.hit * .22;
         x += Math.sin(game.time * 83) * amount;
         y += Math.cos(game.time * 63) * amount;
         let punch = 0;

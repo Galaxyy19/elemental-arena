@@ -12,8 +12,8 @@ export function createSpecialWorld(T, scene, art, key, edge) {
   const transform = new T.Object3D();
   const { own, flat, geo } = art;
 
-  const floorMaterial = flat(0xffffff, { transparent: true, depthWrite: false });
-  const floor = art.mesh(scene, own(new T.CircleGeometry(12.6, 64)), floorMaterial, 0, .034, 0);
+  const floorMaterial = flat(0xffffff, { vertexColors: true, transparent: true, depthWrite: false });
+  const floor = art.mesh(scene, geo.softDisc, floorMaterial, 0, .034, 0, 12.6, 12.6, 1);
   floor.rotation.x = -Math.PI / 2;
   floor.renderOrder = -2;
 
@@ -23,8 +23,8 @@ export function createSpecialWorld(T, scene, art, key, edge) {
   rim.renderOrder = -1;
 
   function formations(geometry) {
-    const material = flat(0xffffff, { transparent: true, depthWrite: false });
-    const batch = own(new T.InstancedMesh(geometry, material, 18));
+    const material = flat(0xffffff, { vertexColors: true, transparent: true, depthWrite: false });
+    const batch = own(new T.InstancedMesh(geometry, material, 36));
     batch.count = 0;
     batch.frustumCulled = false;
     batch.instanceMatrix.setUsage(T.DynamicDrawUsage);
@@ -39,6 +39,7 @@ export function createSpecialWorld(T, scene, art, key, edge) {
     lightning: formations(geo.gem)
   };
 
+  const formationsList = Object.values(byElement);
   const skyLines = own(new T.BufferGeometry());
   const points = [];
   for (let span = 0; span < 4; span++) {
@@ -62,7 +63,7 @@ export function createSpecialWorld(T, scene, art, key, edge) {
     floor.visible = active;
     rim.visible = active && world.level > 1;
     storm.visible = active && world.level === 3 && (world.elements?.includes('lightning') ?? world.element === 'lightning');
-    for (const batch of Object.values(byElement)) {
+    for (const batch of formationsList) {
       batch.visible = false;
       batch.count = 0;
     }
@@ -108,8 +109,20 @@ export function createSpecialWorld(T, scene, art, key, edge) {
       transform.scale.set(wide, height, wide);
       transform.updateMatrix();
       batch.setMatrixAt(batch.count++, transform.matrix);
+      // A smaller split shard frames the silhouette. It shares the existing
+      // draw and stays outside the three lanes, including during blends.
+      if (quality > 0 && world.level === 3 && !reduced) {
+        const side = i % 2 ? 1 : -1;
+        transform.position.x += Math.cos(angle) * side * .69;
+        transform.position.z -= Math.sin(angle) * side * .69;
+        transform.position.y *= .62;
+        transform.rotation.z = -side * .43 + drift * .36;
+        transform.scale.multiplyScalar(.52);
+        transform.updateMatrix();
+        batch.setMatrixAt(batch.count++, transform.matrix);
+      }
     }
-    for (const batch of Object.values(byElement)) {
+    for (const batch of formationsList) {
       if (batch.visible) batch.instanceMatrix.needsUpdate = true;
     }
   }

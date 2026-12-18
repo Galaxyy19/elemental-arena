@@ -1,5 +1,14 @@
 # Elemental Arena captures
 
+## v0.5.13 Elemental convergence
+
+[Matched comparisons, scene details and measurements](../visual-polish.md). Left is `e78d117`, right is the new presentation.
+
+- [Opening preview, silent, 3.7 seconds](visual-polish/intro.mp4)
+- [Opening at 22%, 42% and 72%](visual-polish/intro.jpg)
+- [High quality arena and both boss awakenings](visual-polish/colosseum.jpg)
+- [Rank-three Earth, Fire, Lightning and Water](visual-polish/spells.jpg)
+
 ## v0.5.12 a shorter opening
 
 Before (main `a9f0c8c`) and after: the first 2.7 s, where the elements light up one by one in the dark, is cut. The opening now starts on the rune seal with the elements fading in already lit, and runs about 7.7 s. Frames seeked through the Web Animations API in headless Chromium.

@@ -95,6 +95,11 @@ export function createBuddyArt(T, art) {
     body.rotation.y = Math.PI + .30 + Math.sin(time * 2) * .18;
     body.position.y = (id === 'moonjelly' ? 1.17 : .45) + Math.sin(time * 3.2) * (id === 'moonjelly' ? .13 : .048) + pulse * .33;
     body.rotation.x = pulse * -.35;
+    // Different weight and cadence for each spirit. Keep its target anchor fixed.
+    body.rotation.z = id === 'moonjelly' ? Math.sin(time * 2.2) * .105 :
+      Math.sin(time * (id === 'thornback' ? 2.4 : 4.6)) * .044;
+    const breath = reduced ? 0 : Math.sin(time * (id === 'moonjelly' ? 3.2 : 3.9)) * .029;
+    body.scale.set(1 - breath * .5, 1 + breath + pulse * .063, 1 - breath * .5);
     moving.forEach((part, i) => { part.rotation.z = Math.sin(time * 4 + i) * .24; });
     rigs.add(root);
   }

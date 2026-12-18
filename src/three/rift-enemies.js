@@ -46,6 +46,11 @@ function coreShard(kit, a, y, z, size = 1) {
   const p = kit.paint[a.type];
   a.core = mesh(a.upper, geo.gem, rift.crystal, 0, y, z, .11 * size, .17 * size, .07 * size);
   a.coreScale = a.core.scale.clone();
+  // Two gold/iron prongs frame the shard as its silhouette swells on a wind-up.
+  for (const side of [-1, 1]) {
+    mesh(a.upper, geo.gem, p.trim, side * .135 * size, y, z + .023,
+      .031 * size, .133 * size, .042 * size).rotation.z = -.34 * side;
+  }
   mesh(a.upper, geo.ring, p.trim, 0, y, z - .02, .17 * size, .23 * size, .5);
 }
 
@@ -407,7 +412,7 @@ export function poseRift(a, s, fall = 0) {
     const halo = (.2 + .8 * easeOut(unfold)) * (1 + w * .3 + fall * 1.6);
     a.halo.scale.setScalar(halo);
     a.shards.rotation.z = t * .6 + (1 - unfold) * 4 + w * w * 6 + fall * 5;
-    a.core.scale.copy(a.coreScale).multiplyScalar(1 + Math.sin(t * 3) * .08 + w * .4 + k * .25);
+    a.core.scale.copy(a.coreScale).multiplyScalar(1 + Math.sin(t * 3) * .08 + w * .55 + k * .25 + h * .38);
     if (fall) {
       body.position.y -= fall * .5;
       upper.rotation.x += fall * .35;
@@ -415,5 +420,5 @@ export function poseRift(a, s, fall = 0) {
     }
     return;
   }
-  if (a.core) a.core.scale.copy(a.coreScale).multiplyScalar(1 + Math.sin(t * 3 + 1) * .07 + w * .3);
+  if (a.core) a.core.scale.copy(a.coreScale).multiplyScalar(1 + Math.sin(t * 3 + 1) * .07 + w * .46 + h * .38);
 }
