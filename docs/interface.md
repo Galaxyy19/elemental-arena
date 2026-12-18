@@ -2,7 +2,7 @@
 
 The arena, the warriors and the effects are the picture; the interface frames them. Combat
 shows the numbers a player acts on and leaves everything else to the animation, sound and lane
-telegraphs. Detailed instructions are one setting away (**Graphics → Combat tips**) and stay in
+telegraphs. Detailed instructions are one setting away (**Settings → Combat tips**) and stay in
 the camera coach, the Motion Training Room and the Spirit Shop descriptions.
 
 `hud.css` holds the interface layer and loads after the other stylesheets. `renderer-manager.js`
@@ -45,7 +45,7 @@ Nothing flashes.
 
 ## Combat tips
 
-**Graphics → Combat tips** (off by default, saved with the graphics settings):
+**Settings → Combat tips** (off by default, saved with the graphics settings):
 
 - shows the latest callout as a caption at the top of the arena, below the boss bar in a duel;
 - shows instructions on the wave and boss cards.

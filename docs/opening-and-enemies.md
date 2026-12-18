@@ -15,7 +15,7 @@ arena plate and defers WebGL until the dialog closes.
 | 2.04–3.7 s | Title | The title lands at 55%. A shockwave spreads over the floor, sparks dissipate and the type settles before the menu appears. |
 
 - **Reduced motion.** The saved in-game setting selects a 2.6-second still title card with no moving layers or flashes.
-- **Sound.** The first opening is silent. **Graphics → Replay intro** with sound enabled schedules the synthesized score from the same start frame, including the collision and title hits. Skip silences the score.
+- **Sound.** The first opening is silent. **Settings → Replay intro** with sound enabled schedules the synthesized score from the same start frame, including the collision and title hits. Skip silences the score.
 - **Layouts.** The seal and title are sized in viewport units. The arena image sits in a 16:9 plate that covers the screen the way `background-size: cover` would, and the floor shockwave lives inside the plate, so it starts on the image's floor rune at any screen shape. `test_rift.py` checks from 375 × 667 through 3840 × 2160 that the title lands exactly where it rests and that the shockwave is centred on the rune. Portrait stacks the title.
 - **Assets.** One image: the arena at dusk (`assets/opening-colosseum.webp`, 83 KB), rendered from the game's own 3D scene by `render_opening_assets.py`, which drives `render-opening-assets.html`. Run it again whenever the arena changes; if the floor rune moves in the render, update the shockwave's position (`top: 67.9%`) in `opening.css`. The slam's effects are CSS and need no images.
 
@@ -92,5 +92,5 @@ because they carry information.
 
 1. iPhone Safari, portrait and landscape: opening smoothness, the title against the notch, and tap-to-skip.
 2. A television at 4K: title sharpness and silhouette scale.
-3. A late wave (20+) with three enemies on a mid-range phone at Low and Medium, using Graphics → Performance diagnostics.
+3. A late wave (20+) with three enemies on a mid-range phone at Low and Medium, using Settings → Performance diagnostics.
 4. Replay intro with sound on, through speakers, to check the mix level against the menu music.

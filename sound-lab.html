@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Elemental Arena sound lab</title>
+<meta name="claude:search" content="A sound lab for a fantasy arena game: tap buttons to hear every combat sound effect, grouped by element, defence, enemy kills and feedback, and compare each with the version that came before. Lane, volume and background music controls let you hear panning and ducking. A dark panel of labelled play buttons.">
+<!-- Development tool, not loaded by the game: audition every sound in src/audio.js. -->
+<style>
+:root { color-scheme: dark; --bg: #0d1114; --panel: #161c20; --line: #33404a; --ink: #ece3cf; --muted: #a8b0b3; --gold: #e8bd7e;
+  --fire: #ff8a4c; --water: #6fdcff; --earth: #96e66a; --lightning: #c496ff; }
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; overflow-x: clip; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+main { max-width: 1100px; margin: 0 auto; padding: 18px 16px 40px; }
+h1 { margin: 0; font: 600 clamp(24px, 4vw, 34px)/1.1 Georgia, serif; color: var(--gold); }
+h2 { margin: 26px 0 10px; font: 600 19px/1.2 Georgia, serif; }
+p { margin: 6px 0 0; color: var(--muted); max-width: 66ch; }
+button { font: inherit; color: inherit; cursor: pointer; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.bar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center;
+  margin: 14px -16px 0; padding: 10px 16px; background: #0d1114f2; border-bottom: 1px solid var(--line); }
+.bar label { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
+.bar input[type=range] { width: 110px; accent-color: var(--gold); }
+.seg { display: flex; border: 1px solid var(--line); border-radius: 999px; padding: 2px; }
+.seg button { border: 0; background: none; border-radius: 999px; padding: 7px 13px; min-height: 40px; color: var(--muted); font-size: 14px; }
+.seg button[aria-pressed=true] { background: #2a3440; color: var(--ink); }
+.toggle { border: 1px solid var(--line); border-radius: 999px; background: none; padding: 8px 14px; min-height: 40px; font-size: 14px; }
+.toggle[aria-pressed=true] { border-color: var(--gold); color: var(--gold); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 10px; }
+.card { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px;
+  padding: 8px 8px 8px 12px; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--c, var(--line)); border-radius: 10px; }
+.card span { font-size: 15px; }
+.card small { display: block; color: var(--muted); font-size: 13px; }
+.card button { min-height: 44px; border-radius: 8px; padding: 0 14px; border: 1px solid var(--line); background: #222b31; }
+.card .new { background: var(--gold); color: #1a1206; border-color: var(--gold); font-weight: 600; }
+.card .old[disabled] { opacity: .4; cursor: default; }
+#status { min-height: 1.5em; font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Sound lab</h1>
+  <p>Tap <b>Play</b> to hear a sound, and <b>Before</b> to hear what it was before this redesign. Sounds not in the game before have no Before. Use the lane switch to hear sounds move left and right, and turn the music on to hear it duck under big hits.</p>
+  <div class="bar">
+    <div class="seg" role="group" aria-label="Lane">
+      <button data-lane="0" aria-pressed="false">Left</button>
+      <button data-lane="1" aria-pressed="true">Centre</button>
+      <button data-lane="2" aria-pressed="false">Right</button>
+    </div>
+    <label>Master <input id="master" type="range" min="0" max="100" step="5" value="80"></label>
+    <label>Effects <input id="effects" type="range" min="0" max="100" step="5" value="100"></label>
+    <button class="toggle" id="music" aria-pressed="false">Music</button>
+    <button class="toggle" id="busy">Busy wave test</button>
+  </div>
+  <p id="status" role="status"></p>
+  <div id="groups"></div>
+</main>
+<script type="module">
+{
+const $ = s => document.querySelector(s);
+const { createGameAudio } = await import('./src/audio.js');
+// The version before the redesign, pinned to its commit. A local copy is the fallback.
+let legacy = null;
+for (const url of ['https://cdn.jsdelivr.net/gh/Galaxyy19/elemental-arena@3fa9508/src/audio.js', './audio-legacy.js']) {
+  try { legacy = (await import(url)).createGameAudio(); break; } catch { /* Try the next one. */ }
+}
+const audio = createGameAudio();
+audio.setEnabled(true);
+legacy?.setEnabled(true);
+let lane = 1;
+const at = () => ({ lane });
+const ELEMENTS = ['fire', 'water', 'earth', 'lightning'];
+const NAMES = { fire: 'Fire', water: 'Water', earth: 'Earth', lightning: 'Lightning' };
+const BLENDS = [['fire', 'water'], ['fire', 'earth'], ['fire', 'lightning'], ['water', 'earth'], ['water', 'lightning'], ['earth', 'lightning']];
+
+// [id, label, note, colour, play now, play before (or null)]
+const GROUPS = [
+  ['Elements', ELEMENTS.flatMap(e => ['cast', 'impact', 'special'].map(cue => [
+    `${e}-${cue}`, `${NAMES[e]} ${cue}`, { cast: 'casting a spell', impact: 'hitting an enemy', special: 'special move' }[cue], `var(--${e})`,
+    () => audio.spell([e], cue, at()), () => legacy.spell([e], cue)]))],
+  ['Blends', BLENDS.map(([a, b]) => [`blend-${a}-${b}`, `${NAMES[a]} + ${NAMES[b]}`, 'blend move', `var(--${a})`,
+    () => audio.spell([a, b], 'blend', at()), () => legacy.spell([a, b], 'blend')])],
+  ['Spirit companions', ELEMENTS.map(e => [`spirit-${e}`, `${NAMES[e]} spirit`, 'companion attack', `var(--${e})`,
+    () => audio.spell([e], 'spirit', at()), () => legacy.spell([e], 'spirit')])],
+  ['Defence', [
+    ['hit', 'Taking a hit', 'the loudest feedback', '#ff8797', () => audio.hit(at()), () => legacy.tone(95, .15, 'triangle')],
+    ['block', 'Block', 'shield takes the hit', '#9fe5ff', () => audio.block(at()), null],
+    ['perfect', 'Perfect block', 'timed block', '#ffe4a4', () => audio.perfect(at()), () => legacy.perfect()],
+    ['dodge', 'Dodge left to right', 'changing lanes', '#a7c8ff', () => audio.dodge({ from: 0, to: 2 }), null],
+    ['dodge-back', 'Dodge right to left', 'changing lanes', '#a7c8ff', () => audio.dodge({ from: 2, to: 0 }), null],
+    ['shield', 'Shield breaks', 'shield runs out', '#9fe5ff', () => audio.shieldBreak(at()), null]]],
+  ['Enemy defeats', ['caster', 'charger', 'heavy', 'guardian'].map(type => [`kill-${type}`, `${type[0].toUpperCase()}${type.slice(1)} defeated`, '', '#d9c7a8',
+    () => audio.kill(type, at()), () => { legacy.kill(type); legacy.tone(type === 'guardian' ? 180 : 520, .13); }])],
+  ['Feedback', [
+    ['ready', 'Special ready', 'meter is full', 'var(--gold)', () => audio.specialReady(), null],
+    ['heart', 'Low health', 'three heartbeats', '#ff8797', () => [0, 950, 1900].forEach(ms => setTimeout(audio.heartbeat, ms)), null],
+    ['combo', 'Combo x10', 'streak milestone', 'var(--gold)', () => audio.combo(10), () => legacy.combo(10)],
+    ['cheer', 'Wave cleared', 'the crowd', 'var(--gold)', () => audio.cheer(), () => { legacy.tone(660, .18); legacy.cheer(); }],
+    ['victory', 'Boss defeated', 'the Colossus falls', 'var(--gold)', () => audio.victory(), () => legacy.victory()]]]
+];
+
+$('#groups').innerHTML = GROUPS.map(([title, items]) => `<h2>${title}</h2><div class="grid">${items.map(([id, label, note, colour, , before]) =>
+  `<div class="card" style="--c:${colour}"><span>${label}<small>${note}</small></span>` +
+  `<button class="new" data-sound="${id}" aria-label="Play ${label}">Play</button>` +
+  `<button class="old" data-before="${id}" aria-label="Play ${label} before" ${before && legacy ? '' : 'disabled'}>Before</button></div>`).join('')}</div>`).join('');
+const sounds = new Map(GROUPS.flatMap(([, items]) => items.map(([id, , , , now, before]) => [id, { now, before }])));
+const status = text => { $('#status').textContent = text; };
+if (!legacy) status('The earlier sounds could not be loaded here, so Before is off.');
+
+document.addEventListener('click', event => {
+  const now = event.target.closest('[data-sound]'), before = event.target.closest('[data-before]');
+  if (now) sounds.get(now.dataset.sound).now();
+  if (before && !before.disabled) sounds.get(before.dataset.before).before();
+});
+for (const button of document.querySelectorAll('[data-lane]')) {
+  button.onclick = () => {
+    lane = Number(button.dataset.lane);
+    for (const other of document.querySelectorAll('[data-lane]')) other.setAttribute('aria-pressed', String(other === button));
+  };
+}
+const levels = () => {
+  const values = { master: $('#master').value / 100, effects: $('#effects').value / 100 };
+  audio.setVolume(values);
+};
+$('#master').oninput = $('#effects').oninput = levels;
+$('#music').onclick = () => {
+  const on = $('#music').getAttribute('aria-pressed') !== 'true';
+  $('#music').setAttribute('aria-pressed', String(on));
+  audio.setMusic(on ? .6 : 0);
+};
+// Forty casts and impacts in three seconds: the voice limits keep it from turning to mush.
+$('#busy').onclick = () => {
+  status('Busy wave: 40 casts and hits in 3 seconds.');
+  for (let i = 0; i < 40; i++) {
+    setTimeout(() => {
+      const element = ELEMENTS[i % 4], where = { lane: i % 3 };
+      audio.spell([element], i % 2 ? 'impact' : 'cast', where);
+      if (i % 9 === 4) audio.kill(['caster', 'charger', 'heavy'][i % 3], where);
+    }, i * 75);
+  }
+};
+window.soundLab = { audio, legacy, sounds };
+}
+</script>
+</body>
+</html>

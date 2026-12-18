@@ -1,5 +1,13 @@
 # Elemental Arena captures
 
+## v0.5.14 sound redesign, part 1
+
+The new **Settings → Sound** panel on a laptop and a phone, and spectrograms of the new combat sounds rendered offline in headless Chromium: each element has its own shape (Fire's ember crackles, Water's rising bubbles, Earth's cracks and rumble, Lightning's snap and roll). See [sound](../sound.md).
+
+![Sound settings on a laptop and a phone](sound-settings.jpg)
+
+![Spectrograms of the new sounds](sound-spectrograms.png)
+
 ## v0.5.13 Elemental convergence
 
 [Matched comparisons, scene details and measurements](../visual-polish.md). Left is `e78d117`, right is the new presentation.
