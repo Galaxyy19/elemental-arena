@@ -1,15 +1,26 @@
 // A live stream can still fail to produce a playable frame. Keep startup recoverable.
 export async function playCamera(video, stream) {
   video.srcObject = stream;
-  let timeout;
+  let timeout, retryTimer;
   try {
-    await Promise.race([
-      video.play(),
-      new Promise((_, reject) => {
-        timeout = setTimeout(() => reject(new DOMException('Camera playback timed out', 'NotReadableError')), 5000);
-      })
-    ]);
+    const deadline = new Promise((_, reject) => {
+      timeout = setTimeout(() => reject(new DOMException('Camera playback timed out', 'NotReadableError')), 5000);
+    });
+    const playing = video.play();
+    // A new stream can stay at HAVE_NOTHING on a reused capture pipeline.
+    // Retry only that pending bind, once, within the original startup deadline.
+    const retry = Symbol();
+    const result = await Promise.race([playing, deadline, new Promise(resolve => {
+      retryTimer = setTimeout(() => resolve(retry), 2000);
+    })]);
+    if (result !== retry) return;
+    if (video.srcObject !== stream || !stream.active) throw new DOMException('Camera stopped', 'AbortError');
+    if (video.readyState !== 0) return await Promise.race([playing, deadline]);
+    video.srcObject = null;
+    video.srcObject = stream;
+    await Promise.race([video.play(), deadline]);
   } finally {
+    clearTimeout(retryTimer);
     clearTimeout(timeout);
   }
 }
