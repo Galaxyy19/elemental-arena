@@ -74,7 +74,7 @@ export function buildColosseum(T, art, scene, onBackdropReady) {
     place(geo.ring, mat, 0, y, 0, radius, radius, .30, -Math.PI / 2);
   }
 
-  const sky = mesh(scene, geo.sky, flat(0xffffff, {
+  const sky = mesh(scene, geo.plane, flat(0xffffff, {
     map: skyTexture(T, own, onBackdropReady), transparent: true, depthWrite: false, fog: false, toneMapped: false
   }), 0, 15.7, -55, 222, 89, 1);
   sky.renderOrder = -10;
@@ -147,16 +147,21 @@ export function buildColosseum(T, art, scene, onBackdropReady) {
     const [u, v] = polar(12.96, a);
     place(geo.stone, i % 3 ? foundation : limestone, u, .06, v, .67, .25, .37, 0, a);
   }
+  // Thin lane inlays only need their upper face. Rotate in the plane first,
+  // then lay it on the floor at the original top surface.
+  function laneMark(x, y, z, width, length, angle = 0) {
+    place(geo.plane, lane, x, y, z, width, length, 1, -Math.PI / 2, 0, angle);
+  }
   for (const x of LANE_X) {
     for (const side of [-1, 1]) {
       for (let z = -6.9; z < 7.2; z += .83) {
-        place(geo.panel, lane, x + side * 1.52, .044, z, .034, .017, .45);
+        laneMark(x + side * 1.52, .0525, z, .034, .45);
       }
     }
     for (const z of [-4.8, 5.5]) {
       place(geo.ring, lane, x, .055, z, .82, .82, .38, -Math.PI / 2);
       for (const side of [-1, 1]) {
-        place(geo.panel, lane, x + side * .17, .056, z - .06, .05, .012, .44, 0, side * .68);
+        laneMark(x + side * .17, .062, z - .06, .05, .44, side * .68);
       }
     }
   }
@@ -364,6 +369,9 @@ export function buildColosseum(T, art, scene, onBackdropReady) {
         if (tint !== null) batch.setColorAt(i, color.setHex(tint));
       });
       batch.instanceMatrix.needsUpdate = true;
+      // The solid arena sits on three nested slabs. Submit them after the
+      // opaque tiles, top to bottom, so depth rejects covered fragments.
+      if (geometry === geo.disc) batch.renderOrder = mat === basalt ? 1 : mat === foundation ? 2 : 3;
       scene.add(batch);
     }
   }

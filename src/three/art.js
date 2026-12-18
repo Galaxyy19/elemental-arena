@@ -47,7 +47,7 @@ export function createArt(T) {
   const cylinder = (top, bottom, height, sides = 8) => own(new T.CylinderGeometry(top, bottom, height, sides));
   const geo = {
     panel: own(new T.BoxGeometry(1, 1, 1)),
-    sky: own(new T.PlaneGeometry(1, 1)),
+    plane: own(new T.PlaneGeometry(1, 1)),
     stone: own(new T.DodecahedronGeometry(1, 0)),
     facet: own(new T.IcosahedronGeometry(1, 0)),
     gem: own(new T.OctahedronGeometry(1, 0)),

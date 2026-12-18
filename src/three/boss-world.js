@@ -5,7 +5,7 @@ export function createBossWorld(T, scene, art, key, edge, landscape) {
   const { own, flat, mesh, geo, material } = art;
   const tones = BOSS_SKIES.map(sky => Object.fromEntries(
     Object.entries(sky).map(([name, color]) => [name, new T.Color(color)])));
-  const skyGeometry = geo.sky;
+  const skyGeometry = geo.plane;
   const skies = new Map();
   const transform = new T.Object3D();
   const tone = new T.Color();

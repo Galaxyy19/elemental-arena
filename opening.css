@@ -29,7 +29,8 @@
 
 #opening[open] { display: grid; place-items: center; }
 #opening:not([open]) { display: none; }
-#opening::backdrop { background: #040508; }
+/* The dialog paints its own opaque sky. Let the final fade reveal the menu. */
+#opening::backdrop { background: transparent; }
 #opening[open]:not([data-waiting]) { animation: opening-reveal-menu var(--opening-duration) linear both; }
 
 .opening-scene, .opening-scene > * { position: absolute; pointer-events: none; }
