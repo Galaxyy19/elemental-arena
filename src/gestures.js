@@ -10,6 +10,7 @@ export function visible(pose, index, confidence = 0.5) {
 const midpoint = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 
 export function features(pose, aspect, mirror) {
+  if (!(aspect > 0) || !Number.isFinite(aspect)) return null;
   if (![11, 12, 23, 24].every(index => visible(pose, index, 0.55))) return null;
 
   const point = index => ({
@@ -39,27 +40,36 @@ export function calibrationSample(pose) {
   if (!pose?.l || !pose.r) return null;
   const { sc, hc, torso, l, r, lean, width } = pose;
   if (Math.min(l.wr.y, r.wr.y) <= sc.y + torso * 0.15 || Math.abs(lean) >= 0.35) return null;
-  return { x: sc.x, hipX: hc.x, lean, width };
+  // Crossed or touching hands at chest height are a shield, not rest.
+  if (classify(pose, pose, 50, 'neutral', false) !== 'neutral') return null;
+  return { x: sc.x, hipX: hc.x, hipY: hc.y, torso, lean, width };
 }
 
 // `tolerance` is how far (as a fraction of shoulder width) a sample may drift before
 // calibration restarts. With `average`, samples are compared to the running mean rather
 // than the first (noisy) sample. Single player keeps the original 0.2 and first-sample anchor.
 export function createCalibration(tolerance = 0.2, { average = false } = {}) {
-  let first, started, count, totalX, totalHipX, totalLean, totalWidth;
+  let first, started, count, totalX, totalHipX, totalHipY, totalTorso, totalLean, totalWidth;
   reset();
 
   function reset() {
     first = null;
-    started = count = totalX = totalHipX = totalLean = totalWidth = 0;
+    started = count = totalX = totalHipX = totalHipY = totalTorso = totalLean = totalWidth = 0;
+  }
+
+  function mean() {
+    return { x: totalX / count, hipX: totalHipX / count, lean: totalLean / count,
+      width: totalWidth / count, hipY: totalHipY / count, torso: totalTorso / count };
   }
 
   function observe(sample, time) {
     const anchor = average && count >= 3
-      ? { x: totalX / count, hipX: totalHipX / count, lean: totalLean / count, width: totalWidth / count }
+      ? mean()
       : first;
     if (anchor && (Math.abs(sample.x - anchor.x) > anchor.width * tolerance
       || Math.abs(sample.hipX - anchor.hipX) > anchor.width * tolerance
+      || Math.abs(sample.hipY - anchor.hipY) > anchor.torso * tolerance
+      || Math.abs(sample.torso - anchor.torso) > anchor.torso * tolerance
       || Math.abs(sample.lean - anchor.lean) > 0.12 * (tolerance / 0.2)
       || Math.abs(sample.width - anchor.width) > anchor.width * tolerance)) reset();
     if (!first) {
@@ -69,13 +79,15 @@ export function createCalibration(tolerance = 0.2, { average = false } = {}) {
     count++;
     totalX += sample.x;
     totalHipX += sample.hipX;
+    totalHipY += sample.hipY;
+    totalTorso += sample.torso;
     totalLean += sample.lean;
     totalWidth += sample.width;
     const progress = Math.min(100, (time - started) / 15);
     const baseline = progress === 100 && count >= 8
-      ? { x: totalX / count, hipX: totalHipX / count, lean: totalLean / count, width: totalWidth / count }
+      ? mean()
       : null;
-    return { progress, baseline };
+    return { progress: baseline ? 100 : Math.min(99, progress), baseline };
   }
 
   return { reset, observe };
@@ -130,11 +142,22 @@ export function createCameraLaneTracker() {
     get lane() { return lane; }, get target() { return target; } };
 }
 
+// Versus tests lean only after resolving arm gestures. Do not run the
+// comparatively expensive wrist and shield tests a second time for idle poses.
+export function classifyLean(pose, baseline, sensitivity, active) {
+  const shoulderShift = (pose.sc.x - baseline.x) / Math.max(baseline.width, 0.045);
+  const lean = pose.lean - baseline.lean + clamp(shoulderShift * 0.18, -0.12, 0.12);
+  const threshold = 0.23 * sensitivityFactor(sensitivity);
+  if (lean < -threshold * (active === 'left' ? 0.72 : 1)) return 'left';
+  if (lean > threshold * (active === 'right' ? 0.72 : 1)) return 'right';
+  return Math.abs(lean) > threshold * .65 ? 'uncertain' : 'neutral';
+}
+
 export function classify(pose, baseline, sensitivity = 50, active = 'neutral', allowLean = true) {
   if (!pose || !baseline) return 'uncertain';
   const { l, r, sc, width, torso } = pose;
   const factor = sensitivityFactor(sensitivity);
-  const out = arm => arm && arm.reach > 0.53 * factor && arm.straight
+  const out = (arm, reach = .53) => arm && arm.reach > reach * factor && arm.straight
     && Math.abs(arm.wr.y - sc.y) < torso * 0.48;
   const up = arm => arm && arm.wr.y < sc.y - torso * 0.35;
   const near = arm => Math.abs(arm.wr.y - (sc.y + torso * 0.28)) < torso * 0.58;
@@ -153,15 +176,17 @@ export function classify(pose, baseline, sensitivity = 50, active = 'neutral', a
   if ((!l || !r) && (crossed(l, pose.ls) || crossed(r, pose.rs))) return 'block';
   if (out(l) && out(r)) return 'special';
 
-  const shoulderShift = (sc.x - baseline.x) / Math.max(baseline.width, 0.045);
-  const lean = allowLean ? pose.lean - baseline.lean + clamp(shoulderShift * 0.18, -0.12, 0.12) : 0;
-  const threshold = 0.23 * factor;
-  if (lean < -threshold * (active === 'left' ? 0.72 : 1)) return 'left';
-  if (lean > threshold * (active === 'right' ? 0.72 : 1)) return 'right';
+  const movement = allowLean ? classifyLean(pose, baseline, sensitivity, active) : 'neutral';
+  if (movement === 'left' || movement === 'right') return movement;
   if (!l || !r) return 'uncertain';
-  if (out(l) || out(r)) return 'cast';
+  // Apply a small exit margin only to an uninterrupted basic cast. Never
+  // lower the entry threshold for a special or classify a two-arm lift as cast.
+  const reach = active === 'cast' ? .48 : .53;
+  if (out(l, reach) || out(r, reach)) {
+    return Math.max(l.wr.y, r.wr.y) < sc.y + torso * .20 ? 'uncertain' : 'cast';
+  }
   // Transition frames cannot rearm a one-shot gesture.
-  if (Math.abs(lean) > threshold * 0.65 || up(l) || up(r)
+  if (movement === 'uncertain' || up(l) || up(r)
     || Math.min(l.wr.y, r.wr.y) <= sc.y + torso * 0.10) return 'uncertain';
   return 'neutral';
 }
@@ -182,22 +207,30 @@ export function createGestureTracker() {
   }
 
   function observe(gesture, time) {
+    if (active === 'cast' && gesture !== 'cast') active = 'uncertain';
     if (gesture !== candidate) {
       candidate = gesture;
       since = time;
     }
     if (gesture === 'uncertain' || time - since < dwell[gesture]) return null;
+    if (!ready && gesture !== 'neutral') return null;
     active = gesture;
     if (gesture === 'neutral') {
       ready = armed = true;
       return gesture;
     }
-    if (!ready) return null;
     if (gesture === 'block' || gesture === 'cast') return gesture;
     if (!armed) return null;
     armed = false;
     return gesture;
   }
 
-  return { reset, observe, get active() { return active; }, get ready() { return ready; } };
+  return { reset, observe, get active() { return active; }, get ready() { return ready; },
+    get phase() {
+      if (!ready) return 'wait for neutral';
+      if (candidate === 'uncertain') return 'unclear';
+      if (candidate !== active) return 'holding pose';
+      return armed ? 'armed' : 'one-shot spent';
+    }
+  };
 }

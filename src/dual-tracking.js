@@ -1,4 +1,4 @@
-import { features, classify, calibrationSample, createCalibration, createGestureTracker, visible as seen } from './gestures.js';
+import { features, classify, classifyLean, calibrationSample, createCalibration, createGestureTracker, visible as seen } from './gestures.js';
 import { PLAYER_IDS } from './versus-rules.js';
 
 export const DUAL_SOURCE = 'dual-motion';
@@ -83,12 +83,16 @@ function inspectPoses(poses, aspect, mirror, slots) {
     const partial = !body.l || !body.r;
     if (partial && (!slot.baseline || (!body.l && !body.r)
       || classify(body, slot.baseline, 50, 'neutral', false) !== 'block')) { hints[index] = 'arms'; continue; }
-    const elbowX = i => mirror ? 1 - pose[i].x : pose[i].x;
-    const armPoints = [
-      ...(body.l ? [body.l.wr.x / aspect, elbowX(13)] : []),
-      ...(body.r ? [body.r.wr.x / aspect, elbowX(14)] : [])
-    ];
-    if (!armPoints.every(value => inRange(value, zone.reachMin, zone.reachMax))) { hints[index] = 'reach'; continue; }
+    // Check every visible joint, even if an occluded wrist would otherwise
+    // allow a one-arm shield. Never borrow an elbow from the other zone.
+    let outside = false;
+    for (let j = 13; j <= 16; j++) {
+      if (seen(pose, j, .45) && !inRange(mirror ? 1 - pose[j].x : pose[j].x, zone.reachMin, zone.reachMax)) {
+        outside = true;
+        break;
+      }
+    }
+    if (outside) { hints[index] = 'reach'; continue; }
     hints[index] = 'ready';
     readings[index] = { body, pose };
   }
@@ -114,6 +118,8 @@ export function createDualTracking({ send, clear, fault }) {
   let lastSample = null, lastPair = null, lastValidSample = null, missingSince = null, neutralSince = null;
   let fighting = false, armed = false, needsReset = false, visible = [false, false], reason = '';
   const calibrated = () => slots.every(slot => slot.baseline);
+
+  const hasCalibration = () => independent ? slots.some(slot => slot.baseline) : calibrated();
 
   function disarm() {
     clear(DUAL_SOURCE);
@@ -159,10 +165,7 @@ export function createDualTracking({ send, clear, fault }) {
     if (value === fighting) return;
     fighting = value;
     if (!fighting) {
-      // Keep each side's earned neutral stance across a pause in independent mode.
-      const kept = slots.map(slot => slot.armed);
       disarm();
-      if (independent) slots.forEach((slot, i) => { slot.armed = kept[i]; });
     } else {
       // Keep only the neutral stance earned before the round/resume.
       for (const slot of slots) slot.tracker.reset(independent ? slot.armed : armed);
@@ -179,6 +182,10 @@ export function createDualTracking({ send, clear, fault }) {
     if (needsReset) return;
     if (independent) {
       // Stale or slow frames release every camera action, but never pause the duel.
+      for (const slot of slots) if (!slot.baseline) {
+        slot.calibration.reset();
+        slot.progress = 0;
+      }
       disarm();
       visible = [false, false];
       reason = message;
@@ -200,7 +207,7 @@ export function createDualTracking({ send, clear, fault }) {
   }
 
   function tick(time) {
-    const gap = calibrated() ? DUAL_TIMING.gap : DUAL_TIMING.calibrationGap;
+    const gap = hasCalibration() ? DUAL_TIMING.gap : DUAL_TIMING.calibrationGap;
     if (lastValidSample !== null && time - lastValidSample >= gap) {
       invalid(time, 'Camera frames stopped or arrived too late.');
     }
@@ -270,9 +277,8 @@ export function createDualTracking({ send, clear, fault }) {
     slot.lastBody = body;
     // A lit arm pose takes priority over a shoulder lean made during that pose.
     const arms = classify(body, slot.baseline, 50, slot.tracker.active, false);
-    if (arms === 'cast' && Math.max(body.l.wr.y, body.r.wr.y) < body.sc.y + body.torso * .20) return 'uncertain';
     if (arms !== 'neutral') return arms;
-    const movement = classify(body, slot.baseline, 50, slot.tracker.active);
+    const movement = classifyLean(body, slot.baseline, 50, slot.tracker.active);
     return movement === 'neutral' && !relaxedArms(body) ? 'uncertain' : movement;
   }
 
@@ -281,12 +287,14 @@ export function createDualTracking({ send, clear, fault }) {
     const accepted = slot.tracker.observe(gesture, time);
     if (gesture === 'cast') slot.castSince ??= time;
     else slot.castSince = null;
-    const cast = accepted === 'cast' && time - slot.castSince >= DUAL_TIMING.castDwell;
+    // Fractional 30/60 Hz timestamps can subtract to 99.999999999 ms.
+    const cast = accepted === 'cast' && time - slot.castSince >= DUAL_TIMING.castDwell - 1e-6;
     send(slot.id, 'cast', cast, DUAL_SOURCE);
     // Hold the shield through brief unclear frames: dropping it would cost energy and
     // a re-raise delay in Versus. Any clear different pose still lowers it at once.
     if (accepted === 'block') slot.shieldAt = time;
-    const shield = accepted === 'block' || (gesture === 'uncertain' && time - slot.shieldAt <= DUAL_TIMING.shieldGrace);
+    else if (gesture !== 'uncertain' && gesture !== 'block') slot.shieldAt = -Infinity;
+    const shield = time - slot.shieldAt <= DUAL_TIMING.shieldGrace;
     send(slot.id, 'shield', shield, DUAL_SOURCE);
     if (MOVE_OR_SPECIAL.includes(accepted)) {
       send(slot.id, accepted, true, DUAL_SOURCE);
@@ -306,7 +314,7 @@ export function createDualTracking({ send, clear, fault }) {
     const result = slot.calibration.observe(neutral, time);
     slot.progress = result.baseline ? 100 : Math.min(99, Math.round(result.progress));
     if (result.baseline) {
-      slot.baseline = { ...result.baseline, hipY: body.hc.y, torso: body.torso };
+      slot.baseline = result.baseline;
       slot.lastBody = body;
       slot.hint = 'ready';
     }
@@ -349,8 +357,10 @@ export function createDualTracking({ send, clear, fault }) {
 
   return {
     sample, reset, tick, invalid, setFighting, setIndependent,
+    phaseFor(index) { return fighting ? slots[index].tracker.phase : 'armed'; },
+    readyFor(index) { return !needsReset && (independent ? slots[index].armed : armed); },
     get independent() { return independent; },
-    get calibrated() { return independent ? slots.some(slot => slot.baseline) : calibrated(); },
+    get calibrated() { return hasCalibration(); },
     get ready() { return (independent ? slots.some(slot => slot.armed) : armed) && !needsReset; },
     get needsReset() { return needsReset; },
     get reason() { return reason; },
