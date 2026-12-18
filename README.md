@@ -190,4 +190,4 @@ Physical iPhone and Nex camera performance, lighting tolerance, and end-to-end g
 
 ## Engine verification
 
-See the [v0.5.13 engine audit](docs/engine-audit.md) for matched captures, measurements, portability risks and hardware checks. If performance is unexpectedly low, open the performance overlay in Graphics. A software WebGL message appears only when the browser reports a known software renderer. Check graphics acceleration and restart the browser if you change it. Close the overlay to dismiss the message. A missing message does not confirm GPU acceleration.
+See the [v0.5.12 engine audit](docs/engine-audit.md) for matched captures, measurements, portability risks and hardware checks. If performance is unexpectedly low, open the performance overlay in Graphics. A software WebGL message appears only when the browser reports a known software renderer. Check graphics acceleration and restart the browser if you change it. Close the overlay to dismiss the message. A missing message does not confirm GPU acceleration.

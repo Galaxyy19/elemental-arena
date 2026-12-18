@@ -104,3 +104,45 @@ The harnesses use the existing Playwright environment, `CHROMIUM_EXECUTABLE` and
 optionally `THREE_MODULE_PATH`. Use `--group boss` to isolate the five profile
 captures and the awakenings. The spell harness also covers the four warriors,
 all twelve special ranks, six blends at 844 × 390 and three companions at 390 × 844.
+
+## Verification and release checks
+
+- All 134 Node tests passed. Chromium passed the browser, Versus, dual-motion and
+  platform suites, plus the opt-in motion diagnostics check. Versus and platform
+  were rerun with CPU Canvas 2D rasterization and SwiftShader WebGL after timing
+  issues under load. Platform covered eleven viewports including 1366 × 768,
+  1920 × 1080, 2560 × 1440, phone portrait and landscape, high DPI, fullscreen,
+  paused cinematic resizing, both 10 Hz boss sequences and tab recovery.
+- The accelerated 1,800-second simulation ran 16 matches and 73 shop visits.
+  Collected JS heap went from 1.99 to 2.58 MiB. A separate Low WebGL check
+  restarted all four warriors three times. After eight and twelve starts the
+  renderer reported the same 8 textures, 33 geometries and 35 programs.
+  Forced WebGL loss fell back to Classic 2D. These are short GPU checks.
+- The isolated opening, rigid-transform and glint checks passed in Chromium.
+  Tests cover the natural duration, pointer, touch, keyboard and Skip, reduced
+  still, sound-enabled replay, collision alignment and layout through 4K.
+  Playwright WebKit reached the menu after natural playback in portrait and
+  a landscape tap. This was a browser simulation with Classic 2D.
+- The complete 3D and lighting suites exceeded their software-rendering limits.
+  Fallback, crowd, phone health labels, partial initialization, warm-up rollback
+  and disposal checks passed before those limits. The full Rift run missed a
+  timed Skip click under load. The focused opening checks passed with immediate
+  input, but the long enemy lifecycle and Classic switching run is unverified.
+  The HUD suite failed during the transformation transition, initially on hidden
+  HUD visibility and on a second run at the final letterbox transform. The
+  [prior audit](engine-audit.md) also reported a HUD visibility failure.
+  Preserve those assertions and verify on accelerated Chrome.
+- Single-player synthetic motion in 3D was inconsistent. Earlier branch runs
+  stopped at the landscape touch-target check, reaching active play or cast
+  charge. In a final paired run of the motion scenario, both main and branch
+  calibrated, moved left, returned to center and registered a cast. Both timed
+  out waiting for the shield. By timeout the run had ended with 13 charge on
+  each checkout. A separate 844 × 390 WebGL check passed the touch-target
+  assertion. This reproduces the shield symptom on main but leaves its cause
+  and real camera behavior unverified.
+
+Before release, check the opening over a cold connection, both boss title cards,
+late-wave spells with real camera inference, a two-player duel and HUD recovery
+on a laptop, a dedicated GPU and iPhone Safari. Repeat with shake disabled and
+Reduced motion enabled. Playwright does not verify physical camera performance
+or Nex Playground support.
