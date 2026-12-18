@@ -17,7 +17,7 @@ function text(node, value) {
   if (node.textContent !== value) node.textContent = value;
 }
 
-export function createVersusMotion({ send, clear, fault, getState, onClose }) {
+export function createVersusMotion({ debug, send, clear, fault, getState, onClose }) {
   const panel = document.createElement('section');
   panel.className = 'dual-motion';
   panel.hidden = true;
@@ -66,7 +66,7 @@ export function createVersusMotion({ send, clear, fault, getState, onClose }) {
   }
   const getDetector = createDetectorLoader(loadPoseDetector);
   const tracker = createDualTracking({ send, clear, fault });
-  let stream, detector, running = false, pending = false, open = false;
+  let stream, cameraTrack, detector, running = false, pending = false, open = false;
   let session = 0, raf, vf, pacer, usesCallbacks;
   let lastFrame, lastPlaybackTime, lastFrameAt, lastDraw, lastAspect;
   let note = '';
@@ -133,7 +133,8 @@ export function createVersusMotion({ send, clear, fault, getState, onClose }) {
       video.replaceWith(replacement);
       video = replacement;
     }
-    stream = detector = null;
+    stream = cameraTrack = detector = null;
+    debug?.reset?.();
     syncControls();
     getDetector.reset();
     ctx?.clearRect(0, 0, canvas.width, canvas.height);
@@ -144,7 +145,7 @@ export function createVersusMotion({ send, clear, fault, getState, onClose }) {
 
   function frameAspect(aspect) {
     if (lastAspect && Math.abs(aspect - lastAspect) > .08) {
-      if (tracker.calibrated) tracker.invalid(performance.now(), 'Camera framing changed.', true);
+      if (tracker.calibrated && !tracker.independent) tracker.invalid(performance.now(), 'Camera framing changed.', true);
       else tracker.reset();
     }
     if (lastAspect !== aspect) {
@@ -177,9 +178,10 @@ export function createVersusMotion({ send, clear, fault, getState, onClose }) {
   }
 
   function sample(key) {
-    if (!running || !detector || document.hidden || video.readyState < 2 || !video.videoWidth
+    if (!running || !detector || cameraTrack?.muted || document.hidden || video.readyState < 2 || !video.videoWidth
       || !video.videoHeight || !Number.isFinite(key) || key === lastFrame) return;
     const now = performance.now();
+    debug?.camera?.();
     lastFrame = key;
     lastFrameAt = now;
     lastPlaybackTime = video.currentTime;
@@ -199,6 +201,9 @@ export function createVersusMotion({ send, clear, fault, getState, onClose }) {
         samples = 0;
       }
       const readings = tracker.sample(result.landmarks, aspect, mirror.checked, received, received - now);
+      debug?.sample?.(now, inferenceMs, mirror.checked, aspect,
+        tracker.status.map((slot, i) => ({ ...slot, pose: readings?.[i]?.pose,
+          hint: tracker.reason || DUAL_HINTS[slot.hint], ready: tracker.readyFor(i), phase: tracker.phaseFor(i) })));
       draw(readings, received);
       refresh(received);
     } catch {
@@ -223,6 +228,7 @@ export function createVersusMotion({ send, clear, fault, getState, onClose }) {
     const now = performance.now();
     if (now - lastFrameAt >= DUAL_TIMING.gap) {
       tracker.tick(now);
+      debug?.lost?.(tracker.reason || 'Camera gap');
       draw(null, now);
       refresh(now);
     }
@@ -255,6 +261,7 @@ export function createVersusMotion({ send, clear, fault, getState, onClose }) {
       stream = opened;
       const tracks = stream.getVideoTracks();
       if (!tracks.some(track => track.readyState === 'live')) throw new Error('Camera ended');
+      cameraTrack = tracks.find(track => track.readyState === 'live');
       for (const track of tracks) {
         track.addEventListener('ended', () => {
           if (id === session) stop('Camera disconnected. Enable it again or resume with keyboard and touch.');
@@ -312,6 +319,7 @@ export function createVersusMotion({ send, clear, fault, getState, onClose }) {
   resetButton.onclick = () => {
     note = '';
     tracker.reset();
+    debug?.reset?.();
     fault('Recalibrating both players.');
     refresh();
   };

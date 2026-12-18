@@ -60,7 +60,7 @@ function calibrationFramingCue(pose) {
   return '';
 }
 
-export function createMotionControls(actions, getGameState) {
+export function createMotionControls(actions, getGameState, debug) {
   const video = $('poseVideo'), canvas = $('poseCanvas'), context = canvas.getContext('2d');
   const panel = $('motionPanel'), preview = $('motionPreview'), facing = $('cameraFacing');
   const mirror = $('mirrorMotion'), sensitivity = $('motionSensitivity');
@@ -74,7 +74,7 @@ export function createMotionControls(actions, getGameState) {
   let detector, stream, session = 0, running = false, frameHandle, videoFrameHandle;
   let model = DEFAULT_MODEL, trainingMissingAt = -Infinity;
   let inferencePacer, lastPreview, inferenceMs = 0;
-  let usesVideoFrameCallback, lastPlaybackTime;
+  let usesVideoFrameCallback, lastPlaybackTime, cameraTrack, lastAspect, debugGesture;
   let baseline, lastSeen, lastFrame, lastFrameAt, lastSampleAt, lastBlockSeen, lastState, menuIndex;
   let lost, recoveryFrames, fps, fpsSince, fpsCount, laneGuideColumns;
   // Camera coach: framing checks, then lessons the first time. Lessons never dispatch moves.
@@ -246,7 +246,8 @@ export function createMotionControls(actions, getGameState) {
     cancelAnimationFrame(frameHandle);
     cancelVideoCallback();
     stream?.getTracks().forEach(track => track.stop());
-    stream = null;
+    stream = cameraTrack = null;
+    debug?.reset?.();
     video.pause();
     video.srcObject = null;
     detector = null;
@@ -262,6 +263,8 @@ export function createMotionControls(actions, getGameState) {
   function startCalibration() {
     if (!running || !detector || !stream) return;
     resetGestures();
+    debug?.reset?.();
+    lastAspect = 0;
     calibration.reset();
     baseline = null;
     lost = false;
@@ -317,7 +320,16 @@ export function createMotionControls(actions, getGameState) {
       stream = opened;
       const tracks = stream.getVideoTracks();
       if (!tracks.some(track => track.readyState === 'live')) throw new DOMException('Camera stream ended', 'NotReadableError');
+      cameraTrack = tracks.find(track => track.readyState === 'live');
       for (const track of tracks) {
+        track.addEventListener('mute', () => {
+          if (id !== session || !detector) return;
+          resetGestures();
+          calibration.reset();
+          pauseCombat();
+          missingPose(performance.now());
+          debug?.lost?.('Camera muted');
+        });
         track.addEventListener('ended', () => {
           if (id !== session) return;
           stop('Camera disconnected. Re-enable it to continue motion play.');
@@ -485,6 +497,7 @@ export function createMotionControls(actions, getGameState) {
   }
 
   function missingPose(time, framing = '') {
+    debug?.lost?.(framing || 'Missing pose or stale camera');
     if (lab.active) {
       if (time - trainingMissingAt >= 180) {
         trainingMissingAt = time;
@@ -518,6 +531,9 @@ export function createMotionControls(actions, getGameState) {
 
   function accept(pose, world, time) {
     const aspect = video.videoWidth / video.videoHeight;
+    // Anchors use aspect-scaled coordinates. A rotated feed needs a new baseline.
+    if (lastAspect && Math.abs(lastAspect - aspect) > .08) startCalibration();
+    lastAspect = aspect;
     const body = features(pose, aspect, mirror.checked);
     if (lab.active) {
       if (body) lastSeen = time;
@@ -527,6 +543,7 @@ export function createMotionControls(actions, getGameState) {
       return confidence;
     }
     if (!body) {
+      debugGesture = 'missing';
       if (!baseline || learning) {
         framing = framingReport(pose, aspect);
         coachBody = null;
@@ -602,6 +619,7 @@ export function createMotionControls(actions, getGameState) {
     }
     feedback(label);
     const accepted = tracker.observe(gesture, time);
+    if (debug) debugGesture = gesture;
     trackLane(body, aspect, cameraLaneBounds(baseline, aspect, level), time, lesson ? { ...snapshot, state: 'coach' } : snapshot);
     if (lesson) {
       coachLesson(body, aspect, accepted, time);
@@ -645,8 +663,9 @@ export function createMotionControls(actions, getGameState) {
   }
 
   function sampleFrame(frameKey) {
-    if (document.hidden || video.readyState < 2 || !video.videoHeight || !Number.isFinite(frameKey) || lastFrame === frameKey) return;
+    if (document.hidden || cameraTrack?.muted || video.readyState < 2 || !video.videoWidth || !video.videoHeight || !Number.isFinite(frameKey) || lastFrame === frameKey) return;
     const time = performance.now();
+    debug?.camera?.();
     lastFrame = frameKey;
     lastFrameAt = time;
     lastPlaybackTime = video.currentTime;
@@ -658,6 +677,13 @@ export function createMotionControls(actions, getGameState) {
       const cost = received - time;
       inferenceMs = cost;
       inferencePacer.finish(cost);
+      // A blocked main thread can delay both the watchdog and the next
+      // detector callback. Expire held input before consuming a late sample.
+      if (baseline && received - lastSeen >= 1200) missingPose(received);
+      if (baseline && cost >= MAX_SAMPLE_GAP_MS) {
+        missingPose(received, 'Slow camera frame');
+        return;
+      }
       const pose = result.landmarks?.[0];
       fpsCount++;
       if (time - fpsSince >= 1000) {
@@ -665,12 +691,19 @@ export function createMotionControls(actions, getGameState) {
         fpsCount = 0;
         fpsSince = time;
       }
+      debugGesture = null;
       const trainingConfidence = accept(pose, result.worldLandmarks?.[0], received);
       const confidence = trainingConfidence ?? (lab.diagnostics ? Math.min(...DIAGNOSTIC_POINTS.map(index => {
         const point = pose?.[index];
         return visible(pose, index, 0) ? Math.min(point.visibility ?? 1, point.presence ?? 1) : 0;
       })) : 0);
       lab.metrics(cost, fps, confidence, received);
+      debug?.sample?.(time, cost, mirror.checked, video.videoWidth / video.videoHeight,
+        [{ pose: debugGesture === 'missing' ? null : pose, gesture: debugGesture, sensitivity: Number(sensitivity.value),
+          progress: $('calProgress').getAttribute('aria-valuenow'),
+          hint: debugGesture === 'missing' ? 'Shoulders or hips missing' :
+            lab.active ? $('trainingPhase').textContent : $('motionStripAction').textContent,
+          ready: tracker.ready, phase: tracker.phase }], cameraLaneBounds(baseline, video.videoWidth / video.videoHeight, Number(sensitivity.value)));
       if (!panel.hidden && received - lastPreview >= PREVIEW_INTERVAL_MS) {
         lastPreview = received;
         draw(pose);

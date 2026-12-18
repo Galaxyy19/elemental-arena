@@ -33,7 +33,7 @@ function controlButton(label) {
   return button;
 }
 
-export function createVersusUI({ enter, leave, stopMotion, playSound }) {
+export function createVersusUI({ debug, enter, leave, stopMotion, playSound }) {
   const screen = document.querySelector('.game-screen');
   const bindings = createVersusBindings(savedKeys());
   const setup = $('versusSetup'), hud = $('versusHud'), overlay = $('versusOverlay');
@@ -44,6 +44,7 @@ export function createVersusUI({ enter, leave, stopMotion, playSound }) {
   let match, capture, previousPhase, previousPaused, cameraNotice = '';
   const keys = new Map();
   const motion = createVersusMotion({
+    debug,
     send: (...args) => match?.setAction(...args),
     clear: source => match?.clearSource(source),
     fault: reason => {
