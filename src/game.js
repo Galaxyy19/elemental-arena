@@ -1,5 +1,6 @@
 import { recordBlend, recordBossImpact, recordCast, recordBuddyAttack, recordChain, recordImpact, recordMoment, recordSpecial } from './presentation.js';
 import { createGameAudio } from './audio.js';
+import { readSoundSettings, saveSoundSettings } from './sound-settings.js';
 import { createCombatStepper } from './frame-clock.js';
 import { BLENDS, BLEND_WAVE, BLEND_COOLDOWN, blendDamage, blendOptions, blendVictims, selectBlend } from './blends.js';
 import { BUDDIES, BUDDY_WAVE, buddyAttackSummary, buddyProfile, buddyTargets, chooseBuddy } from './buddies.js';
@@ -19,6 +20,9 @@ const finishedShots = [];
 const simulation = createCombatStepper();
 const audio = createGameAudio();
 const { tone } = audio;
+// Sound is off until the player turns it on; their choice and volumes are remembered.
+const soundSettings = readSoundSettings();
+audio.setVolume(soundSettings);
 
 function readBest() {
   try {
@@ -33,16 +37,37 @@ $('difficulty').onchange = () => {
   difficulty = $('difficulty').value;
   readBest()
 };
+function showSound() {
+  $('sound').textContent = soundOn ? 'Sound on': 'Sound off';
+  $('sound').setAttribute('aria-pressed', String(soundOn));
+}
+soundOn = soundSettings.on;
+audio.setEnabled(soundOn);
+showSound();
 $('sound').onclick = () => {
   soundOn = !soundOn;
   audio.setEnabled(soundOn);
-  $('sound').textContent = soundOn ? 'Sound on': 'Sound off';
-  $('sound').setAttribute('aria-pressed', String(soundOn));
+  showSound();
+  soundSettings.on = soundOn;
+  saveSoundSettings(soundSettings);
   if (soundOn) tone(440, .12)
 };
+// Volume sliders (0–100). Letting go of Master or Effects plays a sample at the new level.
+for (const [id, key] of [['volumeMaster', 'master'], ['volumeEffects', 'effects'], ['volumeMusic', 'music']]) {
+  const slider = $(id);
+  slider.value = Math.round(soundSettings[key] * 100);
+  slider.oninput = () => {
+    soundSettings[key] = Number(slider.value) / 100;
+    audio.setVolume(soundSettings);
+    saveSoundSettings(soundSettings);
+  };
+  if (key !== 'music') slider.onchange = () => { if (soundOn) audio.spell([chosen], 'impact'); };
+}
 
 function gainCharge(n) {
+  const before = game.charge;
   game.charge = clamp(game.charge+n*game.focus, 0, 100)
+  if (before < 100 && game.charge >= 100) audio.specialReady();
 }
 
 const stage = document.querySelector('.stage');
@@ -231,7 +256,7 @@ function hurt(e, d, kind = chosen, quiet = false) {
   if (e.hp <= 0) {
     g.enemies = g.enemies.filter(x => x !== e);
     recordMoment(g, 'kill', e.x, e.y, e.type);
-    audio.kill(e.type);
+    audio.kill(e.type, { lane: e.lane });
     g.combo++;
     g.bestCombo = Math.max(g.bestCombo ?? 0, g.combo);
     if ([5, 10, 20, 30, 50].includes(g.combo)) audio.combo(g.combo);
@@ -241,7 +266,6 @@ function hurt(e, d, kind = chosen, quiet = false) {
     g.score += 100+Math.min(g.combo-1, 10)*10+(e.type === 'guardian' ? 650: e.type === 'heavy' ? 50: 0);
     gainCharge(8);
     fx(e.x, e.y, E[kind].color, 25);
-    tone(e.type === 'guardian' ? 180: 520, .13)
   }
 }
 
@@ -276,6 +300,7 @@ function interrupt(enemy, delay) {
 
 function moveToLane(next) {
   if (next === game.lane) return;
+  audio.dodge({ from: game.lane, to: next });
   game.lane = next;
   // Changing direction can redirect an existing dodge without refreshing its protection.
   if (game.dodge <= 0) game.dodge = .27;
@@ -300,7 +325,7 @@ function act(a) {
     recordCast(g);
     g.shots.push({ kind: 'player', element: chosen, x: g.x, y: py-32, tx: t.x, ty: t.y, target: t, life: 0, duration: chosen === 'lightning'?.12: .20 });
     fx(g.x, py-32, e.color, 6);
-    audio.spell([chosen], 'cast');
+    audio.spell([chosen], 'cast', { lane: g.lane });
     return
   }
   if (a === 'blend') {
@@ -326,7 +351,7 @@ function act(a) {
     }
     g.shots = g.shots.filter(s => s.kind !== 'enemy');
     fx(g.x, py, e.color, 45);
-    audio.spell([chosen], 'special');
+    audio.spell([chosen], 'special', { lane: g.lane });
     say(`${special.name} unleashed! Incoming attacks cleared.`);
   }
 }
@@ -355,7 +380,7 @@ function castBlend(g) {
   }
   fx(g.x, py, E[blend.elements[0]].color, 20);
   fx(g.x, py, E[blend.elements[1]].color, 20);
-  audio.spell(blend.elements, 'blend');
+  audio.spell(blend.elements, 'blend', { lane: game.lane });
   say(`${blend.name} unleashed!`);
 }
 
@@ -403,7 +428,7 @@ function advanceBuddy(g, dt) {
     if (buddy.slow) enemy.slow = Math.max(enemy.slow, buddy.slow);
     if (buddy.delay) interrupt(enemy, buddy.delay);
   }
-  audio.spell([buddy.element], 'spirit');
+  audio.spell([buddy.element], 'spirit', { lane: primary?.lane });
   say(`${buddy.name} used ${buddy.attack}!`);
 }
 
@@ -418,7 +443,7 @@ function impact(s) {
     const power = g.power * (buddy?.spellPower ?? 1);
     recordImpact(g, element, t.x, t.y);
     hurt(t, E[element].damage * power, element);
-    audio.spell([element], 'impact');
+    audio.spell([element], 'impact', { lane: t.lane });
     // Charge per second, not per hit: fast casters and Quick Casting no longer multiply special uptime.
     gainCharge(5 * E[element].cd * g.haste / .5);
     if (element === 'fire') t.burn = 2.2+g.mastery*.5;
@@ -447,7 +472,7 @@ function impact(s) {
       gainCharge(16);
       float(g.x, py-55, 'PERFECT +75', '#ffe4a4');
       recordMoment(g, 'perfect', g.x, py, chosen);
-      audio.perfect();
+      audio.perfect({ lane: g.lane });
       fx(g.x, py-30, e.color, 18);
       return
     }
@@ -455,6 +480,7 @@ function impact(s) {
     spendShield(g, 15);
     gainCharge(6);
     float(g.x, py-55, 'BLOCK', '#9fe5ff');
+    audio.block({ lane: g.lane });
     fx(g.x, py-30, e.color, 15)
   } else {
     const taken = Math.ceil(d);
@@ -463,7 +489,7 @@ function impact(s) {
     g.hit = .25;
     float(g.x, py-55, '−'+taken, '#ff8797');
     fx(g.x, py-30, '#ff8797', 16);
-    tone(95, .15, 'triangle')
+    audio.hit({ lane: g.lane })
   }
 }
 
@@ -497,6 +523,18 @@ function simulate(dt) {
   }
   const shieldRecovery = 22 * (buddyProfile(g)?.shieldRecovery ?? 1);
   updateShield(g, blocks.size > 0, dt, shieldRecovery);
+  // A broken shield cracks once; low health beats like a heart about once a second.
+  if (g.shieldLock > 0 && !g.shieldBroken) {
+    g.shieldBroken = true;
+    audio.shieldBreak({ lane: g.lane });
+  } else if (g.shieldLock <= 0) g.shieldBroken = false;
+  if (g.hp > 0 && g.hp <= g.maxHp * .25) {
+    g.heartTimer = (g.heartTimer ?? 0) - dt;
+    if (g.heartTimer <= 0) {
+      audio.heartbeat();
+      g.heartTimer = .95;
+    }
+  } else g.heartTimer = 0;
   if (held.size > 0) act('cast');
   if (g.spawnLeft > 0) {
     g.spawnTimer -= dt;
@@ -521,7 +559,7 @@ function simulate(dt) {
       if (event?.move) say(`${BOSS_MOVES[event.move].name} · ${BOSS_MOVES[event.move].cue}`);
       if (event?.shots) {
         g.shots.push(...event.shots);
-        audio.spell([t.move === 'eruption' ? 'earth' : t.move === 'meteor' ? 'fire' : 'lightning'], 'special');
+        audio.spell([t.move === 'eruption' ? 'earth' : t.move === 'meteor' ? 'fire' : 'lightning'], 'special', { lane: event.shots[0]?.lane ?? undefined });
       }
       continue;
     }

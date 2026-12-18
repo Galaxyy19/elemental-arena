@@ -1,4 +1,4 @@
-# Elemental Arena v0.5.13 — Elemental convergence
+# Elemental Arena v0.5.14 — Sound redesign, part 1
 
 A three-lane elemental combat game with optional camera motion controls and interchangeable Three.js and Canvas 2D graphics. Publish the repository root with `index.html`, its stylesheets, `src/`, and `assets/` together. No build step. The existing local high score storage keys are unchanged.
 
@@ -6,13 +6,13 @@ The 3D Colosseum features layered, weathered armor, carved stone archways, and a
 
 ## Choose a mode
 
-The game opens with a 3.7-second cinematic. Fire, Water, Earth and Lightning converge on the golden seal. The impact reveals the Colosseum and sends a shockwave across the floor. Select **Skip intro**, press any key or tap anywhere to go straight to the main menu. Play it again from **Graphics → Replay intro**; with sound on, the replay has its own score. Animations are on at every launch. Only the in-game **Reduced motion** setting in Graphics turns them off, and that choice is saved. If your system asks for less motion, Graphics shows a reminder next to the setting but nothing is switched off for you. With Reduced motion on, **Enable animations** on the main menu restores the animated background and replays the intro.
+The game opens with a 3.7-second cinematic. Fire, Water, Earth and Lightning converge on the golden seal. The impact reveals the Colosseum and sends a shockwave across the floor. Select **Skip intro**, press any key or tap anywhere to go straight to the main menu. Play it again from **Settings → Replay intro**; with sound on, the replay has its own score. Animations are on at every launch. Only the in-game **Reduced motion** setting in Settings turns them off, and that choice is saved. If your system asks for less motion, Settings shows a reminder next to the setting but nothing is switched off for you. With Reduced motion on, **Enable animations** on the main menu restores the animated background and replays the intro.
 
 - **Waves** is the survival run. Choose an element and earn Spirits as you clear waves.
 - **Boss Battle** is a duel with the **Rift Colossus**. Choose an element and difficulty, then spend up to **150 Spirits** on the normal blessings, special ranks, and companion ranks. You can also pick one free blend and one free spirit buddy. **View stats** shows the build, **Reset build** restores the budget, and **Fight boss** starts the duel. **Rematch** reuses the build after the fight, and **Edit build** lets you adjust it.
 - **Versus** is a two-player duel on one screen using a shared camera, keyboard, or touch. Choose elements and confirm independently. Either player can pick any element.
 
-The Rift Colossus powers up at **66%** and **33%** health. The first transformation takes four seconds as the camera drops low and pushes in beneath a molten sun. The second takes just over four seconds as the camera sweeps around the levitating boss under a violet eclipse. Each sky stays through its combat phase. Combat stops during both reveals, incoming attacks clear, and large hits land at the next health threshold. Enable **Reduced motion** in Graphics to keep the camera steady and suppress moving atmospheric effects while retaining the new skies.
+The Rift Colossus powers up at **66%** and **33%** health. The first transformation takes four seconds as the camera drops low and pushes in beneath a molten sun. The second takes just over four seconds as the camera sweeps around the levitating boss under a violet eclipse. Each sky stays through its combat phase. Combat stops during both reveals, incoming attacks clear, and large hits land at the next health threshold. Enable **Reduced motion** in Settings to keep the camera steady and suppress moving atmospheric effects while retaining the new skies.
 
 | Health | Form | New attack |
 |---|---|---|
@@ -48,7 +48,7 @@ Versus, Waves, and Boss Battle use the saved graphics setting and support Classi
 The shared camera is optional and video-only. Pose inference stays on the device. The game stops the camera when you leave Versus, finish a match, or background the page. A brief tracking gap releases both players' camera actions together and requires a neutral stance from both before rearming. An overlap, crossing, or sustained loss pauses the duel for recalibration.
 
 ## Play Waves and Boss Battle on iPhone
-1. Open the HTTPS GitHub Pages site in Safari. Use **Graphics → Auto** for the first match. If the view stutters, try **Low** or **Classic 2D**. The match and controls carry over.
+1. Open the HTTPS GitHub Pages site in Safari. Use **Settings → Auto** for the first match. If the view stutters, try **Low** or **Classic 2D**. The match and controls carry over.
 2. Tap **Motion**, then **Start camera setup**. Allow camera access. The first time, the tracking code, WebAssembly runtime and model download. After permission, a device selector appears if the browser lists several named cameras.
 3. Follow the **camera coach**. It shows five steps:
    - **Get in frame:** a live checklist (shoulders and hips, both hands, room to reach, standing in the middle) with one specific correction at a time, such as "Take a step back so your arms have room to reach out."
@@ -116,17 +116,28 @@ Buy level 2 for **30 Spirits** and level 3 for **60 Spirits**. Each level improv
 | Moonjelly | +30% shield regeneration | **Moon Tide** hits and slows every enemy every 11 seconds. |
 | Thornback | 18% less health damage from enemy attacks | **Runestone Crash** erupts in the target and adjacent lanes and interrupts windups every 12 seconds. |
 
+## Sound
+
+Sound starts off: select the **Sound off** button in the header to turn it on. The game remembers your choice, and on iPhone sound starts with your first tap. **Settings → Sound** has separate **Master**, **Effects** and **Music** volumes, also remembered. Every effect is synthesized in the browser, so there is nothing extra to download.
+
+- **Elements.** Each element has its own voice. Fire whooshes and crackles, Water bloops and splashes, Earth thuds and crunches, and Lightning zaps and snaps. Casts, impacts and specials are distinct sounds, and a blend combines its two elements.
+- **Defence.** Getting hit is the loudest sound in the game. A block is a solid thud, a perfect block rings like a bell, changing lanes whooshes from one side to the other, and a broken shield cracks.
+- **Feedback.** Each enemy type breaks differently when defeated. A chime tells you your special is ready, and a soft heartbeat plays at low health.
+- **Mix.** Sounds come from the left, centre or right with their lane, and vary slightly each time so repeats don't sound robotic. The music dips under hits and specials, and a limiter keeps busy waves from distorting.
+
+Open `sound-lab.html` to hear every sound and compare it with the version before this redesign. See [sound](docs/sound.md) for how the mixer works.
+
 ## Graphics
 
 On laptops and desktops, the arena fills the screen. The meters sit in one slim row, and the combat buttons form a compact dock in the arena's lower corners so the lanes stay clear. Keyboard keys are shown on each button, and fills along the buttons show special charge, shield energy and the blend cooldown.
 
-The interface stays out of the way. The duel shows a slim boss bar named for the Colossus's current form. During a transformation, letterbox bars close in, the meters and buttons step aside, and the new form's name appears in the lower bar. Combat shows no instructions. Turn on **Graphics → Combat tips** to show callouts and wave instructions while you learn. Screen readers always hear them. On phones held upright, the 3D arena gets a taller stage while you fight. See [combat interface](docs/interface.md).
+The interface stays out of the way. The duel shows a slim boss bar named for the Colossus's current form. During a transformation, letterbox bars close in, the meters and buttons step aside, and the new form's name appears in the lower bar. Combat shows no instructions. Turn on **Settings → Combat tips** to show callouts and wave instructions while you learn. Screen readers always hear them. On phones held upright, the 3D arena gets a taller stage while you fight. See [combat interface](docs/interface.md).
 
 Spells light the arena around them: fire glows orange on the stone, water casts cool cyan, earth lands with an emerald and warm-stone wash, and lightning flashes violet and white. Armour reflects the dusk sky, characters keep a soft rim and cast shadows, and each boss phase brings its own light and reflections. Lower settings light fewer spells at once but keep the glow. See [lighting](docs/lighting.md).
 
 The 3D Colosseum features carved stone, tiered walls, heraldic banners, and a moonlit backdrop. Armor details distinguish the four warriors. The Waves enemies are the Rift-touched, Colosseum champions corrupted by the shattered Elemental Core: a hooded Caster with a floating spell focus, a crouched Charger with forearm blades, a boulder-shouldered Heavy with a stone maul, and a haloed Guardian with a glaive. Each has its own entrance, wind-up, follow-through and defeat, timed to the real attack, and deeper waves show more crystal corruption. Classic 2D draws the same four silhouettes. Fire impacts shed embers, Water leaves ripples and falling ice, Earth throws debris, and Lightning branches from the point of impact. Higher graphics settings add secondary detail. Directional chevrons mark threatened lanes during enemy windups.
 
-3D loads by default on WebGL 2-capable browsers. Use **Graphics** to choose Classic 2D, quality, reduced motion, camera shake, and combat tips. A failed download, unavailable WebGL 2, or context loss falls back to 2D during the current match. Select 3D again to retry. Reduced motion keeps combat cues and disables camera shake even if the shake checkbox remains checked.
+3D loads by default on WebGL 2-capable browsers. Use **Settings** to choose Classic 2D, quality, reduced motion, camera shake, and combat tips. A failed download, unavailable WebGL 2, or context loss falls back to 2D during the current match. Select 3D again to retry. Reduced motion keeps combat cues and disables camera shake even if the shake checkbox remains checked.
 
 - **Auto** begins at Medium and adapts the pixel budget and effects to measured animation-frame cadence. With motion active, it uses a smaller buffer to leave more time for pose inference.
 - **Low** uses a smaller render buffer and caps scene updates around 30 FPS on a 60 Hz host loop. Input and simulation continue on the existing loop.
@@ -135,7 +146,7 @@ The 3D Colosseum features carved stone, tiered walls, heraldic banners, and a mo
 - **Ultra** retains High effects and allows up to 3.6 million render pixels and DPR 2. Use it on a desktop GPU with room to spare, especially for high-DPI or television output.
 - **Classic 2D** runs the same combat rules with lower GPU load. Select it if WebGL fails or frame times remain too high during motion play.
 
-Open **Graphics → Performance diagnostics** to inspect FPS, frame times, render resolution, draw calls, camera inference, and the current cinematic. The version in Graphics identifies the running entry module. On browsers that provide the Fullscreen API, use **Graphics → Fullscreen**. [Cross-platform results and device checklist](docs/cross-platform.md)
+Open **Settings → Performance diagnostics** to inspect FPS, frame times, render resolution, draw calls, camera inference, and the current cinematic. The version in Settings identifies the running entry module. On browsers that provide the Fullscreen API, use **Settings → Fullscreen**. [Cross-platform results and device checklist](docs/cross-platform.md)
 
 [Screenshots](docs/screenshots/README.md) · [Renderer architecture and roadmap](docs/architecture.md) · [Dependency and art credits](docs/credits.md)
 
@@ -174,6 +185,7 @@ Switching cameras, enabling or stopping motion during combat, and changing calib
 - Install Python Playwright with `python -m pip install playwright`, then run `python -m playwright install chromium` and `npm run test:browser`. Set `CHROMIUM_EXECUTABLE` to use a system Chromium binary.
 - Run `npm run test:platform` for desktop arena fill and the compact HUD and action dock (seven laptop and desktop sizes), eleven CSS viewport sizes, live resize, fullscreen, zoom emulation, diagnostics, and 3D cinematic pause and recovery. Set `PLATFORM_CAPTURES` for screenshots and `PLATFORM_RECORD` for a Chromium WebM.
 - Run `npm run test:lighting` for light budgets per profile, element colours, quality switching without new shaders, boss phase lighting through pause and replay, renderer switching and context loss, and a long fight with overlapping effects. `npm run bench:lighting` writes a software-WebGL frame-time benchmark to `lighting-bench.json`, and `python3 test_lighting.py --ab <main checkout> low,medium 2` compares against another checkout with interleaved runs.
+- Run `npm run test:sound` for sound off and on through a fight (lane panning, muting), remembered settings that wait for a tap, the volume sliders from 375 px to desktop, and every sound lab button.
 - Run `npm run test:rift` for the opening cinematic (timing, every way to skip, reduced motion, the replay score, layouts) and the Rift enemies (every type and tier through a full lifecycle with no new shaders or geometry, Classic 2D, renderer switching).
 - Run `npm run test:hud` for the cinematic HUD. It covers the boss bar and title cards, the HUD fading out and back during transformations, pausing mid-transformation, contextual meters and button fills, Combat tips, reduced motion, the mirrored Versus HUD, and placement at 11 viewports from 320 × 568 to 3840 × 2160.
 - Run `npm run test:3d` for real WebGL lifecycle, all four elements, replays, mobile layouts and synthetic motion through the 3D renderer. The test uses Chromium software WebGL for reproducibility. Set `THREE_MODULE_PATH` to a local copy of the exact Three.js module to test without downloading the CDN script. Set `ARENA_CAPTURES` to export screenshots.
@@ -190,4 +202,4 @@ Physical iPhone and Nex camera performance, lighting tolerance, and end-to-end g
 
 ## Engine verification
 
-See the [v0.5.12 engine audit](docs/engine-audit.md) for matched captures, measurements, portability risks and hardware checks. If performance is unexpectedly low, open the performance overlay in Graphics. A software WebGL message appears only when the browser reports a known software renderer. Check graphics acceleration and restart the browser if you change it. Close the overlay to dismiss the message. A missing message does not confirm GPU acceleration.
+See the [v0.5.12 engine audit](docs/engine-audit.md) for matched captures, measurements, portability risks and hardware checks. If performance is unexpectedly low, open the performance overlay in Settings. A software WebGL message appears only when the browser reports a known software renderer. Check graphics acceleration and restart the browser if you change it. Close the overlay to dismiss the message. A missing message does not confirm GPU acceleration.

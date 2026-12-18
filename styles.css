@@ -1008,6 +1008,14 @@ canvas {
   padding: .55rem .75rem; border: 1px solid #647186; border-radius: 8px; background: #141e2b;
 }
 .graphics-options select { color: #f5edf0; background: #202a3b; border: 1px solid #647186; border-radius: 5px; padding: .25rem; }
+/* Volume sliders: a full-width row inside the settings panel. */
+.sound-options {
+  flex-basis: 100%; display: flex; flex-wrap: wrap; gap: .35rem 1rem; align-items: center;
+  margin: 0; padding: .35rem .6rem .5rem; border: 1px solid #647186; border-radius: 6px;
+}
+.sound-options legend { padding: 0 .3rem; }
+.sound-options label { display: grid; grid-template-columns: 4.2em 7.5rem; align-items: center; gap: .4rem; }
+.sound-options input { width: 100%; min-height: 28px; margin: 0; accent-color: #e8bd7e; }
 #graphicsStatus { margin: 0; }
 #graphicsStatus:empty { display: none; }
 @media (min-width: 720px) {

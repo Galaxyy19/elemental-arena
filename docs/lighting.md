@@ -95,7 +95,7 @@ Resource counts are from the end of the combat run. Shader programs include five
 
 Every profile stayed under the 10% median target. The light count never exceeded the profile budget, and no shaders were compiled during combat (`combatNewPrograms` 0 at every profile). Textures go from 4 to 8: the glow card texture and three environment maps.
 
-Motion inference was not measured here: the real pose model cannot be downloaded in this environment and the synthetic detector costs nothing. The checks above confirm that camera tracking drops decorative light first and that frame-yield behaviour is unchanged. Inference latency on real devices is in **Graphics → Performance diagnostics** next to the light count.
+Motion inference was not measured here: the real pose model cannot be downloaded in this environment and the synthetic detector costs nothing. The checks above confirm that camera tracking drops decorative light first and that frame-yield behaviour is unchanged. Inference latency on real devices is in **Settings → Performance diagnostics** next to the light count.
 
 ## Tests
 

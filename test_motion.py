@@ -1592,32 +1592,39 @@ def verify_elemental_audio(browser, base):
     page.locator('#sound').click()
     voices = page.evaluate("""async () => {
       const {createGameAudio} = await import('/src/audio.js');
-      const signatures = [];
+      let signature = [];
       const create = AudioContext.prototype.createOscillator;
       AudioContext.prototype.createOscillator = function() {
         const oscillator = create.call(this);
         const start = oscillator.start.bind(oscillator);
-        oscillator.start = (...args) => { signatures.push(oscillator.type); start(...args); };
+        oscillator.start = (...args) => { signature.push(oscillator.type); start(...args); };
         return oscillator;
       };
+      const take = () => { const taken = signature.join(','); signature = []; return taken; };
       try {
         const audio = createGameAudio();
         audio.spell(['fire'], 'cast');
-        if (signatures.length) throw new Error('Sound played while muted');
+        if (take()) throw new Error('Sound played while muted');
         audio.setEnabled(true);
-        for (const element of ['fire', 'water', 'earth', 'lightning']) audio.spell([element], 'cast');
+        const casts = {};
+        for (const element of ['fire', 'water', 'earth', 'lightning']) {
+          audio.spell([element], 'cast');
+          casts[element] = take();
+        }
         audio.spell(['fire', 'water'], 'blend');
+        const blend = take();
         audio.setEnabled(false);
         audio.spell(['lightning'], 'special');
-        return signatures;
+        return { casts, blend, muted: take() };
       } finally {
         AudioContext.prototype.createOscillator = create;
       }
     }""")
-    assert voices == ['sawtooth', 'sine', 'sine', 'triangle', 'square', 'sine',
-                      'sawtooth', 'sine', 'sine'], voices
+    casts = voices['casts']
+    assert all(casts.values()) and len(set(casts.values())) == 4, voices
+    assert 'sawtooth' in casts['fire'] and 'square' in casts['lightning'], voices
+    assert voices['blend'].count('triangle') >= 2 and not voices['muted'], voices
     page.close()
-
 
 def main():
     with serve() as base, sync_playwright() as playwright:

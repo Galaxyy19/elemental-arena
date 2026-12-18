@@ -1,12 +1,12 @@
 import { advanceCombat, duelSound, enterVersus, getGameState, leaveVersus, openingScore, playerActions } from './game.js';
-import { createRendererManager } from './renderer-manager.js?v=0.5.13';
-import { createMotionControls } from './motion.js?v=0.5.13';
-import { playOpening } from './opening.js?v=0.5.13';
+import { createRendererManager } from './renderer-manager.js?v=0.5.14';
+import { createMotionControls } from './motion.js?v=0.5.14';
+import { playOpening } from './opening.js?v=0.5.14';
 import { createVersusUI } from './versus-ui.js';
 import { createFrameClock } from './frame-clock.js';
 import { createPerformanceOverlay } from './performance-overlay.js';
 import { setupFullscreen } from './fullscreen.js';
-import { applyReducedMotion, readGraphicsPreferences, resolveReducedMotion } from './graphics-preferences.js?v=0.5.13';
+import { applyReducedMotion, readGraphicsPreferences, resolveReducedMotion } from './graphics-preferences.js?v=0.5.14';
 
 function startGame() {
   const renderer = createRendererManager({ deferStart: true });
@@ -17,7 +17,7 @@ function startGame() {
   const motion = createMotionControls(playerActions, getGameState, debug);
   const versus = createVersusUI({ debug, enter: enterVersus, leave: leaveVersus, stopMotion: motion.suspend, playSound: duelSound });
 
-  const release = '0.5.13';
+  const release = '0.5.14';
   document.documentElement.dataset.release = release;
   const releaseLabel = document.getElementById('releaseLabel');
   const pageRelease = document.querySelector('meta[name=arena-release]')?.content;

@@ -74,6 +74,7 @@ button:focus-visible, summary:focus-visible, select:focus-visible {
   border-color: var(--line);
   color: var(--ink);
 }
+.sound-options { border-color: var(--line); }
 .graphics-options select, .mode select {
   color: var(--ink);
   background: #171b1d;
