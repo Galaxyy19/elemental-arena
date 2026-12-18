@@ -10,7 +10,7 @@ export function buildColossusForms(T, { mesh, geo, material, flat }, { upper, he
   const obsidian = build(), voidArmor = build();
   const basalt = material(0x251f28, { lit: { rim: 0x3a2a40 } });
   const gold = material(0xb07030, { metalness: .42, roughness: .48, lit: { rim: 0x6a3a28 } });
-  const magma = flat(0xffb453);
+  const magma = flat(0xffb453, { vertexColors: true });
   const violet = material(0x453379, { metalness: .25, roughness: .5, lit: { rim: 0x5a3aa0 } });
   const light = flat(0xc5aeff);
   const silver = flat(0xf6ebff);
@@ -23,6 +23,9 @@ export function buildColossusForms(T, { mesh, geo, material, flat }, { upper, he
   mesh(obsidian[1], geo.gem, magma, 0, .10, .428, .205, .065, .035);
   for (const side of [-1, 1]) {
     const arm = obsidian[(side + 1) / 2 + 2];
+    // Forged cheek ridges and narrow vents below the furnace slit.
+    mesh(obsidian[1], geo.gem, gold, side * .19, -.04, .39, .046, .158, .039).rotation.z = -side * .48;
+    mesh(obsidian[1], geo.gem, magma, side * .057, -.06, .43, .018, .093, .028);
     mesh(obsidian[1], geo.wedge, magma, side * .26, .60, .01, .105, .56, .12).rotation.z = -side * .30;
     mesh(obsidian[0], geo.gem, magma, side * .34, .44, .474, .046, .31, .06).rotation.z = side * .52;
     mesh(arm, geo.stone, basalt, side * .27, .12, 0, .54, .36, .43);
@@ -37,6 +40,11 @@ export function buildColossusForms(T, { mesh, geo, material, flat }, { upper, he
   voidArmor[0].add(halo);
   mesh(halo, geo.ring, light, 0, 0, 0, .88, .84, 1.6);
   mesh(halo, geo.ring, violet, 0, 0, -.09, 1.03, .98, 1.3);
+  for (let i = 0; i < 12; i++) {
+    const a = i * Math.PI / 6;
+    mesh(halo, geo.gem, light, Math.sin(a) * .89, Math.cos(a) * .85, .01,
+      .028, i % 3 ? .066 : .155, .039).rotation.z = -a;
+  }
   mesh(voidArmor[0], geo.gem, silver, 0, .49, .43, .14, .28, .08);
   mesh(voidArmor[1], geo.gem, violet, 0, .015, .26, .33, .35, .24);
   mesh(voidArmor[1], geo.gem, silver, 0, .071, .48, .20, .095, .043);

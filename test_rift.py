@@ -2,7 +2,7 @@
 
     npm run test:rift
 
-Opening: the full run lasts about 8 s with no WebGL until it ends; any key, a tap,
+Opening: the full run lasts 3.7 s with no WebGL until it ends; any key, a tap,
 Escape and Skip end it at once (Tab does not); Reduced motion shows a still title card;
 Replay intro plays the score only with sound on; the title card fits phones to 4K.
 Enemies (seeded, hand-stepped frames from test_lighting): every type, tier, wind-up,
@@ -39,7 +39,7 @@ def opening_closed(page):
 
 
 def opening(browser, base):
-    # A full, untouched run: about 8 s, every scene present, no WebGL until the menu.
+    # A full, untouched run: 3.7 s, every scene present, no WebGL until the menu.
     page, errors = browser_page(browser, prefs={'mode': '2d'}, init="""
       window.openingTimes = []; window.webglDuringOpening = 0;
       new MutationObserver(records => {
@@ -52,27 +52,27 @@ def opening(browser, base):
       };""")
     page.goto(base)
     expect(page.locator('#opening')).to_be_visible()
-    assert page.evaluate("getComputedStyle(document.querySelector('#opening')).getPropertyValue('--opening-duration')") == '7700ms'
+    assert page.evaluate("getComputedStyle(document.querySelector('#opening')).getPropertyValue('--opening-duration')") == '3700ms'
     for part in OPENING_PARTS:
         expect(page.locator(part)).to_be_attached()
     for asset in ('assets/opening-colosseum.webp',):
         assert page.evaluate(f"fetch('{asset}').then(r => r.ok && r.headers.get('content-type').includes('image'))"), asset
     expect(page.locator('#skipOpening')).to_be_focused()
+    assert page.locator('.seal-orbits path').count() == 4
     page.wait_for_function("Number(getComputedStyle(document.querySelector('.opening-tagline')).opacity) > .96", timeout=15000)
     expect(page.locator('#opening')).to_be_hidden(timeout=4000)
     elapsed = page.evaluate('openingTimes[1] - openingTimes[0]')
-    assert 7100 <= elapsed <= 9500, elapsed
+    assert 3500 <= elapsed <= 4400, elapsed
     assert page.evaluate('window.webglDuringOpening') == 0
     expect(page.locator('#wavesMode')).to_be_focused()
     assert not errors, errors
     page.close()
 
     # Every way out is immediate; Tab only moves focus.
-    for how in ('key', 'tab', 'click', 'escape', 'skip'):
-        page, errors = browser_page(browser, prefs={'mode': '2d'})
+    for how in ('key', 'tab', 'click', 'tap', 'escape', 'skip'):
+        page, errors = browser_page(browser, prefs={'mode': '2d'}, touch=how == 'tap')
         page.goto(base)
         expect(page.locator('#opening')).to_be_visible()
-        page.wait_for_timeout(900)
         if how == 'tab':
             page.keyboard.press('Tab')
             page.wait_for_timeout(200)
@@ -82,6 +82,8 @@ def opening(browser, base):
             page.keyboard.press('a')
         elif how == 'click':
             page.mouse.click(300, 300)
+        elif how == 'tap':
+            page.touchscreen.tap(300, 300)
         elif how == 'escape':
             page.keyboard.press('Escape')
         else:
@@ -95,7 +97,7 @@ def opening(browser, base):
     page.goto(base)
     expect(page.locator('#opening')).to_have_attribute('data-reduced', '')
     page.wait_for_timeout(300)
-    assert page.evaluate("getComputedStyle(document.querySelector('#opening')).getPropertyValue('--opening-duration')") == '4200ms'
+    assert page.evaluate("getComputedStyle(document.querySelector('#opening')).getPropertyValue('--opening-duration')") == '2600ms'
     assert page.evaluate("document.getAnimations().filter(a => a.effect?.target?.closest?.('#opening')).length") == 0
     expect(page.locator('#openingTitle')).to_be_visible()
     expect(page.locator('.opening-tagline')).to_be_visible()
@@ -136,12 +138,13 @@ def opening(browser, base):
 
     # The title card fits from small phones to 4K.
     for size, touch in (((375, 667), True), ((390, 844), True), ((844, 390), True), ((1366, 768), False),
-                        ((2560, 1080), False), ((3840, 2160), False)):
+                        ((1920, 1080), False), ((2560, 1440), False), ((2560, 1080), False), ((3840, 2160), False)):
         page, errors = browser_page(browser, size=size, prefs={'mode': '2d'}, touch=touch)
-        page.clock.install()
+        page.clock.install(time=1700000000000)
+        page.clock.pause_at(1700000001000)
         page.goto(base)
         page.clock.run_for(120)
-        page.evaluate("() => { for (const a of document.getAnimations()) { a.pause(); a.currentTime = 7000; } }")
+        page.evaluate("() => { for (const a of document.getAnimations()) { a.pause(); a.currentTime = 3200; } }")
         page.wait_for_timeout(100)
         boxes = page.evaluate("""() => Object.fromEntries(['#openingTitle', '.opening-tagline', '#skipOpening'].map(s => {
           const r = document.querySelector(s).getBoundingClientRect(); return [s, [r.left, r.top, r.right, r.bottom]]; }))""")
@@ -156,19 +159,23 @@ def opening(browser, base):
         slam = page.evaluate("""() => {
           const at = ms => { for (const a of document.getAnimations()) a.currentTime = ms; };
           const box = s => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, r.width]; };
-          at(4500); const falling = box('#openingTitle');
-          at(7700 * .6218); const landed = box('#openingTitle');
+          at(1100); const separated = [...document.querySelectorAll('.opening-elements i')].map(el => el.getBoundingClientRect().left);
+          at(1517); const collision = [...document.querySelectorAll('.opening-elements i')].map(el => el.getBoundingClientRect().left);
+          at(1720); const falling = box('#openingTitle');
+          at(3700 * .55); const landed = box('#openingTitle');
           const plate = document.querySelector('.opening-plate').getBoundingClientRect();
           const ring = box('.opening-plate > i');
-          at(7000); const rest = box('#openingTitle');
-          return { falling, landed, rest, ring, rune: [plate.left + plate.width * .5, plate.top + plate.height * .679] };
+          at(3200); const rest = box('#openingTitle');
+          return { separated, collision, falling, landed, rest, ring, rune: [plate.left + plate.width * .5, plate.top + plate.height * .679] };
         }""")
+        assert max(slam['separated']) - min(slam['separated']) > min(width, height, 800) * .55
+        assert max(slam['collision']) - min(slam['collision']) <= 2
         assert all(abs(a - b) <= 2 for a, b in zip(slam['landed'], slam['rest'])), ('title lands where it rests', size, slam)
         assert slam['falling'][2] > slam['rest'][2] * 1.5, ('title falls from larger', size, slam)
         assert all(abs(a - b) <= 2 for a, b in zip(slam['ring'][:2], slam['rune'])), ('shockwave on the floor rune', size, slam)
         assert not errors, errors
         page.close()
-    print('Chromium: 8 s opening with no WebGL, skip by key/tap/Escape/button, reduced still card, '
+    print('Chromium: 3.7 s opening with no WebGL, skip by key/tap/Escape/button, reduced still card, '
           'replay score with sound on only, and title layout and the title slam from 375 px to 4K passed.', flush=True)
 
 
@@ -302,10 +309,52 @@ def rig_transforms(browser, base):
     print(f'Rift transforms matched full composition with {result} rigid parts cached.', flush=True)
 
 
+def floor_glints(browser, base):
+    """The full batch must start in colour, stay bounded and restore after a tier switch."""
+    with L.context(browser, 'high') as ctx:
+        page = ctx.new_page()
+        page.goto(base)
+        counts = page.evaluate("""async () => {
+          const {THREE_URL} = await import('/src/renderer-manager.js');
+          const [T, {createArt}, {buildColosseum}] = await Promise.all([
+            import(THREE_URL), import('/src/three/art.js'), import('/src/three/colosseum.js')
+          ]);
+          const art = createArt(T), scene = new T.Scene();
+          scene.background = new T.Color();
+          try {
+            const arena = buildColosseum(T, art, scene, () => {});
+            const motes = scene.getObjectByName('arena-motes');
+            const colors = motes.instanceColor;
+            const sample = (tier, reduced = false) => {
+              arena.animate(.75, tier, reduced);
+              if (colors !== motes.instanceColor || motes.count > colors.count) throw Error('mote pool');
+              return motes.count;
+            };
+            const high = sample(2);
+            const first = colors.array.slice();
+            const hues = new Set();
+            for (let i = high - 4; i < high; i++) {
+              const color = new T.Color();
+              motes.getColorAt(i, color);
+              hues.add(color.getHex());
+            }
+            const version = colors.version;
+            sample(2);
+            if (hues.size !== 4 || version !== colors.version) throw Error('glint colours or redundant upload');
+            const medium = sample(1), low = sample(0), reduced = sample(2, true), restored = sample(2);
+            if (!first.every((c, i) => c === colors.array[i])) throw Error('glint colour restoration');
+            return [high, medium, low, reduced, restored];
+          } finally { art.dispose(); }
+        }""")
+        high, medium, low, reduced, restored = counts
+        assert high == restored and high > medium > low > reduced == 0, counts
+    print('Floor glints retained all four colours on first draw and tier changes.', flush=True)
+
+
 def main():
     with serve() as base, sync_playwright() as p:
         browser = p.chromium.launch(executable_path=os.environ.get('CHROMIUM_EXECUTABLE') or None, args=L.GL_ARGS)
-        for check in (rig_transforms, opening, enemies, classic_and_switching):
+        for check in (rig_transforms, floor_glints, opening, enemies, classic_and_switching):
             check(browser, base)
         browser.close()
     print('Opening and Rift enemy checks passed. Software WebGL; see docs/opening-and-enemies.md for device checks.', flush=True)

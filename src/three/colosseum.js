@@ -48,7 +48,7 @@ export function buildColosseum(T, art, scene, onBackdropReady) {
   const slate = material(0xffffff, { map: stoneMap, roughness: .78, lit: { boost: 2.4, diffuse: true } });
   const stone = [0x525963, 0x50575d, 0x626269, 0x66606a, 0x575761];
   const dark = material(0x172434);
-  const gold = flat(0xbb9864);
+  const gold = flat(0xceaa73);
   const lane = flat(0x72bbbf, { transparent: true, opacity: .56, depthWrite: false });
   const fire = material(0x9a3618, { emissive: 0xdf4010, emissiveIntensity: .65 });
   const water = material(0x0a435e, { emissive: 0x075071, emissiveIntensity: .57, metalness: .34, roughness: .3, lit: {} });
@@ -74,7 +74,7 @@ export function buildColosseum(T, art, scene, onBackdropReady) {
     place(geo.ring, mat, 0, y, 0, radius, radius, .30, -Math.PI / 2);
   }
 
-  const sky = mesh(scene, own(new T.PlaneGeometry(1, 1)), flat(0xffffff, {
+  const sky = mesh(scene, geo.sky, flat(0xffffff, {
     map: skyTexture(T, own, onBackdropReady), transparent: true, depthWrite: false, fog: false, toneMapped: false
   }), 0, 15.7, -55, 222, 89, 1);
   sky.renderOrder = -10;
@@ -113,6 +113,22 @@ export function buildColosseum(T, art, scene, onBackdropReady) {
   ring(6.7, bronze, .04);
   ring(2.8, bronze, .042);
   ring(2.59, lane, .05);
+
+  // An engraved astrolabe divides the broad brass band into four sectors.
+  // Reuse the existing gold gem batch. These stay below danger marks.
+  for (let i = 0; i < 64; i++) {
+    const angle = i * TAU / 64;
+    const major = i % 8 === 0;
+    const [x, z] = polar(major ? 6.29 : 6.41, angle);
+    place(geo.gem, gold, x, .047, z, major ? .105 : .035, .009, major ? .32 : .115, 0, angle);
+    if (i % 4 === 0) {
+      for (const side of [-1, 1]) {
+        const a = angle + side * .026;
+        const [u, v] = polar(6.92, a);
+        place(geo.gem, gold, u, .047, v, .031, .009, .205, 0, a + side * .69);
+      }
+    }
+  }
 
   // Offset slate blocks keep the painted rings and lane marks legible.
   for (let row = -6; row <= 6; row++) {
@@ -192,8 +208,11 @@ export function buildColosseum(T, art, scene, onBackdropReady) {
     place(geo.panel, basalt, x, .00, z, 2.04, .64, 1.86, 0, a);
     place(geo.cap, cutEdge, x, .39, z, 1.37, .40, 1.37, 0, a);
     place(pillar, limestone, x, .47 + 2.29 * h, z, 1, h, 1, 0, a);
-    for (const y of [.65, .82, 4.63 * h, 4.92 * h]) {
+    for (const y of [.65, 4.92 * h]) {
       place(geo.cap, foundation, x, y, z, 1.1, .13, 1.1, 0, a);
+    }
+    for (const y of [.82, 4.63 * h]) {
+      place(geo.cap, bronze, x, y, z, 1.1, .13, 1.1, 0, a);
     }
     const top = .73 + 4.58 * h;
     place(geo.panel, cutEdge, x, top, z, 1.5, .34, 1.45, 0, a);
@@ -214,13 +233,21 @@ export function buildColosseum(T, art, scene, onBackdropReady) {
       const [xx, zz] = polar(16.36, a + (TAU - .30) / 14);
       const mx = (xx + x) / 2, mz = (zz + z) / 2;
       const dx = xx - x, dz = zz - z;
+      const yaw = -Math.atan2(dz, dx);
+      // A keystone and two suspended pendants pick out each arch at dusk.
+      place(geo.gem, gold, mx, 6.36, mz, .16, .37, .16, 0, yaw);
+      for (const side of [-1, 1]) {
+        const k = side * .22;
+        place(geo.gem, gold, mx + dx * k, 6.08, mz + dz * k, .026, .5, .026, 0, yaw);
+        place(geo.gem, gold, mx + dx * k, 5.6, mz + dz * k, .065, .16, .065, 0, yaw);
+      }
       for (let j = 1; j < 16; j++) {
         const q = (j / 16 - .5) * Math.PI;
         const k = Math.sin(q) / 2;
         place(voussoir, j % 4 ? limestone : cutEdge, mx + dx * k, 4.84 + Math.cos(q) * 2.15,
-          mz + dz * k, .73, j === 8 ? .91 : .74, .98, 0, -Math.atan2(dz, dx), -q * .78);
+          mz + dz * k, .73, j === 8 ? .91 : .74, .98, 0, yaw, -q * .78);
         place(geo.panel, bronze, (mx + dx * k) * .966, 4.63 + Math.cos(q) * 2.15,
-          (mz + dz * k) * .966, .57, .073, .12, 0, -Math.atan2(dz, dx), -q * .78);
+          (mz + dz * k) * .966, .57, .073, .12, 0, yaw, -q * .78);
       }
       place(geo.gem, bronze, mx, 7.10, mz, .35, .67, .38);
     }
@@ -341,8 +368,12 @@ export function buildColosseum(T, art, scene, onBackdropReady) {
     }
   }
   const moteMat = flat(0xffffff, { transparent: true, opacity: .67, depthWrite: false });
-  const motes = own(new T.InstancedMesh(geo.gem, moteMat, drift.length));
-  drift.forEach((entry, i) => motes.setColorAt(i, color.setHex(entry.color)));
+  const motes = own(new T.InstancedMesh(geo.gem, moteMat, drift.length + 16));
+  motes.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  motes.name = 'arena-motes';
+  // Keep the shader variant stable even when starting with Reduced motion.
+  motes.instanceColor = new T.InstancedBufferAttribute(new Float32Array(motes.count * 3), 3);
+  motes.count = 0;
   motes.frustumCulled = false;
   scene.add(motes);
   const flows = own(new T.InstancedMesh(geo.gem, flat(0xffffff, {
@@ -380,17 +411,35 @@ export function buildColosseum(T, art, scene, onBackdropReady) {
         rock.rotation.y = t * .29 + phase;
       }
       const count = reduced ? 0 : Math.floor(drift.length * [0.32, .64, 1][quality]);
-      motes.count = count;
+      // Four brief glints follow the engraved circle. Static colour slots
+      // follow each tier's drift prefix, so update them only on tier changes.
+      const glints = reduced || !quality ? 0 : quality === 1 ? 8 : 16;
+      if (motes.count !== count + glints) {
+        for (let i = 0; i < count; i++) motes.setColorAt(i, color.setHex(drift[i].color));
+        for (let i = 0; i < glints; i++) motes.setColorAt(count + i, color.setHex(elements[i % 4].accent));
+        motes.instanceColor.needsUpdate = true;
+      }
+      motes.count = count + glints;
       for (let i = 0; i < count; i++) {
         const p = drift[i], a = p.a + t * .042;
         transform.position.set((p.x ?? 0) + Math.sin(a) * p.r, .28 + ((t * .6 + p.phase) % 2.25), (p.z ?? 0) + Math.cos(a) * p.r);
         transform.rotation.set(t * .8, a, 0);
-        const size = .027 + (i % 3) * .015;
+        const life = (transform.position.y - .28) / 2.25;
+        const size = (.027 + (i % 3) * .015) * Math.min(1, life * 6, (1 - life) * 4);
         transform.scale.set(size, size * 2.6, size);
         transform.updateMatrix();
         motes.setMatrixAt(i, transform.matrix);
       }
-      motes.instanceMatrix.needsUpdate = count > 0;
+      for (let i = 0; i < glints; i++) {
+        const band = i >> 2;
+        const a = i % 4 * TAU / 4 + t * .26 - band * .046;
+        transform.position.set(Math.sin(a) * 6.7, .057, Math.cos(a) * 6.7);
+        transform.rotation.set(0, a, 0);
+        transform.scale.set(.22 - band * .045, .012, .047 - band * .008);
+        transform.updateMatrix();
+        motes.setMatrixAt(count + i, transform.matrix);
+      }
+      motes.instanceMatrix.needsUpdate = motes.count > 0;
       flows.count = reduced ? 0 : quality === 0 ? 24 : 36;
       for (let i = 0; i < flows.count; i++) {
         const start = i < 18 ? 0 : Math.PI / 2;
