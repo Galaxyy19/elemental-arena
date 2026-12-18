@@ -681,6 +681,10 @@ export function createMotionControls(actions, getGameState, debug) {
       // detector callback. Expire held input before consuming a late sample.
       if (baseline && received - lastSeen >= 1200) missingPose(received);
       if (baseline && cost >= MAX_SAMPLE_GAP_MS) {
+        // Include rejected work in the developer latency display. Never pass
+        // its stale skeleton to either gesture recognition or the overlay.
+        debug?.sample?.(time, cost, mirror.checked, video.videoWidth / video.videoHeight,
+          [{ hint: 'Slow camera frame' }]);
         missingPose(received, 'Slow camera frame');
         return;
       }

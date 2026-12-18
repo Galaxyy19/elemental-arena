@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { replay } from './fixtures/motion-replay.js';
 import { dualPose, random } from './fixtures/dual-poses.js';
-import { features, createCalibration, calibrationSample, classify } from '../src/gestures.js';
+import { features, createCalibration, calibrationSample, classify, createGestureTracker } from '../src/gestures.js';
 import { createDualTracking } from '../src/dual-tracking.js';
 
 for (const fps of [15,24,30,60]) {
@@ -22,6 +22,33 @@ for (const fps of [15,24,30,60]) {
         assert.equal(list[Math.ceil(18 * fps / 1000)].accepted, action);
       }
       for (const frame of frames('jitter')) if (frame.kind === 'edge') assert.equal(frame.accepted,'cast');
+    }
+  });
+
+  test('slow and fast arm raises accept a cast only after intentional extension at ' + fps + ' Hz', () => {
+    for (const duration of [90, 850]) {
+      for (const aspect of [9/16, 4/3, 16/9]) {
+        const tracker = createGestureTracker();
+        const start = dualPose(.5), end = dualPose(.5, 'cast');
+        const baseline = calibrationSample(features(start, aspect, false));
+        tracker.reset(true);
+        let first;
+        for (let i = 0; i <= Math.ceil((duration + 200) * fps / 1000); i++) {
+          const t = i * 1000 / fps;
+          const progress = Math.min(1, t / duration);
+          const pose = dualPose(.5);
+          for (const j of [13,15]) for (const axis of ['x','y']) {
+            pose[j][axis] += progress * (end[j][axis] - start[j][axis]);
+          }
+          const gesture = classify(features(pose, aspect, false), baseline, 50, tracker.active, false);
+          const accepted = tracker.observe(gesture, t);
+          if (!accepted || accepted === 'neutral') continue;
+          assert.equal(accepted, 'cast');
+          assert.ok(progress > .5);
+          first ??= t;
+        }
+        assert.ok(first <= duration + 2 * 1000 / fps);
+      }
     }
   });
 

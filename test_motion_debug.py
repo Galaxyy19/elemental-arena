@@ -40,6 +40,28 @@ def main():
         page.locator('#start').click()
         wait_game(page, 'state === "play"')
         page.wait_for_timeout(500)
+        # Advance the test clock once inside detectForVideo. No busy wait.
+        page.evaluate("""() => {
+          const now = performance.now.bind(performance);
+          const cast = makePose('cast');
+          const label = document.querySelector('#motionStripAction');
+          new MutationObserver((_, observer) => {
+            if (label.textContent === 'Slow camera frame') {
+              window.rejectedLateFrame = true;
+              observer.disconnect();
+            }
+          }).observe(label, {childList:true, subtree:true, characterData:true});
+          Object.defineProperty(window, 'pose', { configurable:true, get() {
+            performance.now = () => now() + 240;
+            Object.defineProperty(window, 'pose', {writable:true, configurable:true, value:cast});
+            return cast;
+          }});
+        }""")
+        page.wait_for_function('window.rejectedLateFrame', timeout=5000)
+        page.wait_for_timeout(350)
+        assert page.evaluate('inspectGame().game.charge === 0')
+        set_pose(page, 'neutral')
+        page.wait_for_timeout(450)
         set_pose(page, 'cast')
         wait_game(page, 'game.charge > 0')
         page.evaluate("cameraTrack.dispatchEvent(new Event('mute'))")
