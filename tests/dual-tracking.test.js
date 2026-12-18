@@ -419,3 +419,51 @@ test('wrists brought together at the chest shield; hands resting low do not', ()
   h.feed([shieldVariant(.25, 'belly'), dualPose(.75)], 12);
   assert.equal(shielding(), false);
 });
+
+test('deliberate shield release cancels grace before the next unclear frame', () => {
+  const match = startMatch(), h = harness(match);
+  h.calibrate();
+  h.tracker.setFighting(true);
+  h.feed(pair('block'), 4);
+  h.frame(pair('neutral'));
+  h.frame([shieldVariant(.25,'apart'), shieldVariant(.75,'apart')]);
+  for (const p of match.state.players) assert.equal(p.input.held.shield.size, 0);
+});
+
+test('a hidden wrist does not excuse the visible elbow entering the other player zone', () => {
+  const h = harness();
+  h.calibrate();
+  h.tracker.setFighting(true);
+  const pose = shieldVariant(.25,'hidden');
+  pose[14].x = .6;
+  h.feed([pose, dualPose(.75,'cast')], 7);
+  assert.equal(h.tracker.ready, false);
+  assert.deepEqual(h.events, []);
+});
+
+test('one-player practice expires one calibrated side at the combat gap and resets pending samples', () => {
+  const h = harness();
+  h.tracker.setIndependent(true);
+  h.feed([dualPose(.25)],60);
+  h.tracker.setFighting(true);
+  h.feed(pair('cast','neutral'),8);
+  assert.ok(h.tracker.readyFor(0));
+  h.tracker.tick(h.time + DUAL_TIMING.gap);
+  assert.equal(h.tracker.readyFor(0),false);
+  assert.equal(h.tracker.status[1].progress,0);
+  h.feed([dualPose(.25)],8);
+  h.tracker.setFighting(false);
+  h.tracker.setFighting(true);
+  h.events.length = 0;
+  h.feed([dualPose(.25,'cast')],8);
+  assert.deepEqual(h.events, []);
+});
+
+test('fractional video timestamps do not delay a 100 ms two-player cast by an extra frame', () => {
+  const h = harness();
+  h.calibrate();
+  h.tracker.setFighting(true);
+  h.frame(pair('cast'));
+  h.frame(pair('cast'), DUAL_TIMING.castDwell - 1e-10);
+  assert.deepEqual(h.events, [['p1','cast'],['p2','cast']]);
+});

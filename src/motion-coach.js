@@ -2,7 +2,7 @@
 // Pure functions of pose landmarks and `features()` output, so it runs without the DOM
 // or MediaPipe and is tested with synthetic frames. Nothing here dispatches game actions.
 import { clamp } from './shared.js';
-import { visible } from './gestures.js';
+import { visible, calibrationSample } from './gestures.js';
 
 export const COACH_STORAGE_KEY = 'elementalArenaMotionCoach';
 
@@ -69,7 +69,7 @@ export function stanceTip(body) {
   if (!body) return 'Stand where the camera can see your shoulders and hips.';
   if (!body.l || !body.r) return 'Keep both elbows and wrists in view.';
   if (Math.abs(body.lean) >= .3) return 'Stand up straight and face the camera.';
-  if (Math.min(body.l.wr.y, body.r.wr.y) <= body.sc.y + body.torso * .15) return 'Let both arms hang relaxed by your sides.';
+  if (!calibrationSample(body)) return 'Let both arms hang relaxed by your sides.';
   return 'Great. Hold still for a moment.';
 }
 

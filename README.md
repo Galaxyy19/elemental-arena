@@ -74,6 +74,8 @@ Open **Motion → Training room** to practice forward thrusts, horizontal and up
 
 Experimental gestures are isolated from combat. Lite remains the default, with Full and Heavy available for comparison in the Training Room. See the [Motion Engine architecture, benchmark, and playtest limitations](docs/motion-engine.md).
 
+For developers, add `?motionDebug=1` to inspect both camera adapters locally, or run `node replay-motion.js` for synthetic gesture checks without a camera. See the [motion reliability review and testing guide](docs/motion-reliability.md).
+
 ## Spirit Shop
 
 In Waves, earn **3 Spirits per clear**, plus **1** for each Caster or Charger, **2** for a Heavy, and **7** for a Guardian. Tap the **Spirits** counter to pause and open the shop. The shop also appears after even waves and guardians. Skills are grouped by elemental power, basic spells, and survival. Compare current and next values, check rank progress, and see exactly how many more Spirits a locked purchase needs. Use **View stats** to check health, spell damage, and run totals. Buy multiple upgrades or leave and save your balance. Spirits and purchases reset each run.

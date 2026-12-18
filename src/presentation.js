@@ -109,6 +109,8 @@ export function recordCast(game) {
   casts.set(game, game.time);
 }
 
+export const lastCastTime = game => casts.get(game);
+
 export function castPose(game) {
   const time = casts.get(game);
   if (time === undefined) return 0;

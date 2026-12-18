@@ -10,8 +10,12 @@ import { applyReducedMotion, readGraphicsPreferences, resolveReducedMotion } fro
 
 function startGame() {
   const renderer = createRendererManager({ deferStart: true });
-  const motion = createMotionControls(playerActions, getGameState);
-  const versus = createVersusUI({ enter: enterVersus, leave: leaveVersus, stopMotion: motion.suspend, playSound: duelSound });
+  const debug = new URLSearchParams(location.search).get('motionDebug') === '1' ? {} : null;
+  if (debug) import('./motion-debug.js').then(({ createMotionDebug }) => {
+    Object.assign(debug, createMotionDebug());
+  }).catch(() => console.warn('Optional motion diagnostics unavailable.'));
+  const motion = createMotionControls(playerActions, getGameState, debug);
+  const versus = createVersusUI({ debug, enter: enterVersus, leave: leaveVersus, stopMotion: motion.suspend, playSound: duelSound });
 
   const release = '0.5.12';
   document.documentElement.dataset.release = release;
@@ -63,6 +67,7 @@ function startGame() {
       if (replayButton.hidden !== hideReplay) replayButton.hidden = hideReplay;
       renderer.render(time, snapshot, cameraActive);
       diagnostics.frame(time, snapshot);
+      debug?.frame?.(time, snapshot);
     } catch (error) {
       if (!reported) console.error('Frame failed', error);
       reported = true;
