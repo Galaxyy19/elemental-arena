@@ -4,22 +4,24 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#111415">
-<title>Elemental Arena | Shared-Camera Versus / v0.5.12</title>
-<meta name="arena-release" content="0.5.12">
-<link rel="stylesheet" href="./styles.css?v=0.5.12">
-<link rel="stylesheet" href="./interface.css?v=0.5.12">
-<link rel="stylesheet" href="./opening.css?v=0.5.12">
-<link rel="stylesheet" href="./versus.css?v=0.5.12">
-<link rel="stylesheet" href="./coach.css?v=0.5.12">
-<link rel="stylesheet" href="./desktop.css?v=0.5.12">
-<link rel="stylesheet" href="./hud.css?v=0.5.12">
+<title>Elemental Arena | Shared-Camera Versus / v0.5.13</title>
+<meta name="arena-release" content="0.5.13">
+<link rel="stylesheet" href="./styles.css?v=0.5.13">
+<link rel="stylesheet" href="./interface.css?v=0.5.13">
+<link rel="preload" href="./assets/opening-colosseum.webp" as="image">
+<link rel="stylesheet" href="./opening.css?v=0.5.13">
+<link rel="stylesheet" href="./versus.css?v=0.5.13">
+<link rel="stylesheet" href="./coach.css?v=0.5.13">
+<link rel="stylesheet" href="./desktop.css?v=0.5.13">
+<link rel="stylesheet" href="./hud.css?v=0.5.13">
 <link rel="preload" href="./assets/fonts/cinzel-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
 </head>
 <body>
 <dialog id="opening" aria-labelledby="openingTitle">
 <div class="opening-scene" aria-hidden="true">
 <div class="opening-sky"><div class="opening-plate"><i></i><i></i><i></i></div></div>
-<div class="opening-washes"><i></i><i></i><i></i><i></i></div>
+<div class="opening-washes"></div>
+<div class="opening-aether"></div>
 <svg class="opening-seal" viewBox="-100 -100 200 200">
 <circle class="seal-line" r="93" pathLength="1"></circle>
 <circle class="seal-line faint" r="86" pathLength="1"></circle>
@@ -27,13 +29,20 @@
 <path class="seal-line" pathLength="1" d="M0 -62 L62 0 L0 62 L-62 0 Z"></path>
 <path class="seal-line" pathLength="1" d="M-44 -44 L44 -44 L44 44 L-44 44 Z"></path>
 <circle class="seal-line" r="30" pathLength="1"></circle>
-<path class="seal-line bright" pathLength="1" d="M0 -22 L19 12 L-19 12 Z M0 -8 L0 12"></path>
+<path class="seal-line bright" pathLength="1" d="M0 -25 18 0 0 25 -18 0Z M0 -18 12 0 0 18 -12 0Z"></path>
+<g class="seal-orbits">
+<path pathLength="1" d="M-119 -16 C-102 -87 -9 -113 0 -79 S-65 -32 0 0"></path>
+<path pathLength="1" d="M16 -119 Q58 -110 66 -80 L85 -78 78 -58 95 -43 83 -31 79 0 61 14 49 6 40 22 17 12 0 0"></path>
+<path pathLength="1" d="M119 16 92 60 48 88 0 79 20 51 23 28 0 0"></path>
+<path pathLength="1" d="M-16 119 C-70 117 -110 49 -79 0 C-50 -39 -25 44 0 0"></path>
+</g>
 <g class="seal-beams"><path d="M0 -79 L0 -32"></path><path d="M79 0 L32 0"></path><path d="M0 79 L0 32"></path><path d="M-79 0 L-32 0"></path></g>
 <g class="seal-pedestals"><circle cx="-79" cy="0" r="5.5"></circle><circle cx="0" cy="-79" r="5.5"></circle><circle cx="0" cy="79" r="5.5"></circle><circle cx="79" cy="0" r="5.5"></circle></g>
 </svg>
 <div class="opening-motes"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
 <div class="opening-elements"><i class="fire"><b></b></i><i class="water"><b></b></i><i class="earth"><b></b></i><i class="lightning"><b></b></i></div>
 <div class="opening-core"></div>
+<div class="opening-horizon"></div>
 <div class="opening-flare"></div>
 <div class="opening-burst"></div>
 <div class="opening-sparks"><i style="--x:-25.2vmin;--y:2.8vmin"></i><i style="--x:-24.0vmin;--y:-0.7vmin"></i><i style="--x:-29.7vmin;--y:-3.9vmin"></i><i style="--x:-31.6vmin;--y:-6.4vmin"></i><i style="--x:-27.1vmin;--y:-9.2vmin"></i><i style="--x:-17.4vmin;--y:-9.2vmin"></i><i style="--x:-20.6vmin;--y:-19.0vmin"></i><i style="--x:-10.0vmin;--y:-13.7vmin"></i><i style="--x:-3.5vmin;--y:-23.3vmin"></i><i style="--x:3.6vmin;--y:-16.6vmin"></i><i style="--x:8.9vmin;--y:-11.6vmin"></i><i style="--x:15.7vmin;--y:-13.0vmin"></i><i style="--x:15.3vmin;--y:-10.6vmin"></i><i style="--x:31.6vmin;--y:-13.7vmin"></i><i style="--x:31.1vmin;--y:-9.1vmin"></i><i style="--x:30.1vmin;--y:-3.5vmin"></i><i style="--x:23.8vmin;--y:-0.3vmin"></i><i style="--x:26.9vmin;--y:1.4vmin"></i></div>
@@ -71,7 +80,7 @@
 <label><input id="showPerformance" type="checkbox"> Performance diagnostics</label>
 <button type="button" id="fullscreen" hidden>Fullscreen</button>
 <button type="button" id="replayOpening">Replay intro</button>
-<span id="releaseLabel">v0.5.12</span>
+<span id="releaseLabel">v0.5.13</span>
 <p id="graphicsStatus" role="status"></p>
 </div>
 </details>
@@ -483,7 +492,7 @@
 <span>Best (this difficulty): <strong id="best">0</strong> · Keyboard / touch / camera</span>
 </div>
 </main>
-<script type="module" src="./src/main.js?v=0.5.12">
+<script type="module" src="./src/main.js?v=0.5.13">
 </script>
 </body>
 </html>

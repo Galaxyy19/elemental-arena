@@ -64,15 +64,17 @@ def opening(browser, base):
             continue
         with context(browser, size, seeded=False) as ctx:
             page = ctx.new_page()
-            page.clock.install()
+            page.clock.install(time=1700000000000)
+            page.clock.pause_at(1700000001000)
             page.goto(base)
             page.clock.run_for(120)
             duration = page.evaluate("parseFloat(getComputedStyle(document.querySelector('#opening')).getPropertyValue('--opening-duration'))")
-            for fraction in (.08, .22, .38, .55, .72, .86):
+            for fraction in (.08, .22, .38, .42, .55, .72, .86):
                 at = duration * fraction
                 page.evaluate("""at => { for (const animation of document.getAnimations()) {
                     animation.pause(); animation.currentTime = at; } }""", at)
                 page.wait_for_timeout(120)
+                assert page.locator('#opening').is_visible()
                 page.screenshot(path=f'{out}/opening-{size}-{round(fraction * 100):02d}.jpg', type='jpeg', quality=88)
                 print('shot', f'opening-{size}-{round(fraction * 100):02d}', round(at), flush=True)
 
