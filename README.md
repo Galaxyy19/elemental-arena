@@ -1,12 +1,12 @@
-# Elemental Arena v0.5.12 — A shorter opening
+# Elemental Arena v0.5.13 — Elemental convergence
 
 A three-lane elemental combat game with optional camera motion controls and interchangeable Three.js and Canvas 2D graphics. Publish the repository root with `index.html`, its stylesheets, `src/`, and `assets/` together. No build step. The existing local high score storage keys are unchanged.
 
-The 3D Colosseum features layered, weathered armor, carved stone archways, and a painted mountain backdrop. Take a closer look at the four warriors on the element selection screen.
+The 3D Colosseum features layered, weathered armor, carved stone archways, and a painted mountain backdrop. Look for moving glints on the engraved floor, a pulse in enemy cores as attacks wind up, and faceted special attacks. See the [visual comparisons and performance checks](docs/visual-polish.md).
 
 ## Choose a mode
 
-The game opens with a 7.7-second cinematic. The four elements gather around the Elemental Core, its burst reveals the Colosseum, and the title slams down onto the arena with a shockwave across the floor. Select **Skip intro**, press any key or tap anywhere to go straight to the main menu. Play it again from **Graphics → Replay intro**; with sound on, the replay has its own score. Animations are on at every launch. Only the in-game **Reduced motion** setting in Graphics turns them off, and that choice is saved. If your system asks for less motion, Graphics shows a reminder next to the setting but nothing is switched off for you. With Reduced motion on, **Enable animations** on the main menu restores the animated background and replays the intro.
+The game opens with a 3.7-second cinematic. Fire, Water, Earth and Lightning converge on the golden seal. The impact reveals the Colosseum and sends a shockwave across the floor. Select **Skip intro**, press any key or tap anywhere to go straight to the main menu. Play it again from **Graphics → Replay intro**; with sound on, the replay has its own score. Animations are on at every launch. Only the in-game **Reduced motion** setting in Graphics turns them off, and that choice is saved. If your system asks for less motion, Graphics shows a reminder next to the setting but nothing is switched off for you. With Reduced motion on, **Enable animations** on the main menu restores the animated background and replays the intro.
 
 - **Waves** is the survival run. Choose an element and earn Spirits as you clear waves.
 - **Boss Battle** is a duel with the **Rift Colossus**. Choose an element and difficulty, then spend up to **150 Spirits** on the normal blessings, special ranks, and companion ranks. You can also pick one free blend and one free spirit buddy. **View stats** shows the build, **Reset build** restores the budget, and **Fight boss** starts the duel. **Rematch** reuses the build after the fight, and **Edit build** lets you adjust it.
@@ -156,7 +156,7 @@ Camera is opt-in, video only. The game has no frame upload or recording code. It
 Run `python -m http.server 8000` from the project root and visit `http://localhost:8000`. GitHub Pages uses HTTPS for camera access. The game uses native browser modules and has no bundling step.
 
 - `src/game.js` owns run state, game rules, the HUD, and keyboard/touch bindings.
-- `src/opening.js` runs the opening cinematic (`opening.css`; see [opening and enemies](docs/opening-and-enemies.md)). `render_opening_assets.py` re-renders its two images from the 3D scene. `src/shop-display.js` previews upgrades with the same rules used to apply purchases.
+- `src/opening.js` runs the opening cinematic (`opening.css`; see [opening and enemies](docs/opening-and-enemies.md)). `render_opening_assets.py` re-renders the arena image from the 3D scene. `src/shop-display.js` previews upgrades with the same rules used to apply purchases.
 - `src/render.js` implements the Canvas 2D renderer. `src/renderer-manager.js` selects the renderer and handles lifecycle. `src/three/` owns procedural scenery, rigs, GPU resources, and effects.
 - `src/motion.js` manages the camera and detector, draws the skeleton, and translates gesture commands into player actions. `src/gestures.js` contains landmark geometry, calibration, and gesture timing without a camera or DOM dependency.
 - Versus uses the separate shared-camera adapter in `src/versus-motion.js`. Its device-independent tracker in `src/dual-tracking.js` assigns poses to calibrated preview zones and isolates motion input from keyboard and touch.
@@ -190,4 +190,4 @@ Physical iPhone and Nex camera performance, lighting tolerance, and end-to-end g
 
 ## Engine verification
 
-See the [v0.5.12 engine audit](docs/engine-audit.md) for matched captures, measurements, portability risks and hardware checks. If performance is unexpectedly low, open the performance overlay in Graphics. A software WebGL message appears only when the browser reports a known software renderer. Check graphics acceleration and restart the browser if you change it. Close the overlay to dismiss the message. A missing message does not confirm GPU acceleration.
+See the [v0.5.13 engine audit](docs/engine-audit.md) for matched captures, measurements, portability risks and hardware checks. If performance is unexpectedly low, open the performance overlay in Graphics. A software WebGL message appears only when the browser reports a known software renderer. Check graphics acceleration and restart the browser if you change it. Close the overlay to dismiss the message. A missing message does not confirm GPU acceleration.
