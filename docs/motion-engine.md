@@ -4,6 +4,8 @@ Open **Motion → Training room → Enable camera**. Face the camera with should
 
 Training interrupts the match and releases motion shielding. The experimental engine emits training feedback only. It has no combat action callback. Existing camera poses, lane tracking, inputs, and gameplay continue through their existing paths outside training. Leaving training with Full or Heavy loaded stops the stream and releases that model. Re-enable the camera to return to Lite for combat.
 
+See the [combat motion audit](motion-reliability.md) for the entry and release thresholds, calibration stability, two-player recovery, opt-in overlay, repeatable benchmarks and physical test plan.
+
 ## Implementation
 
 - `motion.js` owns the local camera session, watchdog, fresh-frame scheduling, calibration and recovery for existing controls, and combat dispatch. `motion-models.js` pins MediaPipe Tasks Vision 0.10.21 and the float16 revision 1 Lite, Full and Heavy variants on the CPU delegate. Variant changes close the old graph, and a late result from a cancelled or timed-out load is closed.
