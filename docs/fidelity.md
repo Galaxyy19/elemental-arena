@@ -145,3 +145,97 @@ compared with 18 on the baseline. The final revision fades secondary glow
 cards as the special lights the world and reuses the sky plane and existing
 box geometry for light cards and boss cracks. This also addresses a measured
 37-geometry high-water mark against the 36-geometry Waves regression limit.
+
+The follow-up used the same High resolution and scene settings with
+`--waves-only --against ../fidelity-base --width 640 --frames 16 --restarts 2`.
+Both checkouts ran in the same browser with alternating four-frame blocks.
+There are 32 measured samples per row per build. The second run isolates
+Waves without first priming the boss scenes. The two runs have different
+warm-up histories, so compare columns within a row.
+
+| Final High test | Median ms, baseline → pass | Mean ms | p95 ms | Draw calls | Triangles |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Occupied lanes | 188.8 → 188.1 | 189.2 → 195.4 | 219.4 → 291.4 | 141 → 141 | 53,793 → 51,837 |
+| Simultaneous burst | 228.3 → 233.4 | 234.6 → 237.5 | 291.5 → 284.5 | 162–164 → 162–164 | 69,501–74,703 → 67,661–72,895 |
+
+The burst used 18–19 cards on both builds. Its median cost was 2.2% higher.
+The lane median was almost unchanged, but the slower tail is worth checking
+on hardware. At this sample size the nearest-rank p95 is the second slowest
+frame. The results do not establish a frame-rate increase. The clearest
+savings are the roughly 1,800–2,000 fewer submitted triangles in these
+scenes while retaining the same Waves draw-call count.
+
+In the final Waves-only comparison the warmed renderer held 35 geometries
+and 8 textures on both builds. Cumulative program creations were 45 → 46.
+The JS heap sampled after the second burst was 14.7 → 14.8 MiB without
+forced GC. The separate accelerated simulation covered 1,800 seconds,
+16 matches and 73 shop visits, with collected heap moving from 1.97 to
+2.62 MiB. Neither measurement establishes long-term GPU memory stability.
+
+## Browser and lifecycle findings
+
+- WebKit could shrink the Classic canvas container to 4 × 2 CSS pixels on
+  desktop. Giving the grid item a definite height restores sizing. The boss
+  meter now centers in layout so a running rise animation cannot reuse an
+  old horizontal translation after rotation. Chromium and Playwright WebKit
+  passed the 11-size DPR 2 layout, shop, diagnostics and resize suite from
+  320 × 568 to 3840 × 2160. WebKit ran Classic. Chromium also exercised 3D
+  resize during a paused transformation, tier changes and tab recovery.
+- A WebGL context can be lost before the browser dispatches the corresponding
+  event. The render loop now checks for loss before touching scene resources.
+  The event handler owns fallback to Classic and a manual retry gets a fresh
+  canvas. The regression test forces a scheduled render inside that gap.
+- Synthetic camera input exercises the browser adapters. No webcam, trained
+  model latency, physical iPhone, iPad, Mac, Edge or dedicated GPU was tested.
+  Verify Safari memory pressure, thermal behavior, camera contention and
+  hardware timer support on devices. The WebGL timing path is optional.
+
+## Verification
+
+- Node passed 143 of 143 tests. The site still loads ES modules directly
+  from its static root. No build, new library or asset download is required.
+- Browser, Versus, shared-camera, platform, HUD and sound suites passed.
+  This includes synthetic camera interruptions, keyboard, touch, shop,
+  companions, elemental loadouts, local scores and mid-match renderer changes.
+  Shared-camera and platform checks ran in both Chromium and Playwright WebKit.
+- `python test_fidelity.py` passed 12 starts with the four final evolutions,
+  an all-preset cycle, settings persistence, rotation, diagnostics, forced
+  context loss and manual retry. All three four-start groups finished at
+  8 textures, 35 geometries and 46 cumulative program creations. No shader
+  errors or warnings were observed by that check.
+- In a separate forced-loss probe the restored canvas reported submitted
+  draws while SwiftShader held the next animation frame for 8.6 seconds.
+  The new quality was saved immediately and applied on that first frame.
+  The 3D integration check now requires the restored frame before timing
+  quality changes. The HUD test drains pending GPU work before sampling
+  CSS transitions. Neither synchronization step runs in the shipped game.
+- All 3D scenarios passed across split runs. The full invocation reached
+  the blend check after passing four loadouts, replay resource counts,
+  renderer switching, context loss, quality switching and mobile layouts.
+  A direct blend fixture edit could leave the button disabled until the
+  first animation frame. After synchronizing the fixture with that frame,
+  the remaining scenario group passed all six blends, three companions,
+  both boss awakenings, reduced motion, replay, synthetic calibration,
+  dodge, cast, block, tracking recovery and buddy upgrades. The combined
+  command was not rerun end to end after this test-only change.
+- The full lighting suite exceeded its 205-second software rendering
+  budget. The isolated resource checks passed partial initialization,
+  shader warm-up rollback, instance uploads and disposal during warm-up.
+  The full Rift run measured 4,559 ms for its 3,500–4,400 ms intro assertion
+  under load. The isolated intro test passed with the 3.7-second timeline,
+  immediate skipping, replay, reduced motion, sound and layout checks.
+  Matrix parity passed with 306 rigid parts cached, including reused limbs.
+  First-frame and quality-switch floor glint checks passed.
+- The isolated Classic roster and mid-wave renderer switching check passed.
+  The long 3D Rift enemy lifecycle loop and full lighting soak remain
+  unverified. Run both entire suites on accelerated Chromium before release.
+- In the isolated lighting priority scenario, tight batches of SwiftShader
+  submissions starved the live synthetic camera on **both** e03ac9f and the
+  branch. Both traces showed a successful cast followed by a tracking-loss
+  pause with 0.517 seconds of the special remaining. A new video timestamp
+  alone did not prevent a later queue stall. The test now waits for a new
+  video frame, drains each submitted draw and checks play stays active
+  throughout. With that synchronization the original assertions passed.
+  Tracking dropped decorative light and retained combat light. This verifies
+  lighting priority under controlled input. A long stall can still trigger
+  the intended safety pause. Test sustained real camera use on hardware.
