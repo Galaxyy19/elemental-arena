@@ -71,6 +71,7 @@ export function createEffects(T, scene, art) {
   }
   // Local Versus: a team-coloured ward disc in front of each guarding fighter.
   const wards = pool(geo.disc, glowMat, 4);
+  const rays = pool(geo.gem, vivid, 48);
   const hits = pool(geo.gem, vivid, 90);
   const hitFlames = pool(geo.wedge, vivid, 40);
   const auraMotes = pool(geo.gem, afterglow, 18);
@@ -854,8 +855,25 @@ export function createEffects(T, scene, art) {
     });
   }
 
+  function starburst(x, y, z, age, tint, quality, index) {
+    // Short hot needles lead longer, falling elemental splinters. The
+    // centre stays open, leaving the target and wind-up readable.
+    const count = 4 + quality * 2;
+    for (let i = 0; i < count; i++) {
+      const hot = i % 2 === 0;
+      const life = age / (hot ? .17 : .31);
+      if (life >= 1) continue;
+      const a = index + i * 2.4 + .46;
+      const d = .21 + (1 - (1 - life) ** 2) * (hot ? 1.38 : .96);
+      const w = .046 * (1 - life);
+      add(rays, x + Math.sin(a) * d, y + Math.cos(a) * d - life * life * .37,
+        z + .12 + life * .43, w, (hot ? .38 : .24) * (1 - life), w,
+        hot ? 0xfff7d8 : tint, 0, 0, -a + life * .38);
+    }
+  }
+
   // Element-specific hit reactions on enemies.
-  function spellImpacts(game, quality, reduced) {
+  function spellImpacts(game, quality, reduced, impactRays) {
     const t = game.time;
     recentImpacts(game).forEach((hit, index) => {
       const age = t - hit.time;
@@ -866,6 +884,9 @@ export function createEffects(T, scene, art) {
       const scale = hit.chained ? 1 : 1.7;
       const n = reduced ? 3 : [5, 7, 9][quality];
       const detail = quality > 0 && !reduced && !hit.chained;
+      if (impactRays && !reduced && !hit.chained && age < .31) {
+        starburst(x, y, z, age, tint, quality, index);
+      }
       if (detail && (hit.element === 'earth' || hit.element === 'lightning')) {
         // Brief forked fractures anchored to the actual impact, under warnings.
         for (let i = 0; i < 5; i++) {
@@ -1067,7 +1088,7 @@ export function createEffects(T, scene, art) {
 
   // Local Versus: lane warnings, element projectiles, guards, statuses and team rings.
   const duelTrail = { p1: [], p2: [] };
-  function duelDraw(match, quality, reduced) {
+  function duelDraw(match, quality, reduced, impactRays) {
     const t = match.time;
     for (const shot of match.shots) {
       const p = Math.min(1, shot.life / shot.duration);
@@ -1147,6 +1168,7 @@ export function createEffects(T, scene, art) {
       }
       if (player.hit > 0) {
         const p = 1 - player.hit / .23;
+        if (impactRays && !reduced) starburst(x, 1.3, z, p * .31, 0xff8a7a, quality, 0);
         for (let i = 0; i < (reduced ? 3 : 7); i++) {
           const a = i / 7 * Math.PI * 2;
           add(sparks, x + Math.cos(a) * p * 1.2, 1.3 + Math.sin(a) * p * 1, z, .09, .09, .09, i % 2 ? 0xffffff : 0xff8a7a);
@@ -1167,7 +1189,9 @@ export function createEffects(T, scene, art) {
     }
   }
 
-  function sync(game, chosen, quality, reduced, finale, shatter, bossZ, duel) {
+  let instances = 0;
+  function sync(game, chosen, quality, reduced, finale, shatter, bossZ, duel, impactRays = true) {
+    instances = 0;
     for (const pool of pools) pool.count = 0;
     for (const { batch } of groups) batch.count = 0;
     seals.begin();
@@ -1188,7 +1212,7 @@ export function createEffects(T, scene, art) {
       aura(game, chosen, reduced);
       hero(game, chosen, reduced ? 0 : quality, reduced);
       momentBursts(game, reduced ? 0 : quality, reduced);
-      spellImpacts(game, reduced ? 0 : quality, reduced);
+      spellImpacts(game, reduced ? 0 : quality, reduced, impactRays);
       spawnPortals(game, reduced ? 0 : quality, reduced);
       if (!reduced && quality > 0) heroAura(game, chosen, quality);
       specialVisual(game, quality, reduced);
@@ -1204,7 +1228,7 @@ export function createEffects(T, scene, art) {
           worldZ(fx.y), size, size * 1.5, size, fx.color, time * 5 + i);
       }
     }
-    if (duel) duelDraw(duel, quality, reduced);
+    if (duel) duelDraw(duel, quality, reduced, impactRays);
     if (finale >= 0) finaleDraw(finale, shatter, bossZ, quality, reduced);
     bolts.visible = segments > 0;
     lightning.setDrawRange(0, segments * 2);
@@ -1213,10 +1237,11 @@ export function createEffects(T, scene, art) {
     for (const { batch } of groups) {
       batch.visible = batch.count > 0;
       if (!batch.count) continue;
+      instances += batch.count;
       upload(batch.instanceMatrix, batch.count);
       upload(batch.instanceColor, batch.count);
     }
   }
 
-  return { sync };
+  return { sync, get instances() { return instances; } };
 }

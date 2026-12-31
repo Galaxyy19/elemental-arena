@@ -70,8 +70,11 @@ export function buildColosseum(T, art, scene, onBackdropReady) {
     transform.updateMatrix();
     materials.get(mat).push({ matrix: transform.matrix.clone(), tint });
   }
+  // Painted lines need only the top face. Match the outline of the cast
+  // bronze mouldings without their back faces or a second transparent layer.
+  const inlay = own(new T.RingGeometry(.973, 1.027, 72));
   function ring(radius, mat, y) {
-    place(geo.ring, mat, 0, y, 0, radius, radius, .30, -Math.PI / 2);
+    place(mat === gold || mat === lane ? inlay : geo.ring, mat, 0, y, 0, radius, radius, .30, -Math.PI / 2);
   }
 
   const sky = mesh(scene, geo.plane, flat(0xffffff, {
@@ -131,13 +134,18 @@ export function buildColosseum(T, art, scene, onBackdropReady) {
   }
 
   // Offset slate blocks keep the painted rings and lane marks legible.
+  // Bake a cool occlusion gradient under the outer parapet. The warm stone
+  // through the centre frames the combatants at no additional fragment cost.
+  const floorShade = new T.Color(), penumbra = new T.Color(0x252a40);
   for (let row = -6; row <= 6; row++) {
     for (let col = -6; col <= 6; col++) {
       const x = col * 1.83 + (row % 2 ? .52 : 0), z = row * 1.83;
-      if (Math.hypot(x, z) > 11.05) continue;
+      const radius = Math.hypot(x, z);
+      if (radius > 11.05) continue;
       const tint = Math.abs(row * 17 + col * 11 + row * col) % stone.length;
       const width = 1.77 - .027 * (tint % 3);
-      place(geo.panel, slate, x, .006, z, width, .045, 1.755, 0, tint * Math.PI / 2 + .008 * (tint - 2), 0, stone[tint]);
+      floorShade.setHex(stone[tint]).multiplyScalar(1.14).lerp(penumbra, .69 * (radius / 11.05) ** 3);
+      place(geo.panel, slate, x, .006, z, width, .045, 1.755, 0, tint * Math.PI / 2 + .008 * (tint - 2), 0, floorShade.getHex());
     }
   }
   for (let i = 0; i < 72; i++) {
@@ -159,7 +167,7 @@ export function buildColosseum(T, art, scene, onBackdropReady) {
       }
     }
     for (const z of [-4.8, 5.5]) {
-      place(geo.ring, lane, x, .055, z, .82, .82, .38, -Math.PI / 2);
+      place(inlay, lane, x, .055, z, .82, .82, .38, -Math.PI / 2);
       for (const side of [-1, 1]) {
         laneMark(x + side * .17, .062, z - .06, .05, .44, side * .68);
       }
@@ -313,7 +321,13 @@ export function buildColosseum(T, art, scene, onBackdropReady) {
     place(geo.cap, foundation, x, .21, z, 1.46, .34, 1.46);
     place(geo.cap, bronze, x, .49, z, 1.28, .29, 1.28);
     place(geo.cap, element.pool, x, .65, z, .89, .17, .89);
-    place(geo.gem, element.jewel, x, .97, z, .24, .51, .24, .19, index);
+    // A split crown around each elemental well. Offset the two lower shards
+    // to expose the facets of the taller, inward-leaning central crystal.
+    place(geo.gem, element.jewel, x, 1.07, z, .21, .59, .22, .12, index, Math.sign(x) * .14);
+    for (const side of [-1, 1]) {
+      place(geo.gem, element.jewel, x + side * .28, .94, z + .1, .102, .344, .13, .25, index, -side * .56);
+      place(geo.gem, gold, x + side * .41, .78, z + .18, .081, .23, .104, .14, index, -side * .82);
+    }
     for (let i = 0; i < 5; i++) {
       const a = i * TAU / 5;
       place(geo.stone, element.rock, x + Math.sin(a) * .43, .70, z + Math.cos(a) * .43, .19, .25, .18, .17, a);
@@ -402,6 +416,7 @@ export function buildColosseum(T, art, scene, onBackdropReady) {
 
   return {
     torches,
+    get particles() { return motes.count + flows.count; },
     backdrop: sky.material.map.image,
     animate(t, quality, reduced, excitement = 0, night = 0) {
       crowd.animate(t, quality, reduced, excitement);
@@ -447,7 +462,11 @@ export function buildColosseum(T, art, scene, onBackdropReady) {
         transform.updateMatrix();
         motes.setMatrixAt(count + i, transform.matrix);
       }
-      motes.instanceMatrix.needsUpdate = motes.count > 0;
+      if (motes.count) {
+        motes.instanceMatrix.clearUpdateRanges();
+        motes.instanceMatrix.addUpdateRange(0, motes.count * 16);
+        motes.instanceMatrix.needsUpdate = true;
+      }
       flows.count = reduced ? 0 : quality === 0 ? 24 : 36;
       for (let i = 0; i < flows.count; i++) {
         const start = i < 18 ? 0 : Math.PI / 2;

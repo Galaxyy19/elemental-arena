@@ -11,11 +11,15 @@ export const GRAPHICS_PROFILES = Object.freeze({
 const AUTO = ['low', 'medium', 'high'];
 const WINDOW_MS = 1500;
 
-export function createAdaptiveQuality() {
+export function createAdaptiveQuality({ cores, memoryGB, maxTextureSize } = {}) {
+  // Only start conservatively on positive signals. Safari often omits memoryGB.
+  const constrained = cores <= 2 || memoryGB <= 2 || maxTextureSize <= 4096;
+  let trimmed;
   let level, scale, mean, previous, start, intervals, slowWindows, fastWindows;
 
   function reset() {
-    level = 1;
+    level = constrained ? 0 : 1;
+    trimmed = false;
     scale = 1;
     mean = 0;
     previous = start = undefined;
@@ -41,11 +45,14 @@ export function createAdaptiveQuality() {
     slowWindows = mean > (level === 0 || tracking ? 36 : 23) ? slowWindows + 1 : 0;
     fastWindows = mean < 18.5 ? fastWindows + 1 : 0;
 
+    // Trim the stands, drifting motes and decorative lights before combat detail.
+    if (slowWindows) trimmed = true;
     if (slowWindows >= 2 || sample > 48) {
       if (!tracking && level > 0) level--;
       else scale = Math.max(.55, scale * .82);
       slowWindows = fastWindows = 0;
     } else if (fastWindows >= 4) {
+      trimmed = false;
       if (scale < 1) scale = Math.min(1, scale + .12);
       else if (!tracking && level < 2) level++;
       fastWindows = slowWindows = 0;
@@ -55,6 +62,7 @@ export function createAdaptiveQuality() {
   return {
     observe, reset,
     profile(tracking) { return tracking ? 'low' : AUTO[level]; },
+    get trimmed() { return trimmed || scale < 1; },
     get scale() { return scale; },
     get interval() { return mean; }
   };

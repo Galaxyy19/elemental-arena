@@ -12,6 +12,7 @@ import { createEffects } from './effects.js';
 import { createSpecialWorld } from './special-world.js';
 import { frameCamera } from './camera-rig.js';
 import { createAdaptiveQuality, GRAPHICS_PROFILES } from '../graphics-quality.js';
+import { createGpuTimer } from './gpu-timer.js';
 import { createLighting } from './lighting.js';
 import { forgetRift, riftDefeat, riftPose, riftTier, trackRift } from '../rift-motion.js';
 import { poseRift, RIFT_TYPES, setRiftTier } from './rift-enemies.js';
@@ -114,12 +115,21 @@ export function createThreeRenderer(T, canvas, labels) {
   if (!gl) throw new Error('WebGL 2 unavailable');
 
   const renderer = new T.WebGLRenderer({ canvas, context: gl, antialias: false });
+  const timer = createGpuTimer(gl);
+  const diagnostics = canvas.ownerDocument?.getElementById('showPerformance');
+  function stopTiming() {
+    timer.reset();
+    delete canvas.dataset?.gpuMs;
+  }
+  diagnostics?.addEventListener('change', stopTiming);
   let art, observer, overlay, duel, removeResize, lighting;
   function dispose() {
     observer?.disconnect();
     removeResize?.();
     overlay?.dispose();
     duel?.dispose();
+    diagnostics?.removeEventListener('change', stopTiming);
+    stopTiming();
     lighting?.dispose();
     art?.dispose();
     renderer.dispose();
@@ -197,7 +207,9 @@ export function createThreeRenderer(T, canvas, labels) {
     let duelMatch, duelResult, duelResultAt = 0, duelExcitement = 0, lastDuelRender;
     let previousGame, previousState, previousChoice, previousSettings, endTime = 0, previewStart = 0;
     let previousLane = 1, dodgeSide = 0;
-    const adaptive = createAdaptiveQuality();
+    const adaptive = createAdaptiveQuality({ cores: navigator.hardwareConcurrency,
+      memoryGB: navigator.deviceMemory, maxTextureSize: renderer.capabilities.maxTextureSize });
+    let sceneryTier, atmosphere;
     let resize = true, tier = -1, profile, requestedQuality, width = 0, height = 0;
     let aspect = 2, scale = 1, nextRender = 0, trackingBudget = false, lastDpr;
     let lastRender = -Infinity, metricsAt, metricsFrames = 0, measured = 0, yieldToTracking = false;
@@ -268,6 +280,7 @@ export function createThreeRenderer(T, canvas, labels) {
           // from the gameplay state (rift-motion.js).
           trackRift(actor.rift, enemy, t);
           riftPose(actor.rift, enemy, t, motion, actor.pose);
+          actor.pose.damage = enemy.hp <= enemy.max * .25 ? 2 : enemy.hp <= enemy.max * .5 ? 1 : 0;
           setRiftTier(actor, riftTier(game.wave));
           actor.baseZ = worldZ(enemy.y) + charge;
           actor.root.position.set(worldX(enemy.x), .045, actor.baseZ);
@@ -283,6 +296,8 @@ export function createThreeRenderer(T, canvas, labels) {
           const shift = game.bossAwakening;
           const time = t + (game.bossSceneTime ?? 0) + (shift?.elapsed ?? 0);
           showColossusForm(actor, phase, time, motion);
+          actor.reactor.rotation.z = motion ? time * (.38 + phase * .17) + wind * 1.5 : 0;
+          actor.reactor.scale.setScalar(1 + wind * .25 + enemy.flash * .64);
           actor.crown.rotation.y = motion ? time * (shift ? 3.4 : .89) : .2;
           actor.crown.position.y = .61 + (motion ? Math.sin(time * 3.4) * .055 : 0) + wind * .18;
           if (motion && phase === 3) actor.body.position.y += .18 + Math.sin(time * 2.4) * .065;
@@ -408,17 +423,17 @@ export function createThreeRenderer(T, canvas, labels) {
       // The stands roar for a round win and murmur during a close fight.
       const target = match.result ? 1 : match.phase === 'fight' ? .12 : 0;
       duelExcitement += (target - duelExcitement) * Math.min(1, step * 4);
-      arena.animate(settings.reduced ? 0 : match.time, tier, settings.reduced, duelExcitement, 0);
+      arena.animate(settings.reduced ? 0 : match.time, sceneryTier, settings.reduced, duelExcitement, 0);
       hemi.intensity = 1.52;
       key.intensity = 2.68;
       const roots = duel.sync(match, seconds, settings, pose, duelResultAt);
       rigs.begin();
       for (const root of roots) rigs.add(root);
       rigs.end();
-      effects.sync(null, null, tier, settings.reduced, -1, 0, 0, match);
+      effects.sync(null, null, tier, settings.reduced, -1, 0, 0, match, settings.impactRays);
       const cameraMode = frameCamera(camera, aspect, { versus: match }, settings);
       if (canvas.dataset.camera !== cameraMode) canvas.dataset.camera = cameraMode;
-      lighting.update({ game: null, duel: match, profile, reduced: settings.reduced, tracking: prioritizeTracking,
+      lighting.update({ game: null, duel: match, profile, reduced: settings.reduced, tracking: prioritizeTracking, atmosphere,
         scale, finale: -1, bossZ: 0, time: seconds, night: 0, world: null }, camera, lights);
       overlay.sync({ state: 'versus' }, camera);
       duel.labels(match, camera, width, height, settings.reduced);
@@ -427,7 +442,12 @@ export function createThreeRenderer(T, canvas, labels) {
 
     function submit(time, workStarted, prioritizeTracking) {
       const started = performance.now();
-      renderer.render(scene, camera);
+      const timing = diagnostics?.checked && timer.begin(time);
+      try {
+        renderer.render(scene, camera);
+      } finally {
+        if (timing) timer.end();
+      }
       const finished = performance.now();
       const cpu = finished - started;
       // Let pose inference and browser input run before another expensive submission.
@@ -448,6 +468,8 @@ export function createThreeRenderer(T, canvas, labels) {
         canvas.dataset.geometries = renderer.info.memory.geometries;
         canvas.dataset.textures = renderer.info.memory.textures;
         canvas.dataset.submitMs = measured.toFixed(1);
+        canvas.dataset.particles = effects.instances + arena.particles;
+        if (diagnostics?.checked) canvas.dataset.gpuMs = timer.ms?.toFixed(2) ?? '';
         canvas.dataset.programs = renderer.info.programs?.length ?? 0;
         const light = lighting.stats;
         canvas.dataset.lights = `${light.active}/${light.budget}`;
@@ -490,6 +512,8 @@ export function createThreeRenderer(T, canvas, labels) {
         canvas.dataset.tier = profile;
         resize = true;
       }
+      sceneryTier = automatic && adaptive.trimmed ? 0 : tier;
+      atmosphere = settings.atmosphere !== false && !(automatic && adaptive.trimmed);
       if (snapshot.versus) {
         renderDuel(time, seconds, snapshot.versus, settings, prioritizeTracking);
         return;
@@ -542,7 +566,7 @@ export function createThreeRenderer(T, canvas, labels) {
           tier, settings.reduced, lastBossZ);
       } else bossWorld.update(null);
       excitement += (crowdTarget(snapshot.game, snapshot.state) - excitement) * Math.min(1, step * 4);
-      arena.animate(settings.reduced ? 0 : activeTime, tier, settings.reduced, excitement, night);
+      arena.animate(settings.reduced ? 0 : activeTime, sceneryTier, settings.reduced, excitement, night);
       syncPlayer(seconds, snapshot, settings);
       syncEnemies(snapshot.game, !settings.reduced, snapshot.game?.won ? seconds - endTime : 0);
       rigs.begin();
@@ -550,11 +574,11 @@ export function createThreeRenderer(T, canvas, labels) {
       for (const actor of enemies.values()) rigs.add(actor.root);
       buddies.sync(snapshot.game, rigs, settings.reduced);
       rigs.end();
-      effects.sync(snapshot.game, snapshot.chosen, tier, settings.reduced, finale, SHATTER, lastBossZ);
+      effects.sync(snapshot.game, snapshot.chosen, tier, settings.reduced, finale, SHATTER, lastBossZ, null, settings.impactRays);
       const cameraMode = frameCamera(camera, aspect, snapshot, settings, finale);
       if (canvas.dataset.camera !== cameraMode) canvas.dataset.camera = cameraMode;
-      lighting.update({ game: snapshot.game, chosen: snapshot.chosen, profile, reduced: settings.reduced,
-        tracking: prioritizeTracking, scale, finale, bossZ: lastBossZ, time: seconds, night, world, special }, camera, lights);
+      lighting.update({ enemies, game: snapshot.game, chosen: snapshot.chosen, profile, reduced: settings.reduced,
+        tracking: prioritizeTracking, atmosphere, scale, finale, bossZ: lastBossZ, time: seconds, night, world, special }, camera, lights);
       overlay.sync(snapshot, camera);
       submit(time, workStarted, prioritizeTracking);
     }

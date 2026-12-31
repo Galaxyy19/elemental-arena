@@ -32,3 +32,14 @@ test('active camera caps Auto detail and can reduce resolution without changing 
   assert.ok(GRAPHICS_PROFILES.ultra.pixels > GRAPHICS_PROFILES.high.pixels);
   assert.equal(GRAPHICS_PROFILES.ultra.tier, GRAPHICS_PROFILES.high.tier);
 });
+
+test('Auto uses positive hardware signals and sheds scenery before combat detail', () => {
+  assert.equal(createAdaptiveQuality({ cores: 2 }).profile(false), 'low');
+  assert.equal(createAdaptiveQuality({ maxTextureSize: 4096 }).profile(false), 'low');
+  const quality = createAdaptiveQuality({ cores: 8 });
+  for (let t = 0; t <= 1600; t += 26) quality.observe(t, true, false);
+  assert.equal(quality.profile(false), 'medium');
+  assert.equal(quality.trimmed, true);
+  for (let t = 1610; t <= 14000; t += 16) quality.observe(t, true, false);
+  assert.equal(quality.trimmed, false);
+});

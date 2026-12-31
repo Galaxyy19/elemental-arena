@@ -52,12 +52,21 @@ def layouts(browser, base, engine):
         for width, height in VIEWPORTS:
             page.set_viewport_size({'width': width, 'height': height})
             verify_fit(page, 'header button, #modeMenu button, .graphics summary')
+            # A clipped overlay can have apparently valid button rectangles.
+            # WebKit once collapsed its Classic grid cell to the border alone.
+            stage = page.locator('.stage').bounding_box()
+            assert stage['width'] > width * .5 and stage['height'] > height * .4, (width, height, stage)
         page.locator('#bossMode').click()
         for width, height in VIEWPORTS:
             page.set_viewport_size({'width': width, 'height': height})
             verify_fit(page, '#choices button, .shop-actions button, .shop-heading h2')
             expect(page.locator('#leaveShop')).to_be_visible()
         page.locator('#leaveShop').click()
+        # The boss name card deliberately hides the HUD for 1.2 simulation
+        # seconds. On software renderers at 4K/DPR 2 this can outlast the
+        # wall-clock UI timeout. Wait on game time, without advancing it.
+        page.evaluate("async () => { window.readMatch = (await import('./src/game.js')).getGameState; }")
+        page.wait_for_function('readMatch().game.time >= 1.2', timeout=20000)
         expect(page.locator('#bossHud')).to_be_visible()
         for width, height in VIEWPORTS:
             page.set_viewport_size({'width': width, 'height': height})
@@ -71,7 +80,7 @@ def layouts(browser, base, engine):
         page.locator('#showPerformance').check()
         expect(page.locator('#performanceReadout')).to_contain_text('Classic 2D')
         expect(page.locator('#performanceReadout')).to_contain_text('DPR 2')
-        expect(page.locator('#performanceReadout')).to_contain_text('v0.5.14')
+        expect(page.locator('#performanceReadout')).to_contain_text('v0.5.15')
         page.locator('#closePerformance').click()
         expect(page.locator('#performanceOverlay')).to_be_hidden()
         if page.locator('#fullscreen').is_visible():
