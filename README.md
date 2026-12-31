@@ -1,8 +1,10 @@
-# Elemental Arena v0.5.14 — Sound redesign, part 1
+# Elemental Arena v0.5.15 — Forged armor and arena lighting
 
 A three-lane elemental combat game with optional camera motion controls and interchangeable Three.js and Canvas 2D graphics. Publish the repository root with `index.html`, its stylesheets, `src/`, and `assets/` together. No build step. The existing local high score storage keys are unchanged.
 
 The 3D Colosseum features layered, weathered armor, carved stone archways, and a painted mountain backdrop. Look for moving glints on the engraved floor, a pulse in enemy cores as attacks wind up, and faceted special attacks. See the [visual comparisons and performance checks](docs/visual-polish.md).
+
+The [arena fidelity report](docs/fidelity.md) compares the new Colossus regalia, Rift enemies, and battle effects against v0.5.14. Look for brighter seams spreading from enemy cores at half and quarter health.
 
 ## Choose a mode
 
@@ -48,7 +50,7 @@ Versus, Waves, and Boss Battle use the saved graphics setting and support Classi
 The shared camera is optional and video-only. Pose inference stays on the device. The game stops the camera when you leave Versus, finish a match, or background the page. A brief tracking gap releases both players' camera actions together and requires a neutral stance from both before rearming. An overlap, crossing, or sustained loss pauses the duel for recalibration.
 
 ## Play Waves and Boss Battle on iPhone
-1. Open the HTTPS GitHub Pages site in Safari. Use **Settings → Auto** for the first match. If the view stutters, try **Low** or **Classic 2D**. The match and controls carry over.
+1. Open the HTTPS GitHub Pages site in Safari. Use **Settings → Auto** for the first match. If the view stutters, try **Performance** or **Classic 2D**. The match and controls carry over.
 2. Tap **Motion**, then **Start camera setup**. Allow camera access. The first time, the tracking code, WebAssembly runtime and model download. After permission, a device selector appears if the browser lists several named cameras.
 3. Follow the **camera coach**. It shows five steps:
    - **Get in frame:** a live checklist (shoulders and hips, both hands, room to reach, standing in the middle) with one specific correction at a time, such as "Take a step back so your arms have room to reach out."
@@ -139,14 +141,16 @@ The 3D Colosseum features carved stone, tiered walls, heraldic banners, and a mo
 
 3D loads by default on WebGL 2-capable browsers. Use **Settings** to choose Classic 2D, quality, reduced motion, camera shake, and combat tips. A failed download, unavailable WebGL 2, or context loss falls back to 2D during the current match. Select 3D again to retry. Reduced motion keeps combat cues and disables camera shake even if the shake checkbox remains checked.
 
-- **Auto** begins at Medium and adapts the pixel budget and effects to measured animation-frame cadence. With motion active, it uses a smaller buffer to leave more time for pose inference.
-- **Low** uses a smaller render buffer and caps scene updates around 30 FPS on a 60 Hz host loop. Input and simulation continue on the existing loop.
-- **Medium** increases detail and caps the initial device pixel ratio at 1. Start here on a modern laptop with integrated graphics.
+- **Auto** begins at Balanced (Performance on constrained hardware) and adapts the pixel budget and effects to measured animation-frame cadence. With motion active, it uses a smaller buffer to leave more time for pose inference.
+- **Performance** uses a smaller render buffer and caps scene updates around 30 FPS on a 60 Hz host loop. Input and simulation continue on the existing loop.
+- **Balanced** increases detail and caps the initial device pixel ratio at 1. Start here on a modern laptop with integrated graphics.
 - **High** increases the resolution and effects budget. Use it on a dedicated GPU when the frame graph stays steady.
 - **Ultra** retains High effects and allows up to 3.6 million render pixels and DPR 2. Use it on a desktop GPU with room to spare, especially for high-DPI or television output.
 - **Classic 2D** runs the same combat rules with lower GPU load. Select it if WebGL fails or frame times remain too high during motion play.
 
-Open **Settings → Performance diagnostics** to inspect FPS, frame times, render resolution, draw calls, camera inference, and the current cinematic. The version in Settings identifies the running entry module. On browsers that provide the Fullscreen API, use **Settings → Fullscreen**. [Cross-platform results and device checklist](docs/cross-platform.md)
+**Atmospheric lighting** controls decorative glows and **Impact sparks** controls the extra burst on hits. Both are optional. Older Low and Medium preferences load as Performance and Balanced.
+
+Open **Settings → Performance diagnostics** to inspect FPS, average frame cost, 1% low FPS, optional GPU timing, pooled particle and effect counts, render resolution, draw calls, camera inference, and the current cinematic. The version in Settings identifies the running entry module. On browsers that provide the Fullscreen API, use **Settings → Fullscreen**. [Cross-platform results and device checklist](docs/cross-platform.md)
 
 [Screenshots](docs/screenshots/README.md) · [Renderer architecture and roadmap](docs/architecture.md) · [Dependency and art credits](docs/credits.md)
 
@@ -184,6 +188,7 @@ Switching cameras, enabling or stopping motion during combat, and changing calib
 - `npm test` runs the landmark, calibration, and gesture timing tests with Node 22+.
 - Install Python Playwright with `python -m pip install playwright`, then run `python -m playwright install chromium` and `npm run test:browser`. Set `CHROMIUM_EXECUTABLE` to use a system Chromium binary.
 - Run `npm run test:platform` for desktop arena fill and the compact HUD and action dock (seven laptop and desktop sizes), eleven CSS viewport sizes, live resize, fullscreen, zoom emulation, diagnostics, and 3D cinematic pause and recovery. Set `PLATFORM_CAPTURES` for screenshots and `PLATFORM_RECORD` for a Chromium WebM.
+- Run `python test_fidelity.py` for repeated matches and the new settings. Run `python benchmark_fidelity.py . --frames 16 --restarts 3` for the deterministic stress sequence.
 - Run `npm run test:lighting` for light budgets per profile, element colours, quality switching without new shaders, boss phase lighting through pause and replay, renderer switching and context loss, and a long fight with overlapping effects. `npm run bench:lighting` writes a software-WebGL frame-time benchmark to `lighting-bench.json`, and `python3 test_lighting.py --ab <main checkout> low,medium 2` compares against another checkout with interleaved runs.
 - Run `npm run test:sound` for sound off and on through a fight (lane panning, muting), remembered settings that wait for a tap, the volume sliders from 375 px to desktop, and every sound lab button.
 - Run `npm run test:rift` for the opening cinematic (timing, every way to skip, reduced motion, the replay score, layouts) and the Rift enemies (every type and tier through a full lifecycle with no new shaders or geometry, Classic 2D, renderer switching).
