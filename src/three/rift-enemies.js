@@ -46,6 +46,19 @@ function coreShard(kit, a, y, z, size = 1) {
   const p = kit.paint[a.type];
   a.core = mesh(a.upper, geo.gem, rift.crystal, 0, y, z, .11 * size, .17 * size, .07 * size);
   a.coreScale = a.core.scale.clone();
+  // A fracture spreads out from the socket at half and quarter vitality.
+  // Use the existing glow batch. Never mutate a material shared between actors.
+  a.fractures = [];
+  for (const side of [-1, 1]) {
+    for (let j = 0; j < 3; j++) {
+      const seam = mesh(a.upper, geo.gem, p.glow, side * (.14 + j * .069) * size,
+        y + side * (.033 + .053 * j) * size, z + (.075 - j * .018) * size,
+        .014 * size, .074 * size, .017);
+      seam.rotation.z = j === 1 ? -.35 : -1.2;
+      seam.visible = false;
+      a.fractures.push(seam);
+    }
+  }
   // Two gold/iron prongs frame the shard as its silhouette swells on a wind-up.
   for (const side of [-1, 1]) {
     mesh(a.upper, geo.gem, p.trim, side * .135 * size, y, z + .023,
@@ -83,12 +96,21 @@ function caster(kit) {
     a.arms.push(arm);
   }
   // Pointed hood over a bone mask with slit eyes and a third, corrupted eye.
+  // Split veil and swept pink quills frame the floating mask.
+  for (const side of [-1, 1]) {
+    mesh(helm, geo.gem, p.trim, side * .225, -.21, .16, .062, .32, .09).rotation.z = side * .28;
+    mesh(helm, geo.gem, p.glow, side * .303, .27, -.10, .048, .383, .07).rotation.z = -side * .71;
+    for (let j = 0; j < 3; j++) {
+      mesh(upper, geo.gem, p.trim, side * (.32 + j * .108), .83 - j * .097, .183,
+        .056, .245, .06).rotation.z = -side * 1.13;
+    }
+  }
   mesh(helm, geo.stone, joint, 0, -.02, 0, .25, .27, .25);
   mesh(helm, geo.wedge, p.cloth, 0, .17, -.05, .37, .8, .4).rotation.x = -.22;
   mesh(helm, geo.cap, p.trim, 0, -.17, -.02, .64, .1, .62);
   mesh(helm, plates.visor, p.trim, 0, -.03, .19, .78, 1.05, .7);
   for (const side of [-1, 1]) {
-    mesh(helm, geo.gem, p.glow, side * .085, .0, .275, .075, .018, .02).rotation.z = side * .25;
+    mesh(helm, geo.gem, p.glow, side * .102, .015, .351, .105, .039, .04).rotation.z = side * .25;
     grow(2, helm, geo.wedge, p.trim, side * .23, .05, .12, .055, .34, .055).rotation.z = -side * .95;
   }
   mesh(helm, geo.gem, rift.crystal, 0, .12, .265, .035, .065, .025);
@@ -148,6 +170,13 @@ function charger(kit) {
     mesh(arm, forged.spaulder, p.armor, side * .08, .02, 0, .78, .8, .8).rotation.z = side * .35;
     mesh(arm, geo.wedge, p.trim, side * .22, .28, -.02, .08, .5, .08).rotation.z = -side * .55;
     mesh(arm, forged.gauntlet, p.armor, 0, -.47, 0, .9, .95, .9);
+    // A pair of backswept fins stretch the silhouette along the lunge.
+    for (let j = 0; j < 2; j++) {
+      const fin = mesh(arm, geo.gem, j ? p.trim : p.glow, side * (.32 + j * .095),
+        .28 - j * .16, -.18, .063, .507 - j * .11, .104);
+      fin.rotation.set(-.66, 0, -side * .8);
+    }
+    mesh(arm, geo.gem, p.glow, side * .02, -.515, .2, .065, .2, .035).rotation.z = -side * .28;
     // Long forearm blades swept down and out, edged in the charger's acid green.
     mesh(arm, geo.gem, p.trim, side * .2, -.86, .12, .06, .62, .13).rotation.set(.35, 0, side * .45);
     mesh(arm, geo.gem, p.glow, side * .22, -.86, .17, .016, .54, .03).rotation.set(.35, 0, side * .45);
@@ -160,7 +189,9 @@ function charger(kit) {
   mesh(helm, plates.visor, p.trim, 0, -.12, .22, .72, .55, .55);
   mesh(helm, geo.gem, p.trim, 0, .3, -.05, .035, .22, .34);
   for (const side of [-1, 1]) {
-    mesh(helm, geo.gem, p.glow, side * .09, .03, .31, .1, .025, .025).rotation.z = -side * .32;
+    mesh(helm, geo.gem, p.glow, side * .113, .03, .407, .126, .044, .041).rotation.z = side * .32;
+    mesh(helm, geo.gem, p.trim, side * .135, .113, .362, .162, .046, .057).rotation.z = side * .4;
+    mesh(helm, geo.gem, p.trim, side * .163, -.098, .322, .038, .15, .039).rotation.z = -side * .41;
     mesh(helm, geo.wedge, p.trim, side * .24, .24, -.08, .075, .62, .075).rotation.set(-.45, 0, -side * .62);
     grow(2, helm, geo.gem, rift.crystal, side * .16, .2, -.05, .04, .1, .04).rotation.z = -side * .4;
   }
@@ -192,6 +223,13 @@ function heavy(kit) {
   for (const side of [-1, 1]) {
     const arm = limb(kit, upper, side * .72, .66);
     mesh(arm, geo.stone, p.armor, side * .1, .1, 0, .5, .42, .5);
+    // Hammered copper straps sandwich a furnace slit in each stone shoulder.
+    for (let j = 0; j < 3; j++) {
+      mesh(arm, geo.gem, j === 1 ? p.glow : p.trim, side * .12,
+        .14 + (j - 1) * .112, .455, .39, j === 1 ? .042 : .087, .079).rotation.z = -side * .27;
+    }
+    mesh(arm, geo.gem, p.trim, side * .09, -.61, .316, .184, .29, .074);
+    mesh(arm, geo.gem, p.glow, side * .09, -.61, .38, .078, .13, .031);
     mesh(arm, geo.stone, rift.stone, side * .22, .2, -.05, .3, .26, .32);
     mesh(arm, geo.cap, p.trim, 0, -.12, 0, .55, .09, .52);
     mesh(arm, geo.limb, joint, 0, -.3, 0, .42, .6, .42);
@@ -213,7 +251,7 @@ function heavy(kit) {
   mesh(helm, forged.helmet, rift.iron, 0, 0, .04, 1, .82, .98);
   mesh(helm, plates.visor, p.trim, 0, -.04, .2, .86, .9, .7);
   mesh(helm, geo.panel, p.trim, 0, .13, .26, .5, .08, .1);
-  for (const side of [-1, 1]) mesh(helm, geo.gem, p.glow, side * .1, .02, .31, .085, .035, .03).rotation.z = side * .25;
+  for (const side of [-1, 1]) mesh(helm, geo.gem, p.glow, side * .115, .023, .392, .122, .046, .037).rotation.z = side * .25;
   for (const side of [-1, 1]) {
     mesh(helm, geo.wedge, rift.stone, side * .28, .12, .05, .1, .42, .1).rotation.set(.5, 0, -side * 1);
     grow(2, helm, geo.gem, rift.crystal, side * .36, .3, .12, .05, .14, .05).rotation.z = -side * .7;
@@ -270,8 +308,8 @@ function guardian(kit) {
   mesh(hand, geo.gem, p.trim, 0, -1.5, .25, .07, .12, .07);
   mesh(helm, forged.helmet, p.armor, 0, .02, 0, 1.05, 1.08, 1.02);
   mesh(helm, plates.visor, p.trim, 0, -.04, .21, .92, 1, .8);
-  mesh(helm, geo.gem, p.glow, 0, .04, .31, .2, .022, .02);
-  mesh(helm, geo.gem, p.glow, 0, -.06, .31, .02, .1, .02);
+  mesh(helm, geo.gem, p.glow, 0, .04, .375, .24, .036, .03);
+  mesh(helm, geo.gem, p.glow, 0, -.06, .375, .025, .1, .03);
   mesh(helm, geo.gem, p.glow, 0, .42, .02, .08, .3, .07);
   for (const side of [-1, 1]) {
     mesh(helm, geo.wedge, p.trim, side * .14, .32, -.02, .07, .34, .07).rotation.z = -side * .3;
@@ -282,6 +320,12 @@ function guardian(kit) {
   mesh(a.halo, geo.halo, p.trim, 0, 0, 0, .74, .74, 1);
   mesh(a.halo, geo.ring, p.glow, 0, 0, .02, .58, .58, 1.4);
   grow(2, a.halo, geo.ring, rift.hot, 0, 0, -.02, .9, .9, .8);
+  // Four long compass points remain aligned with the stationary outer halo.
+  for (let i = 0; i < 8; i++) {
+    const a0 = i * Math.PI / 4;
+    mesh(a.halo, geo.gem, p.trim, Math.sin(a0) * .79, Math.cos(a0) * .79, 0,
+      .063, i % 2 ? .17 : .34, .061).rotation.z = -a0;
+  }
   a.shards = limb(kit, a.halo, 0, 0);
   for (let i = 0; i < 9; i++) {
     const angle = i * Math.PI * 2 / (i < 6 ? 6 : 3) + (i < 6 ? 0 : .5);
@@ -327,6 +371,11 @@ export function poseRift(a, s, fall = 0) {
   const { type, root, body, upper, helm, arms, legs } = a;
   const t = s.phase, w = s.wind, k = s.strike, h = s.hit;
   const lean = RIFT_TIMING[type].lean;
+  const damage = s.damage ?? 0;
+  if (a.damage !== damage) {
+    a.damage = damage;
+    for (let i = 0; i < a.fractures.length; i++) a.fractures[i].visible = i < damage * 3;
+  }
   body.position.set(0, 0, 0);
   body.rotation.set(0, 0, 0);
   upper.rotation.set(lean, 0, 0);
@@ -420,5 +469,8 @@ export function poseRift(a, s, fall = 0) {
     }
     return;
   }
+  // Secondary motion opposes the casting arm and recoils on a real impact.
+  helm.rotation.z += .034 * Math.sin(t * 2.8) * (1 - w) + h * .165;
+  upper.rotation.y += (type === 'charger' ? -.22 : .15) * w - k * .13;
   if (a.core) a.core.scale.copy(a.coreScale).multiplyScalar(1 + Math.sin(t * 3 + 1) * .07 + w * .46 + h * .38);
 }

@@ -284,6 +284,7 @@ def rig_transforms(browser, base):
             import(THREE_URL), import('/src/three/art.js'), import('/src/three/rift-enemies.js')
           ]);
           const art = createArt(T);
+          const rigs = art.rigBatch(new T.Scene());
           let cached = 0;
           try {
             for (const type of ['caster', 'charger', 'heavy', 'guardian']) {
@@ -293,12 +294,41 @@ def rig_transforms(browser, base):
               for (const tier of [0, 1, 2, 3, 0]) {
                 setRiftTier(actor, tier);
                 for (const phase of [0, .37, .9]) {
-                  poseRift(actor, {phase, spawn: phase, wind: phase, strike: phase, hit: phase}, phase);
+                  const damage = Math.floor(phase * 3);
+                  poseRift(actor, {phase, spawn: phase, wind: phase, strike: phase, hit: phase, damage}, phase);
+                  if (actor.fractures.filter(m => m.visible).length !== damage * 3) throw Error('stale fracture');
+                  rigs.begin();
+                  rigs.add(actor.root);
+                  rigs.end();
+                  const submitted = new Map();
+                  actor.root.traverseVisible(node => submitted.set(node, node.matrixWorld.clone()));
                   actor.root.updateMatrixWorld(true);
+                  for (const [node, matrix] of submitted) {
+                    if (!matrix.equals(node.matrixWorld)) throw Error(type + ' has a stale world transform');
+                  }
                   actor.root.traverse(node => {
                     expected.compose(node.position, node.quaternion, node.scale);
                     if (!node.matrix.equals(expected)) throw Error(type + ' has a stale local transform');
                   });
+                }
+              }
+            }
+            for (const type of ['fire', 'earth', 'lightning', 'water', 'colossus']) {
+              const actor = art.warrior(type);
+              for (const visible of [true, false, true]) {
+                actor.shield.visible = visible;
+                actor.arms[0].rotation.x += .45;
+                actor.cape.rotation.x -= .18;
+                if (actor.reactor) actor.reactor.rotation.z += .2;
+                rigs.begin();
+                rigs.add(actor.root);
+                rigs.end();
+                const submitted = new Map();
+                actor.root.traverseVisible(n => submitted.set(n, n.matrixWorld.clone()));
+                actor.root.traverse(n => n.updateMatrix());
+                actor.root.updateMatrixWorld(true);
+                for (const [node, world] of submitted) {
+                  if (!world.equals(node.matrixWorld)) throw Error(type + ' has stale armor');
                 }
               }
             }
