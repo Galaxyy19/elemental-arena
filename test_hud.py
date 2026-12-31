@@ -63,10 +63,15 @@ def open_page(ctx, base, renderer='3d'):
 def settle(page, ms=700):
     """Start pending transitions (the frame loop is stepped by hand) and let them finish."""
     flush = "() => document.getAnimations().length + getComputedStyle(document.querySelector('.game-screen')).opacity"
+    # Hand-stepping can leave meaningful GPU work queued before the
+    # compositor starts the CSS clock. Drain submitted draws first, as in
+    # the benchmark. Neither the game clock nor transition time is advanced.
+    page.evaluate("""() => {
+      const canvas = document.querySelector('.stage[data-renderer="3d"] #arena3d');
+      const gl = canvas?.getContext('webgl2');
+      if (gl) gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    }""")
     page.evaluate(flush)
-    # A queued SwiftShader frame can delay the start of a CSS transition.
-    # Keep the duration check relative to its actual start. Poll independently
-    # of the controlled requestAnimationFrame loop.
     page.wait_for_function("""document.getAnimations().every(a =>
         !(a instanceof CSSTransition) || !a.pending)""", polling=50, timeout=5000)
     page.wait_for_timeout(ms)
