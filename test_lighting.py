@@ -421,13 +421,28 @@ def tracking_priority(browser, base):
         page.locator('#motionCollapse').click()
         if page.evaluate("G.getGameState().state") == 'paused':
             page.locator('#pause').click()
+
+        def tracked_frames(count):
+            # A tight batch of software draws starves the live captureStream
+            # callbacks. Give the real camera adapter a new video
+            # frame between simulated frames, without bypassing the watchdog.
+            for _ in range(count):
+                last = page.locator('#poseVideo').evaluate("video => video.currentTime")
+                # The fallback adapter consumes the new frame inside pump.
+                page.wait_for_function("t => document.getElementById('poseVideo').currentTime > t",
+                                       arg=last, polling=10, timeout=5000)
+                # Drain each submission now. Otherwise SwiftShader can queue
+                # seconds of raster work and stall capture at the next draw.
+                pump(page, 1, measure=True)
+                assert page.evaluate("G.getGameState().state === 'play'"), page.locator('#motionStatus').text_content()
+
         page.evaluate(hold)
-        pump(page, 20)
+        tracked_frames(20)
         stats = data(page)
         assert 'd55dff' not in stats['lightColors'], ('decorative light kept while tracking', stats)
         assert int(stats['lightRequests']) >= 1
         page.evaluate("() => { const {game} = G.getGameState(); game.charge = 100; game.hp = 1e6; G.playerActions.act('special'); }")
-        pump(page, 16)
+        tracked_frames(16)
         assert lights(page)[0] >= 1, 'combat light stays while tracking'
         assert not errors, errors
     print('Chromium: camera tracking drops decorative light before combat light passed.', flush=True)
