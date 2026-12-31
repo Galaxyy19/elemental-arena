@@ -36,6 +36,9 @@ export function createRendererManager({ deferStart = false } = {}) {
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   let active = fallback, started = false;
   let canvas = $('arena3d');
+  // Copy the original markup before the first context writes buffer sizes
+  // and counters. A retry must not report stats from the retired renderer.
+  const canvasTemplate = canvas.cloneNode(false);
   let request = 0;
   let removeLossListener;
   const saved = readGraphicsPreferences();
@@ -105,7 +108,7 @@ export function createRendererManager({ deferStart = false } = {}) {
     active.dispose?.();
     active = fallback;
     // A WebGL context is bound to its canvas. Retry on a fresh node.
-    const replacement = canvas.cloneNode(false);
+    const replacement = canvasTemplate.cloneNode(false);
     canvas.replaceWith(replacement);
     canvas = replacement;
   }

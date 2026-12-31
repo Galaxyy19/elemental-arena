@@ -133,7 +133,7 @@ export function createThreeRenderer(T, canvas, labels) {
     lighting?.dispose();
     art?.dispose();
     renderer.dispose();
-    renderer.forceContextLoss();
+    if (!gl.isContextLost?.()) renderer.forceContextLoss();
   }
 
   try {
@@ -484,6 +484,9 @@ export function createThreeRenderer(T, canvas, labels) {
     }
 
     function render(time, snapshot, settings, motionActive) {
+      // Loss is synchronous, but the browser queues webglcontextlost. Leave
+      // the switch to Classic to the listener even if a frame runs in between.
+      if (gl.isContextLost()) return;
       const seconds = snapshot.presentationTime ?? time / 1000;
       if (lastDpr !== devicePixelRatio) {
         lastDpr = devicePixelRatio;

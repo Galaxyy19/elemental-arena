@@ -13,7 +13,12 @@ def verify(browser, base):
         page = ctx.new_page()
         errors = []
         page.on('pageerror', lambda e: errors.append(str(e)))
-        page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
+        def check_console(message):
+            if message.type == 'error' or (message.type == 'warning' and
+                    ('shader' in message.text.lower() or 'WEBGL_lose_context' in message.text)):
+                errors.append(message.text)
+
+        page.on('console', check_console)
         page.goto(base)
         page.evaluate("""async () => {
           document.querySelector('#skipOpening').click();
@@ -98,10 +103,15 @@ def verify(browser, base):
         lost = page.evaluate("""() => {
           const ext = document.querySelector('#arena3d').getContext('webgl2').getExtension('WEBGL_lose_context');
           ext?.loseContext();
+          // Exercise a scheduled render before the asynchronous loss event.
+          if (ext) __pump(1, 510);
           return !!ext;
         }""")
         if lost:
             page.wait_for_function("document.querySelector('.stage').dataset.renderer === '2d'", polling=50)
+            status = page.locator('#graphicsStatus').text_content()
+            assert 'context lost' in status, status
+            assert not page.locator('#arena3d').get_attribute('data-draw-calls')
             page.evaluate("""() => {
               const choice = document.querySelector('#rendererChoice');
               choice.value = '3d';
