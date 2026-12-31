@@ -107,8 +107,10 @@ main:has(> .game-screen[data-scene]:not([data-scene="menu"])) > .details { displ
   position: absolute;
   z-index: 1;
   top: clamp(8px, 2.2%, 26px);
-  left: 50%;
-  transform: translateX(-50%);
+  /* Centre in layout. WebKit can retain the old pixel translation of a
+     percentage keyframe when rotating during the name-card animation. */
+  inset-inline: 0;
+  margin-inline: auto;
   display: grid;
   justify-items: center;
   gap: clamp(4px, .35vw, 9px);
@@ -438,7 +440,7 @@ main:has(> .game-screen[data-scene]:not([data-scene="menu"])) > .details { displ
 .versus-action-keys button { background: linear-gradient(180deg, #1c2223ee, #121718f2); border-color: #ffffff21; }
 
 /* ---- Motion ------------------------------------------------------------------------------- */
-@keyframes hud-rise { from { opacity: 0; transform: translate(-50%, -6px); } }
+@keyframes hud-rise { from { opacity: 0; transform: translateY(-6px); } }
 :root[data-reduced-motion] .boss-hud:not([hidden]) { animation: none; }
 :root[data-reduced-motion] #cinemaBars::before, :root[data-reduced-motion] #cinemaBars::after { transition: none; }
 :root[data-reduced-motion] .boss-cinematic > strong,

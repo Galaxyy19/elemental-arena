@@ -1,3 +1,4 @@
+import { forgeRegalia } from './regalia.js';
 import { detailWarrior } from './warrior-detail.js';
 import { buildColossusForms } from './colossus-forms.js';
 import { forgeArmor } from './armorer.js';
@@ -152,6 +153,7 @@ export function createArt(T) {
   }
   const groundDisc = softDisc([[0, 1], [.42, .92], [.7, .55], [.88, .18], [1, 0]]);
   geo.softDisc = groundDisc;
+  let regalia;
   function warrior(key) {
     const p = paint[key];
     const root = new T.Group(), body = new T.Group(), upper = new T.Group();
@@ -164,12 +166,7 @@ export function createArt(T) {
     if (stance) body.scale.set(...stance.build);
     body.add(upper);
     upper.position.y = 1.02;
-    mesh(root, groundDisc, shadow, 0, .017, 0, .62 * broad, .5, 1).rotation.x = -Math.PI / 2;
-    const castPivot = new T.Group();
-    castPivot.position.y = .016;
-    root.add(castPivot);
-    mesh(castPivot, groundDisc, castShadow, 0, 0, .72, .55 * broad, 1.05, 1).rotation.x = -Math.PI / 2;
-    root.userData.castPivot = castPivot;
+    ground(root, broad);
     mesh(upper, forged.cuirass, p.armor, 0, .44, 0, broad, 1.04, 1);
     mesh(upper, geo.gem, p.trim, 0, .54, .327, .22, .26, .072);
     mesh(upper, geo.gem, p.glow, 0, .54, .389, .104, .153, .040);
@@ -302,8 +299,20 @@ export function createArt(T) {
     mesh(shield, geo.gem, p.glow, 0, 0, .19, .16, .26, .045);
     shield.visible = false;
     detailWarrior({ mesh, geo }, key, { upper, helm, cape, arms, legs, shield }, p);
-    let crown, forms;
+    let crown, forms, reactor;
     if (key === 'colossus') {
+      regalia ??= forgeRegalia(T, own, material);
+      mesh(helm, regalia.mask, regalia.alloy, 0, 0, 0);
+      mesh(upper, regalia.breastplate, regalia.alloy, 0, 0, 0);
+      // A recessed, rotating escapement frames the current form's heart.
+      reactor = new T.Group();
+      reactor.position.set(0, .51, .58);
+      upper.add(reactor);
+      for (let i = 0; i < 12; i++) {
+        const angle = i * Math.PI / 6;
+        mesh(reactor, geo.gem, p.trim, Math.sin(angle) * .242, Math.cos(angle) * .242, 0,
+          .041, i % 3 ? .058 : .096, .037).rotation.z = -angle + .26;
+      }
       forms = buildColossusForms(T, { mesh, geo, material, flat }, { upper, helm, arms });
       crown = new T.Group();
       crown.position.set(0, .61, -.18);
@@ -316,11 +325,19 @@ export function createArt(T) {
           .026, i % 2 ? .043 : .082, .026);
       }
       mesh(crown, geo.gem, p.glow, 0, .22, 0, .11, .29, .11);
-      mesh(upper, geo.ring, p.trim, 0, .51, .29, .30, .32, .75);
-      mesh(upper, geo.gem, p.glow, 0, .51, .37, .14, .24, .07);
+      mesh(upper, geo.ring, p.trim, 0, .51, .534, .265, .265, 1.64);
+      mesh(upper, geo.gem, p.glow, 0, .51, .506, .138, .215, .075);
       for (const side of [-1, 1]) {
         const arm = arms[(side + 1) / 2];
-        mesh(helm, geo.wedge, p.trim, side * .33, .34, -.01, .16, .66, .20).rotation.z = -side * .55;
+        mesh(arm, regalia.mantle[(side + 1) / 2], regalia.alloy, 0, 0, .055);
+        mesh(helm, geo.gem, p.glow, side * .139, .057, .54, .126, .044, .038).rotation.z = side * .28;
+        mesh(arm, geo.gem, p.glow, side * .27, .244, .47, .165, .022, .024).rotation.z = -side * .21;
+        const leg = legs[(side + 1) / 2];
+        mesh(leg, geo.gem, p.trim, 0, -.52, .237, .113, .26, .045);
+        for (const edge of [-1, 1]) {
+          mesh(leg, geo.gem, p.trim, edge * .137, -.69, .207, .047, .21, .058).rotation.z = -edge * .38;
+          mesh(leg, geo.gem, p.glow, edge * .086, -.852, .383, .098, .025, .034).rotation.z = edge * .28;
+        }
         mesh(helm, geo.wedge, p.glow, side * .21, .39, .04, .08, .39, .095).rotation.z = -side * .23;
         mesh(arm, geo.stone, p.armor, side * .20, .10, -.07, .38, .27, .39).rotation.z = side * .58;
         mesh(arm, geo.gem, p.trim, side * .25, .23, .02, .20, .42, .24).rotation.z = -side * .67;
@@ -330,7 +347,14 @@ export function createArt(T) {
         mesh(upper, geo.gem, p.trim, side * .51, .07, .17, .20, .40, .14).rotation.z = side * .42;
       }
     }
-    return { root, upper, body, arms, legs, helm, cape, shield, crown, forms };
+    // Joints, crown, reactor and form pivots remain animated. Their mesh
+    // attachments inherit those transforms. Only the cloth moves locally.
+    root.traverse(part => {
+      if (!part.isMesh || part === cape) return;
+      part.updateMatrix();
+      part.matrixAutoUpdate = false;
+    });
+    return { root, upper, body, arms, legs, helm, cape, shield, crown, forms, reactor };
   }
 
   // Waves enemies have their own rigs; they share this kit so they batch with the heroes.
@@ -356,14 +380,24 @@ export function createArt(T) {
   function rigBatch(scene) {
     const byGeometry = new Map();
     const batches = [];
+    function submit(node, parent) {
+      if (!node.visible) return;
+      if (node.matrixAutoUpdate) node.updateMatrix();
+      if (parent) node.matrixWorld.multiplyMatrices(parent, node.matrix);
+      else node.matrixWorld.copy(node.matrix);
+      if (node.isMesh) collect(node);
+      for (let i = 0; i < node.children.length; i++) submit(node.children[i], node.matrixWorld);
+    }
     function collect(mesh) {
-      if (!mesh.isMesh) return;
       if (!byGeometry.has(mesh.geometry)) byGeometry.set(mesh.geometry, new Map());
       const byMaterial = byGeometry.get(mesh.geometry);
       let batch = byMaterial.get(mesh.material);
       if (!batch) {
         batch = own(new T.InstancedMesh(mesh.geometry, mesh.material, BATCH));
         batch.instanceMatrix.setUsage(T.DynamicDrawUsage);
+        // Write actor depth before the opaque arena so the floor and stands
+        // behind the fighters can fail early depth. Preserve transparent order.
+        if (!mesh.material.transparent) batch.renderOrder = -1;
         batch.frustumCulled = false;
         batch.count = 0;
         byMaterial.set(mesh.material, batch);
@@ -379,8 +413,7 @@ export function createArt(T) {
         // Keep the cast shadow pointing away from the key light whichever way the actor faces.
         const pivot = root.userData.castPivot;
         if (pivot) pivot.rotation.y = KEY_YAW - root.rotation.y;
-        root.updateMatrixWorld(true);
-        root.traverseVisible(collect);
+        submit(root, null);
       },
       end() {
         for (const batch of batches) {

@@ -108,7 +108,7 @@ function environmentScene(T, theme, own) {
   return scene;
 }
 
-function prepareResources(T, renderer) {
+function prepareResources(T, renderer, cardPlane) {
   const resources = [];
   const own = resource => (resources.push(resource), resource);
   const environments = {};
@@ -141,7 +141,7 @@ function prepareResources(T, renderer) {
     const material = own(new T.MeshBasicMaterial({
       map: texture, transparent: true, depthWrite: false, blending: T.AdditiveBlending, toneMapped: false, fog: false
     }));
-    const geometry = own(new T.PlaneGeometry(1, 1));
+    const geometry = cardPlane ?? own(new T.PlaneGeometry(1, 1));
     const cards = own(new T.InstancedMesh(geometry, material, CARD_LIMIT));
     cards.instanceMatrix.setUsage(T.DynamicDrawUsage);
     cards.instanceColor = new T.InstancedBufferAttribute(new Float32Array(CARD_LIMIT * 3), 3).setUsage(T.DynamicDrawUsage);
@@ -159,7 +159,7 @@ function prepareResources(T, renderer) {
 // armour albedos. Tuned by eye against the 1920 x 1080 captures in docs/lighting.md.
 const SPELL_GAIN = 4.2, RIM_GAIN = 1.5;
 
-export function createLighting(T, renderer, scene, { torches = [] } = {}) {
+export function createLighting(T, renderer, scene, { torches = [], cardPlane } = {}) {
   const plan = createLightPlan();
 
   // Shared uniform objects: every patched material reads the same pool.
@@ -174,7 +174,7 @@ export function createLighting(T, renderer, scene, { torches = [] } = {}) {
   let environment = 'arena', envScale, rimScale, reflections = true;
   const transform = new T.Object3D(), tint = new T.Color(), view = new T.Vector3();
   const hemiGround = new T.Color(), groundTint = new T.Color();
-  const resources = prepareResources(T, renderer);
+  const resources = prepareResources(T, renderer, cardPlane);
   const { environments, cards, environmentMs } = resources;
   scene.add(cards);
 
@@ -212,10 +212,10 @@ export function createLighting(T, renderer, scene, { torches = [] } = {}) {
   }
 
   let cardCount = 0;
-  function card(x, y, z, size, hex, strength) {
+  function card(x, y, z, size, hex, strength, height = size) {
     if (strength <= .01) return;
     transform.position.set(x, y, z);
-    transform.scale.set(size, size, 1);
+    transform.scale.set(size, height, 1);
     transform.updateMatrix();
     cards.setMatrixAt(cardCount, transform.matrix);
     cards.setColorAt(cardCount, tint.setHex(hex).multiplyScalar(strength));
@@ -256,11 +256,11 @@ export function createLighting(T, renderer, scene, { torches = [] } = {}) {
     finally { setReflections(initial); }
   }
 
-  function update({ game, chosen, duel, profile, reduced, tracking, scale, finale, bossZ, time, night, world, special }, camera, lights) {
+  function update({ game, chosen, duel, profile, reduced, tracking, scale, finale, bossZ, time, night, world, special, atmosphere = true, enemies }, camera, lights) {
     const budget = (GRAPHICS_PROFILES[profile] ?? GRAPHICS_PROFILES.medium).lighting;
     setReflections(budget.env > 0);
     // Camera tracking and Auto headroom drop decorative light before combat feedback.
-    const decorative = !tracking && scale >= 1;
+    const decorative = atmosphere && !tracking && scale >= 1;
     const requests = plan.plan(game, chosen, { budget: budget.lights, reduced, decorative, finale, bossZ, duel });
     // frameCamera already updated the projection and view for this frame.
     const viewMatrix = camera.matrixWorldInverse;
@@ -331,6 +331,21 @@ export function createLighting(T, renderer, scene, { torches = [] } = {}) {
       const size = Math.min(3, .55 + request.radius * .14 * Math.min(1.6, request.intensity / 3));
       card(request.x, request.y, request.z, size, request.color, Math.min(.85, request.intensity * .12));
     }
+    // A strong world wash already supplies the background light. Crossfade
+    // out the secondary glows as it builds, avoiding stacked transparent
+    // gradients during blends. The original flames and attack glows stay lit.
+    const accent = decorative ? Math.max(0, 1 - (special?.intensity ?? 0) * 1.5) : 0;
+    // Actor transforms are already current after rig submission. Glows use
+    // spare card slots only, behind the requests for actual spell feedback.
+    if (accent && profile !== 'low' && enemies) {
+      for (const actor of enemies.values()) {
+        if (cardCount >= cardLimit) break;
+        if (!actor.present || !actor.core || !actor.root.visible) continue;
+        const m = actor.core.matrixWorld.elements;
+        const wind = actor.pose.wind;
+        card(m[12], m[13], m[14] + .13, .83 + wind * .58, 0xbd63ff, (.32 + wind * .39) * accent);
+      }
+    }
     if (budget.torches && decorative) {
       if (time - torchUpdated > .1) {
         torchUpdated = time;
@@ -339,6 +354,14 @@ export function createLighting(T, renderer, scene, { torches = [] } = {}) {
       for (let i = 0; i < torches.length && cardCount < cardLimit; i++) {
         const torch = torches[i];
         card(torch.x, torch.y + .18, torch.z, 1.15, 0xff9a3c, .42 * torchFlicker[i] * (1 + night * .6));
+      }
+    }
+    if (budget.torches && accent) {
+      // Elongated gradients suggest hot air above the braziers. Depth testing
+      // keeps them behind characters. Use the same instanced draw and texture.
+      for (let i = 0; i < torches.length && cardCount < cardLimit; i++) {
+        const torch = torches[i];
+        card(torch.x, torch.y + .92, torch.z, 1.31, 0xffac59, .185 * accent * torchFlicker[i], 3.12);
       }
     }
     cards.count = cardCount;

@@ -32,7 +32,8 @@
     min-height: 0;
   }
   /* Classic 2D draws a fixed 960×500 field: hold that shape and centre it. */
-  .stage[data-renderer="2d"] { width: auto; max-width: 100%; aspect-ratio: 960 / 500; }
+  /* An explicit block size lets WebKit resolve width even though both canvases are absolute. */
+  .stage[data-renderer="2d"] { height: 100%; width: auto; max-width: 100%; aspect-ratio: 960 / 500; }
   .stage > canvas:is(#arena, #arena3d) {
     position: absolute;
     inset: 0;

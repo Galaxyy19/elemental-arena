@@ -1,6 +1,8 @@
 import { castPose } from './presentation.js';
 import { $ } from './shared.js';
 
+const PROFILE = { low: 'Performance', medium: 'Balanced', high: 'High', ultra: 'Ultra' };
+
 function animation(snapshot) {
   const player = snapshot.versus?.players;
   if (player) {
@@ -36,6 +38,7 @@ export function createPerformanceOverlay(readTracking) {
   const readout = $('performanceReadout'), graph = $('performanceGraph'), ctx = graph.getContext('2d');
   const software = new WeakMap();
   const intervals = new Float32Array(240);
+  const sorted = new Float32Array(intervals.length);
   let previous, drawn = -Infinity, cursor = 0, count = 0;
   const agent = navigator.userAgent;
   const browser = agent.match(/Edg\/[\d.]+|Firefox\/[\d.]+|Chrome\/[\d.]+|Version\/[\d.]+/)?.[0] ?? 'Browser';
@@ -53,14 +56,13 @@ export function createPerformanceOverlay(readTracking) {
   });
   $('closePerformance').addEventListener('click', () => {
     checkbox.checked = false;
-    panel.hidden = true;
-    reset();
+    checkbox.dispatchEvent(new Event('change'));
     document.querySelector('.graphics summary').focus({ preventScroll: true });
   });
 
   function frame(time, snapshot) {
     if (panel.hidden) return;
-    if (previous !== undefined && time > previous && time - previous < 500) {
+    if (previous !== undefined && time > previous) {
       intervals[cursor] = time - previous;
       cursor = (cursor + 1) % intervals.length;
       count = Math.min(count + 1, intervals.length);
@@ -78,12 +80,17 @@ export function createPerformanceOverlay(readTracking) {
     }
     for (let i = 0; i < count; i++) {
       const ms = intervals[(start + i) % intervals.length];
+      sorted[i] = ms;
       total += ms;
       if (!ctx) continue;
       const height = Math.min(graph.height, ms / 2);
       ctx.fillStyle = ms > 33.4 ? '#f7a58c' : '#9edcc6';
       ctx.fillRect(graph.width - count + i, graph.height - height, 1, height);
     }
+    sorted.subarray(0, count).sort();
+    const tail = Math.ceil(count * .01);
+    let worst = 0;
+    for (let i = 0; i < tail; i++) worst += sorted[count - i - 1];
     const rate = ms => ms > 0 ? Math.round(1000 / ms) : '—';
     const mode = stage.dataset.renderer;
     const canvas = $(mode === '3d' ? 'arena3d' : 'arena');
@@ -94,9 +101,10 @@ export function createPerformanceOverlay(readTracking) {
     const { tier, camera, drawCalls, triangles, renderFps, geometries, textures, lights, lightRequests, glowCards, programs } = canvas.dataset;
     readout.textContent = [
       `FPS ${count ? rate(intervals[(cursor - 1 + intervals.length) % intervals.length]) : '—'}  ·  Avg ${rate(total / count)}  ·  Draw ${renderFps ?? '—'}`,
-      `${mode === '3d' ? 'Three.js · WebGL 2' : 'Classic 2D'}${tier ? ' · ' + tier : ''} · ${canvas.width} × ${canvas.height} · DPR ${devicePixelRatio}`,
+      `Avg ${count ? (total / count).toFixed(1) : '—'} ms · 1% low ${rate(worst / tail)} FPS · GPU ${canvas.dataset.gpuMs || '—'} ms`,
+      `${mode === '3d' ? 'Three.js · WebGL 2' : 'Classic 2D'}${tier ? ' · ' + (PROFILE[tier] ?? tier) : ''} · ${canvas.width} × ${canvas.height} · DPR ${devicePixelRatio}`,
       ...(software.get(canvas) ? ['Software WebGL detected · Check browser graphics acceleration'] : []),
-      `Calls ${drawCalls ?? '—'}  ·  Triangles ${triangles ?? '—'}`,
+      `Calls ${drawCalls ?? '—'}  ·  Triangles ${triangles ?? '—'} · Particles/FX ${canvas.dataset.particles ?? '—'}`,
       `Geometries ${geometries ?? '—'}  ·  Textures ${textures ?? '—'}  ·  Shaders ${programs ?? '—'}`,
       ...(mode === '3d' && lights ? [`Spell lights ${lights} (${lightRequests} requested)  ·  Glow ${glowCards}`] : []),
       tracking ? `Tracking ${tracking.fps} FPS · Inference ${tracking.inferenceMs.toFixed(1)} ms` : 'Tracking idle',

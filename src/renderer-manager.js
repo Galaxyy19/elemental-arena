@@ -1,10 +1,10 @@
 import { $ } from './shared.js';
-import { createCanvasRenderer } from './render.js?v=0.5.14';
-import { createElementalMenu } from './elemental-menu.js?v=0.5.14';
+import { createCanvasRenderer } from './render.js?v=0.5.15';
+import { createElementalMenu } from './elemental-menu.js?v=0.5.15';
 import { waveSpirits } from './rules.js';
 import { BOSS_DIFFICULTIES } from './boss.js';
 import { GRAPHICS_PROFILES } from './graphics-quality.js';
-import { applyReducedMotion, readGraphicsPreferences, reducedMotionOverride, resolveReducedMotion, saveGraphicsPreferences } from './graphics-preferences.js?v=0.5.14';
+import { applyReducedMotion, readGraphicsPreferences, reducedMotionOverride, resolveReducedMotion, saveGraphicsPreferences } from './graphics-preferences.js?v=0.5.15';
 
 export const THREE_URL = 'https://unpkg.com/three@0.170.0/build/three.module.min.js';
 const COMBO_POP = [{ transform: 'scale(1.35)' }, { transform: 'scale(1)' }];
@@ -20,6 +20,7 @@ export function createRendererManager({ deferStart = false } = {}) {
   const quality = $('graphicsQuality');
   const reduce = $('reduceVisualMotion');
   const enableAnimations = $('enableMenuMotion');
+  const atmosphere = $('atmosphere'), impactRays = $('impactRays');
   const shake = $('cameraShake');
   const hints = $('combatHints');
   const screen = document.querySelector('.game-screen');
@@ -35,6 +36,9 @@ export function createRendererManager({ deferStart = false } = {}) {
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   let active = fallback, started = false;
   let canvas = $('arena3d');
+  // Copy the original markup before the first context writes buffer sizes
+  // and counters. A retry must not report stats from the retired renderer.
+  const canvasTemplate = canvas.cloneNode(false);
   let request = 0;
   let removeLossListener;
   const saved = readGraphicsPreferences();
@@ -43,12 +47,16 @@ export function createRendererManager({ deferStart = false } = {}) {
     mode: ['2d', '3d'].includes(saved.mode) ? saved.mode : '3d',
     quality: saved.quality === 'auto' || Object.hasOwn(GRAPHICS_PROFILES, saved.quality) ? saved.quality : 'auto',
     reduced: resolveReducedMotion(saved),
+    atmosphere: saved.atmosphere !== false,
+    impactRays: saved.impactRays !== false,
     shake: saved.shake !== false,
     hints: saved.hints === true
   };
   let versus = false, singleMode = '2d', singleMessage = '';
   select.value = settings.mode;
   quality.value = settings.quality;
+  atmosphere.checked = settings.atmosphere;
+  impactRays.checked = settings.impactRays;
   shake.checked = settings.shake;
   hints.checked = settings.hints;
   screen.toggleAttribute('data-hints', settings.hints);
@@ -65,7 +73,8 @@ export function createRendererManager({ deferStart = false } = {}) {
   }
 
   function configure() {
-    settings = { mode: select.value, quality: quality.value, reduced: settings.reduced, shake: shake.checked, hints: hints.checked };
+    settings = { ...settings, mode: select.value, quality: quality.value,
+      atmosphere: atmosphere.checked, impactRays: impactRays.checked, shake: shake.checked, hints: hints.checked };
     screen.toggleAttribute('data-hints', settings.hints);
     saveGraphicsPreferences({ ...settings, reduced: motionOverride });
   }
@@ -99,7 +108,7 @@ export function createRendererManager({ deferStart = false } = {}) {
     active.dispose?.();
     active = fallback;
     // A WebGL context is bound to its canvas. Retry on a fresh node.
-    const replacement = canvas.cloneNode(false);
+    const replacement = canvasTemplate.cloneNode(false);
     canvas.replaceWith(replacement);
     canvas = replacement;
   }
@@ -118,7 +127,7 @@ export function createRendererManager({ deferStart = false } = {}) {
     if (mode === '2d') return;
     try {
       const [THREE, { createThreeRenderer }] = await Promise.all([
-        import(THREE_URL), import('./three/renderer.js?v=0.5.14')
+        import(THREE_URL), import('./three/renderer.js?v=0.5.15')
       ]);
       if (id !== request) return;
       const onLoss = event => {
@@ -139,7 +148,7 @@ export function createRendererManager({ deferStart = false } = {}) {
     configure();
     void switchTo(select.value);
   });
-  for (const input of [quality, shake, hints]) input.addEventListener('change', configure);
+  for (const input of [quality, atmosphere, impactRays, shake, hints]) input.addEventListener('change', configure);
   reduce.addEventListener('change', () => setReducedMotion(reduce.checked));
   show('2d');
   if (!deferStart) start();

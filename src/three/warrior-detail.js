@@ -21,6 +21,13 @@ export function detailWarrior({ mesh, geo }, key, { upper, helm, cape, arms, leg
     for (const [i, leg] of legs.entries()) {
       const side = i ? 1 : -1;
       const arm = arms[i];
+      // Three overlapping lames follow the arm, bright on the camera side.
+      for (let j = 0; j < 3; j++) {
+        mesh(arm, geo.gem, j === 1 ? p.glow : p.trim, side * (.09 + j * .04),
+          .157 - j * .095, -.324, .217 - j * .027, j === 1 ? .019 : .046, .052).rotation.z = side * .29;
+      }
+      mesh(helm, geo.gem, p.trim, side * .117, .023, -.301, .138, .043, .03).rotation.z = side * .33;
+      mesh(helm, geo.gem, p.glow, side * .082, -.046, -.309, .089, .018, .024).rotation.z = side * .33;
       mesh(leg, geo.gem, p.trim, side * .115, -.49, .17, .069, .26, .074).rotation.z = side * .2;
       mesh(leg, geo.gem, p.glow, side * .186, -.513, -.111, .026, .14, .052).rotation.z = -side * .13;
       mesh(leg, geo.gem, p.trim, side * .15, -.718, .179, .053, .146, .070).rotation.z = side * -.18;

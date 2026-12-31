@@ -40,7 +40,7 @@ export function createBossWorld(T, scene, art, key, edge, landscape) {
 
   // Floor cracks spread from the Colossus when it becomes the Obsidian Ascendant (magma)
   // and stay for the Void Incarnate (void light). Deterministic, built once.
-  const crackGeometry = own(new T.BoxGeometry(1, 1, 1));
+  const crackGeometry = geo.panel;
   const segments = [];
   let seed = 7;
   const random = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;

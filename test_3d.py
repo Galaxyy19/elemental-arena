@@ -31,6 +31,14 @@ def wait_renderer(page, mode):
         page.wait_for_function("Number(document.querySelector('#arena3d').dataset.drawCalls) > 0")
 
 
+def wait_presented(page):
+    # A submitted draw or a direct fixture change can precede the next
+    # animation frame by seconds during SwiftShader startup. Verify the
+    # loop ticks before timing the resulting UI or changing quality.
+    page.evaluate("() => { window.frameReady = false; requestAnimationFrame(() => { window.frameReady = true; }); }")
+    page.wait_for_function("window.frameReady", polling=50, timeout=20000)
+
+
 def enemy_health(browser, base, errors):
     context = browser.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=1, has_touch=True)
     configure(context)
@@ -246,6 +254,7 @@ def combat(browser, base, errors):
     wait_game(page, "state === 'play' && game.lane === 2")
     page.locator('#rendererChoice').select_option('3d')
     wait_renderer(page, '3d')
+    wait_presented(page)
     page.locator('#graphicsQuality').select_option('low')
     expect(page.locator('#arena3d')).to_have_attribute('data-tier', 'low')
     page.locator('#graphicsQuality').select_option('high')
@@ -413,6 +422,7 @@ def blends(browser, base, errors):
             max: 500, type: 'caster', wind: 0, timer: 90, targets: [], slow: 0, burn: 0, flash: 0}));
           Object.assign(game, {wave: 11, blend: id, blendUnlocked: true, spawnLeft: 0, enemies, waveText: 0});
         }""", blend_id)
+        wait_presented(page)
         expect(page.locator('#blend')).to_be_enabled()
         page.keyboard.press('e')
         wait_game(page, 'game.blendCooldown > 0 && game.specialFx > 0')

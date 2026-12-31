@@ -70,6 +70,9 @@ button:focus-visible, summary:focus-visible, select:focus-visible {
 .settings button:hover, .graphics summary:hover { background: #303939; }
 .graphics summary { padding: 6px 9px; }
 .graphics-options {
+  max-height: calc(100vh - 6rem);
+  max-height: calc(100dvh - 6rem - env(safe-area-inset-bottom));
+  overflow-y: auto;
   background: #1a1f21;
   border-color: var(--line);
   color: var(--ink);
@@ -651,7 +654,10 @@ main:fullscreen {
   position: fixed;
   z-index: 6;
   inset: auto max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) auto;
-  width: min(290px, calc(100vw - 16px));
+  width: min(332px, calc(100vw - 16px));
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px - env(safe-area-inset-bottom) - env(safe-area-inset-top));
+  overflow-y: auto;
   padding: 8px 10px;
   border: 1px solid #50635e;
   border-radius: 8px;
