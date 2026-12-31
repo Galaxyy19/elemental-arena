@@ -64,6 +64,11 @@ def settle(page, ms=700):
     """Start pending transitions (the frame loop is stepped by hand) and let them finish."""
     flush = "() => document.getAnimations().length + getComputedStyle(document.querySelector('.game-screen')).opacity"
     page.evaluate(flush)
+    # A queued SwiftShader frame can delay the start of a CSS transition.
+    # Keep the duration check relative to its actual start. Poll independently
+    # of the controlled requestAnimationFrame loop.
+    page.wait_for_function("""document.getAnimations().every(a =>
+        !(a instanceof CSSTransition) || !a.pending)""", polling=50, timeout=5000)
     page.wait_for_timeout(ms)
     page.evaluate(flush)
 

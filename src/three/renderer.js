@@ -172,7 +172,7 @@ export function createThreeRenderer(T, canvas, labels) {
     const spares = new Map();
     duel = createDuelStage(T, art, labels);
     // Upgrade every lit material before the first frame so no shader compiles mid-combat.
-    lighting = createLighting(T, renderer, scene, { torches: arena.torches });
+    lighting = createLighting(T, renderer, scene, { torches: arena.torches, cardPlane: art.geo.plane });
     for (const [material, role] of art.lit) lighting.patch(material, role);
     art.onLit = (material, role) => lighting.patch(material, role);
     // Compile every lit shader now: the Colossus and companions are otherwise built, and
