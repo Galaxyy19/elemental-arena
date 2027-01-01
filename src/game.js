@@ -1,4 +1,7 @@
-import { recordBlend, recordBossImpact, recordCast, recordBuddyAttack, recordChain, recordImpact, recordMoment, recordSpecial } from './presentation.js';
+import {
+  raiseGuard, breakGuard, protecting, playerContact, recordBlend, recordBossImpact, recordCast,
+  recordBuddyAttack, recordChain, recordImpact, recordMoment, recordSpecial
+} from './presentation.js';
 import { createGameAudio } from './audio.js';
 import { readSoundSettings, saveSoundSettings } from './sound-settings.js';
 import { createCombatStepper } from './frame-clock.js';
@@ -131,6 +134,7 @@ function launch() {
   $('modeMenu').hidden = true;
   $('menu').hidden = true;
   $('end').hidden = true;
+  delete $('end').dataset.outcome;
   $('upgrade').hidden = true;
   $('pause').disabled = false;
   $('pause').textContent = 'Pause';
@@ -390,6 +394,7 @@ function blockOn(id) {
   blocks.add(id);
   if (first && game.shield > 0 && game.shieldLock <= 0) {
     game.block = true;
+    raiseGuard(game);
     game.blockAge = 0
   }
 }
@@ -471,13 +476,16 @@ function impact(s) {
       g.score += 75;
       gainCharge(16);
       float(g.x, py-55, 'PERFECT +75', '#ffe4a4');
+      playerContact(g, s, 'perfect');
       recordMoment(g, 'perfect', g.x, py, chosen);
       audio.perfect({ lane: g.lane });
       fx(g.x, py-30, e.color, 18);
       return
     }
     g.hp = Math.max(0, g.hp-Math.ceil(d*e.shield*(chosen === 'earth' ? Math.max(.55, 1-g.mastery*.10): 1)));
+    playerContact(g, s, 'block');
     spendShield(g, 15);
+    if (!g.shield) breakGuard(g);
     gainCharge(6);
     float(g.x, py-55, 'BLOCK', '#9fe5ff');
     audio.block({ lane: g.lane });
@@ -486,6 +494,7 @@ function impact(s) {
     const taken = Math.ceil(d);
     g.hp = Math.max(0, g.hp-taken);
     g.combo = 0;
+    playerContact(g, s, 'hurt', taken);
     g.hit = .25;
     float(g.x, py-55, '−'+taken, '#ff8797');
     fx(g.x, py-30, '#ff8797', 16);
@@ -522,7 +531,10 @@ function simulate(dt) {
     blockOff('motion');
   }
   const shieldRecovery = 22 * (buddyProfile(g)?.shieldRecovery ?? 1);
+  const guarded = protecting(g);
   updateShield(g, blocks.size > 0, dt, shieldRecovery);
+  if (!guarded && protecting(g)) raiseGuard(g);
+  if (guarded && g.shield === 0) breakGuard(g);
   // A broken shield cracks once; low health beats like a heart about once a second.
   if (g.shieldLock > 0 && !g.shieldBroken) {
     g.shieldBroken = true;

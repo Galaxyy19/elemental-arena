@@ -708,3 +708,18 @@ main:fullscreen {
 }
 .motion-hint { display: block; margin: 2px 0 6px 24px; font-size: 11.5px; color: #c9d4e6; max-width: 26em; }
 .motion-hint[hidden] { display: none; }
+
+/* Bias the existing edge layer away from the aim line. */
+#combatVignette[data-origin="left"]::before {
+  background: linear-gradient(to right, #ff354be6, transparent 23%);
+}
+#combatVignette[data-origin="right"]::before {
+  background: linear-gradient(to left, #ff354be6, transparent 23%);
+}
+.stage[data-renderer="3d"]:not([data-reduced]) #end[data-outcome="defeat"]:not([hidden]) {
+  animation: defeat-settle .72s ease-out both;
+}
+@keyframes defeat-settle {
+  0%, 44% { opacity: 0; }
+  100% { opacity: 1; }
+}

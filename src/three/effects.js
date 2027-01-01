@@ -1,8 +1,9 @@
+import { HAND_OFFSET, spellX, spellY } from './spell-path.js';
 import { PALETTES } from './art.js';
 import { BUDDIES, BUDDY_OFFSET } from '../buddies.js';
 import { BOSS_FORMS, BOSS_MOVES, bossWarnings } from '../boss.js';
 import { LANE_X, PLAYER_Z, worldX, worldZ } from './colosseum.js';
-import { bossImpacts, buddyAttack, chainEvents, recentImpacts, recentMoments, specialEvent } from '../presentation.js';
+import { guardState, protecting, bossImpacts, buddyAttack, chainEvents, recentImpacts, recentMoments, specialEvent } from '../presentation.js';
 import { createSpellSeals } from './spell-seals.js';
 import { DUEL_Z, TEAM } from './duel.js';
 import { lanes } from '../shared.js';
@@ -165,9 +166,12 @@ export function createEffects(T, scene, art) {
       colossusProjectile(shot, p, time, quality, reduced);
       return;
     }
-    const x = worldX(shot.x + (shot.tx - shot.x) * p);
+    // Arm 1 faces screen left in the rear camera. Offset both the head and
+    // trail at launch only, converging exactly on the original impact point.
+    const player = shot.kind === 'player';
+    const x = spellX(shot, p);
     const z = worldZ(shot.y + (shot.ty - shot.y) * p);
-    const y = 1.11 + Math.sin(p * Math.PI) * .43;
+    const y = player ? spellY(p) : 1.11 + Math.sin(p * Math.PI) * .43;
     const element = shot.kind === 'player' ? shot.element : shot.attack;
     const tint = PALETTES[element]?.light ?? 0xff8468;
     // Light pooled on the floor under each projectile grounds it and reads as cast light.
@@ -176,6 +180,29 @@ export function createEffects(T, scene, art) {
     if (quality > 0) add(floorGlow, x, .04, z, spread * 1.1, spread * 1.1, 1, tint, -Math.PI / 2);
     const dx = worldX(shot.tx) - worldX(shot.x), dz = worldZ(shot.ty) - worldZ(shot.y);
     const angle = Math.atan2(dx, dz);
+    if (player && !reduced) {
+      const hand = worldX(shot.x) - HAND_OFFSET;
+      const z0 = PLAYER_Z - .76;
+      const fade = 1 - p;
+      const reach = .31 + p * .44;
+      add(rings, hand, 1.8, z0, reach, reach, fade, tint, -.22, 0, p);
+      add(sparks, hand, 1.8, z0, .22 * fade, .34 * fade, .2 * fade, 0xfff4c2);
+      // A fan of cinders, twin curling streams, tumbling chips or a fork.
+      if (element === 'lightning') {
+        bolt(hand, 1.8, z0, x, y, z, time, .14);
+      } else for (let i = 0; i < 6; i++) {
+        const a = i * Math.PI / 3 + p * (element === 'water' ? 4 : 1);
+        const r = .22 + p * .48;
+        const f = i / 9;
+        const u = hand + (x - hand) * f + Math.cos(a) * r;
+        const v = 1.8 + (y - 1.8) * f + Math.sin(a) * r;
+        const w = z0 + (z - z0) * f;
+        const size = .105 * fade;
+        if (element === 'earth') add(stones, u, v - p * p, w, size, size, size, tint, a, p * 6);
+        else add(filaments, u, v + (element === 'fire' ? p * .42 : 0), w,
+          size * .65, size * (element === 'water' ? 3.3 : 2), size, i % 2 ? tint : 0xfff7dc, 1, angle, a);
+      }
+    }
     if (element === 'earth' || element === 'heavy') {
       add(stones, x, y, z, .34, .30, .28, 0x99a57b, time * 9, time * 11, angle);
       add(shards, x + .10, y + .09, z, .12, .20, .11, tint, time * 9, angle);
@@ -208,8 +235,8 @@ export function createEffects(T, scene, art) {
       const trailColor = element === 'earth' && i % 2 === 0 ? 0xb3a784 :
         element === 'fire' ? (i < 3 ? 0xffda86 : 0xff5729) :
         element === 'water' && i % 2 ? 0xe3ffff : tint;
-      add(trailPool, worldX(shot.x + (shot.tx - shot.x) * f) + Math.sin(a) * size,
-        1.12 + Math.sin(f * Math.PI) * .40 + Math.cos(a) * .12,
+      add(trailPool, spellX(shot, f) + Math.sin(a) * size,
+        (player ? spellY(f) : 1.12 + Math.sin(f * Math.PI) * .40) + Math.cos(a) * .12,
         worldZ(shot.y + (shot.ty - shot.y) * f), size, size * 1.45, size, trailColor, a);
     }
     if (element === 'lightning') {
@@ -508,14 +535,40 @@ export function createEffects(T, scene, art) {
       status(enemy, x, z, t, reduced);
     }
     const px = worldX(game.x);
-    if (game.block && !reduced) {
-      // Short rim highlights carry the loadout colour past the silhouette.
-      const tint = PALETTES[chosen].light;
-      for (let i = 0; i < 8; i++) {
-        const a = i * Math.PI / 4 + t * .78;
-        add(filaments, px + Math.cos(a) * .93, 1.17 + Math.sin(a) * 1.02, PLAYER_Z - .59,
-          .034, .137, .038, i % 2 ? tint : 0xfff4de, 0, 0, a);
+    const state = guardState(game);
+    const tint = PALETTES[chosen].light;
+    const broken = t - (state?.broken ?? -Infinity);
+    if (!protecting(game)) {
+      if (broken < .32 && !reduced) {
+        const p = broken / .32;
+        for (let i = 0; i < 12; i++) {
+          const a = i * Math.PI / 6;
+          add(filaments, px + Math.cos(a) * (1.26 + p * .53),
+            Math.max(.08, 1.22 + Math.sin(a) - p * p * 2.6), PLAYER_Z - .45 + p * .8,
+            .105 * (1 - p), .32 * (1 - p), .08, i % 2 ? tint : 0xff955b, p * 5, a, a + p * 4);
+        }
       }
+      return;
+    }
+    // Broken arcs stay outside the silhouette, even when the plate is hidden
+    // behind the shoulders. Contact waves travel outward from the incoming side.
+    const age = t - (state?.raised ?? -Infinity);
+    const form = reduced ? 1 : Math.min(1, age / .14);
+    const radius = 1.25 + .24 * (1 - form) ** 2;
+    for (let i = 0; i < 20; i++) {
+      const a = i * Math.PI / 10;
+      const x = Math.cos(a);
+      let flare = 0, perfect = false;
+      if (state) for (const contact of state.contacts) {
+        const since = t - contact.time;
+        const delay = reduced ? 0 : Math.abs(x - contact.side) * .092;
+        const pulse = Math.max(0, 1 - Math.abs(since - delay) / .104);
+        if (pulse > flare) { flare = pulse; perfect = contact.perfect; }
+      }
+      const r = radius + (reduced ? 0 : flare * .21);
+      const width = .044 + flare * .095 + (1 - form) * .04;
+      add(filaments, px + x * r, 1.22 + Math.sin(a) * r * .91, PLAYER_Z - .56,
+        width, .196 + flare * .12, width, flare > .14 ? (perfect ? 0xffdb74 : 0xffffff) : tint, 0, 0, a);
     }
     if (game.block && chosen === 'lightning' && !reduced) {
       bolt(px - .73, .45, PLAYER_Z - .72, px + .73, 1.87, PLAYER_Z - .72, t);
@@ -1190,7 +1243,7 @@ export function createEffects(T, scene, art) {
   }
 
   let instances = 0;
-  function sync(game, chosen, quality, reduced, finale, shatter, bossZ, duel, impactRays = true) {
+  function sync(game, chosen, quality, reduced, finale, shatter, bossZ, duel, impactRays = true, death = -1) {
     instances = 0;
     for (const pool of pools) pool.count = 0;
     for (const { batch } of groups) batch.count = 0;
@@ -1198,7 +1251,18 @@ export function createEffects(T, scene, art) {
     phoenixForm.visible = false;
     tide.visible = false;
     segments = 0;
-    if (game) {
+    if (death >= 0) {
+      if (death < 1) {
+        const radius = 1.4 * (1 - death ** 2);
+        for (let i = 0; i < 16; i++) {
+          const a = i * Math.PI / 8 + death;
+          const size = .086 * (1 - death);
+          add(filaments, worldX(game.x) + Math.cos(a) * radius,
+            .1 + Math.sin(death * Math.PI) * (i % 2 ? 1.7 : .75),
+            PLAYER_Z + Math.sin(a) * radius, size, size * 3, size, PALETTES[chosen].light, a, death * 3);
+        }
+      }
+    } else if (game) {
       const time = game.time;
       const warnings = bossWarnings(game);
       for (const enemy of game.enemies) {
