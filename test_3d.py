@@ -202,9 +202,20 @@ def combat(browser, base, errors):
               const {game} = inspectGame();
               window.specialStart = game.time;
               Object.assign(game, {specialLevel: level, charge: 100});
+              // Observe the real release synchronously after the input handler.
+              // A single 250 ms catch-up frame can skip the entire first
+              // 200 ms of the level-two effect before Playwright polls.
+              window.release = null;
+              window.addEventListener('keydown', () => {
+                const {charge, specialLevel, specialFx} = game;
+                window.release = {charge, specialLevel, specialFx};
+              }, {once:true});
             }''', level)
             page.keyboard.press('q')
-            wait_game(page, f'game.charge < 100 && game.specialLevel === {level} && game.specialFx > .6')
+            release = page.evaluate('window.release')
+            assert release and release['charge'] < 100 and release['specialLevel'] == level, release
+            assert release['specialFx'] == {2: .80, 3: 1}[level], release
+            wait_game(page, f'game.charge < 100 && game.specialLevel === {level} && game.specialFx > 0')
             if CAPTURES:
                 wait_game(page, 'game.time >= window.specialStart + .27')
                 save(page, f'special-{element}-{level}')

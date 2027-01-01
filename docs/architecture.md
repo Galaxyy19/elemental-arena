@@ -64,3 +64,29 @@ Compared main at `ee0786b` with the performance pass in headless Chromium 156 us
 Low graphics submitted fewer draws and triangles in both scenes. End-to-end timing regressed in these short software-rendered samples, so the review does not establish an input latency improvement. The Lite model produced image and world landmarks for every inference sample. The fixture does not exercise a physical camera, graphics driver, or Safari.
 
 An isolated Node 24 run used Three.js r170 to pose 81 spectators and 14 torches across 1,800 simulated Low frames at 30 Hz. Median CPU time over six runs fell from 34.66 to 5.60 ms for that loop, and matrix writes fell from 345,600 to 66,000. This excludes WebGL submission, rasterization, and all combat work.
+
+### Player combat feedback
+
+Waves and Boss Battle use the same player rig. The camera sees the back of the
+left gauntlet, so the projectile head, trail and point light use the offset in
+`src/three/spell-path.js`. Only a spawned shot starts a release. Tracking
+provides a classified gesture, not a world-space wrist or charge-up phase.
+No pose samples enter the renderer.
+
+`src/presentation.js` stores per-run timestamps in a WeakMap. Perfect blocks
+consume the combat block age, so shield formation has its own timestamp.
+The two newest contacts drive a single segmented rim. Source X relative to
+the target selects the side. A straight hit uses the center. Blocks with
+chip damage still use the shield cue. Unblocked damage updates one bounded
+recoil envelope. Normal release immediately removes the rim. Running out of
+energy breaks it into falling pieces instead.
+
+The death pose and collapsing motes use the presentation clock because the
+simulation stops at defeat. The last pose is drawn before rendering goes idle.
+Retry is available throughout. Reduced motion selects the settled pose directly.
+The new shapes use existing effect batches and the existing HUD edge layer.
+
+Run `python test_combat_beats.py` with the same Chromium and Three.js
+environment as the 3D suite. Set `BEAT_FRAMES` to an empty directory for
+the 844 × 390 scripted encounter only. The optional export never includes
+camera input. [Watch the 30 fps timing reference](combat-beats.mp4).
