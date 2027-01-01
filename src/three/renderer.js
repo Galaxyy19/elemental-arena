@@ -1,4 +1,4 @@
-import { castPose, recentMoments, specialEvent, specialWorld as readSpecialWorld } from '../presentation.js';
+import { guardState, protecting, recoil, castPose, recentMoments, specialEvent, specialWorld as readSpecialWorld } from '../presentation.js';
 import { createDuelStage } from './duel.js';
 import { BOSS_FORMS, bossAppearance } from '../boss.js';
 import { bossAtmosphere } from '../boss-cinematic.js';
@@ -361,11 +361,12 @@ export function createThreeRenderer(T, canvas, labels) {
       resize = false;
     }
 
-    function syncPlayer(time, snapshot, settings) {
+    function syncPlayer(time, snapshot, settings, death) {
       const { game, state, chosen } = snapshot;
       for (const [key, actor] of Object.entries(players)) actor.root.visible = key === chosen;
       const hero = players[chosen];
       const reduced = settings.reduced;
+      hero.helm.rotation.x = 0;
       if (!game) {
         hero.root.position.set(aspect >= 1.15 ? 2.55 : 0, .055, 3.0);
         hero.root.rotation.y = -.26 + (reduced ? 0 : (time - previewStart) * .44);
@@ -380,14 +381,40 @@ export function createThreeRenderer(T, canvas, labels) {
       }
       hero.root.position.set(worldX(game.x), .045, PLAYER_Z);
       hero.root.rotation.y = Math.PI + (!reduced ? dodgeSide * game.dodge * .35 : 0);
+      const defense = guardState(game);
+      const guard = protecting(game);
+      const rise = reduced ? 1 : Math.min(1, (game.time - (defense?.raised ?? -Infinity)) / .13);
+      hero.shield.scale.set(1.28, .42 + .68 * (1 - (1 - rise) ** 3), 1);
+      const kick = reduced ? 0 : recoil(game);
       const event = specialEvent(game);
       const special = event ? Math.sin(Math.min(1, game.specialFx / event.duration) * Math.PI * .78) : 0;
+      const cast = guard ? 0 : castPose(game);
       pose(hero, {
-        time: game.time, idle: reduced ? 0 : 1, cast: castPose(game),
-        guard: game.block, dodge: reduced ? 0 : dodgeSide * game.dodge / .27,
-        special, hit: game.hit / .25, win: game.won ? Math.min(1, (time - endTime) * 3) : game.breakTimer > 0 ? Math.min(1, game.breakTimer * 3) : 0,
-        fall: state === 'end' && !game.won ? Math.min(1, (time - endTime) * (reduced ? 20 : 2.15)) : 0
+        time: game.time, idle: reduced ? 0 : 1, cast,
+        guard, dodge: reduced ? 0 : dodgeSide * game.dodge / .27,
+        special, hit: kick * 1.32, win: game.won ? Math.min(1, (time - endTime) * 3) : game.breakTimer > 0 ? Math.min(1, game.breakTimer * 3) : 0,
       });
+      if (death < 0) {
+        // Open the elbow past the silhouette for the rear gameplay camera.
+        if (!reduced) {
+          hero.arms[1].rotation.z += cast * .61;
+          hero.upper.rotation.y += cast * .53;
+        }
+        if (kick) hero.body.rotation.z += defense.hit.side * kick * .21;
+        return;
+      }
+      // The simulation has stopped. Fall to the knees, then pitch forward
+      // on the presentation clock, overriding cast, guard and dodge together.
+      const drop = Math.min(1, death * 1.8);
+      const bow = Math.max(0, (death - .24) / .76);
+      const settle = bow * bow * (3 - 2 * bow);
+      pose(hero, { time: 0, idle: 0 });
+      hero.body.position.y = -.56 * drop * drop;
+      hero.body.rotation.x = -.22 * (1 - drop) + settle * .61;
+      hero.helm.rotation.x = .48 * drop;
+      hero.legs[0].rotation.x = -.94 * drop;
+      hero.legs[1].rotation.x = -.71 * drop;
+      hero.arms[1].rotation.x = -.65 * (1 - settle);
     }
 
     function renderDuel(time, seconds, match, settings, prioritizeTracking) {
@@ -483,6 +510,7 @@ export function createThreeRenderer(T, canvas, labels) {
       metricsFrames++;
     }
 
+    let defeatSettled = false;
     function render(time, snapshot, settings, motionActive) {
       // Loss is synchronous, but the browser queues webglcontextlost. Leave
       // the switch to Classic to the listener even if a frame runs in between.
@@ -526,9 +554,11 @@ export function createThreeRenderer(T, canvas, labels) {
         || snapshot.chosen !== previousChoice || settings !== previousSettings;
       const cap30 = snapshot.state !== 'play' || settings.quality === 'low'
         || (settings.quality === 'auto' && tier === 0);
-      const staticView = snapshot.state === 'paused' || snapshot.state === 'upgrade'
-        || snapshot.state === 'mode' || (snapshot.state === 'menu' && settings.reduced)
-        || (snapshot.state === 'end' && seconds - endTime > (bossVictory(snapshot.game) ? FINALE : .53));
+      const atRest = snapshot.state === 'end' && (snapshot.game.won
+        ? seconds - endTime > (bossVictory(snapshot.game) ? FINALE : .53)
+        : defeatSettled);
+      const staticView = atRest || snapshot.state === 'paused' || snapshot.state === 'upgrade'
+        || snapshot.state === 'mode' || (snapshot.state === 'menu' && settings.reduced);
       const reserveFrame = prioritizeTracking && yieldToTracking;
       yieldToTracking = false;
       if (!changed && (reserveFrame || (!resize && (staticView || (cap30 && time - lastRender < 30) || time < nextRender)))) return;
@@ -557,7 +587,10 @@ export function createThreeRenderer(T, canvas, labels) {
       specialWorld.setNight(night);
       hemi.intensity = 1.52 - night * .5;
       key.intensity = 2.68 - night * .95;
-      const special = readSpecialWorld(snapshot.game);
+      const dying = snapshot.state === 'end' && !snapshot.game.won;
+      const death = dying ? (settings.reduced ? 1 : Math.min(1, (seconds - endTime) / .59)) : -1;
+      defeatSettled = death === 1;
+      const special = dying ? null : readSpecialWorld(snapshot.game);
       specialWorld.update(special, tier, settings.reduced);
       const world = bossAtmosphere(snapshot.game);
       const finale = bossVictory(snapshot.game) && snapshot.state === 'end' ? seconds - endTime : -1;
@@ -570,14 +603,14 @@ export function createThreeRenderer(T, canvas, labels) {
       } else bossWorld.update(null);
       excitement += (crowdTarget(snapshot.game, snapshot.state) - excitement) * Math.min(1, step * 4);
       arena.animate(settings.reduced ? 0 : activeTime, sceneryTier, settings.reduced, excitement, night);
-      syncPlayer(seconds, snapshot, settings);
+      syncPlayer(seconds, snapshot, settings, death);
       syncEnemies(snapshot.game, !settings.reduced, snapshot.game?.won ? seconds - endTime : 0);
       rigs.begin();
       rigs.add(players[snapshot.chosen].root);
       for (const actor of enemies.values()) rigs.add(actor.root);
       buddies.sync(snapshot.game, rigs, settings.reduced);
       rigs.end();
-      effects.sync(snapshot.game, snapshot.chosen, tier, settings.reduced, finale, SHATTER, lastBossZ, null, settings.impactRays);
+      effects.sync(snapshot.game, snapshot.chosen, tier, settings.reduced, finale, SHATTER, lastBossZ, null, settings.impactRays, death);
       const cameraMode = frameCamera(camera, aspect, snapshot, settings, finale);
       if (canvas.dataset.camera !== cameraMode) canvas.dataset.camera = cameraMode;
       lighting.update({ enemies, game: snapshot.game, chosen: snapshot.chosen, profile, reduced: settings.reduced,

@@ -1,3 +1,4 @@
+import { HAND_OFFSET, spellX, spellY } from './spell-path.js';
 // Which spells, impacts and boss moments light the arena this frame. Pure: it reads the
 // game snapshot and returns light requests ranked by gameplay importance, so the budget
 // and every element's look can be tested without WebGL. Nothing here allocates per
@@ -128,7 +129,7 @@ export function createLightPlan() {
       const element = shot.kind === 'player' ? shot.element : shot.attack;
       const palette = ELEMENT_LIGHT[element] ?? ELEMENT_LIGHT.caster;
       push(shot.kind === 'player' ? PRIORITY.playerShot : PRIORITY.enemyShot,
-        worldX(shot.x + (shot.tx - shot.x) * p), 1.15 + Math.sin(p * Math.PI) * .43, worldZ(shot.y + (shot.ty - shot.y) * p),
+        spellX(shot, p), shot.kind === 'player' ? spellY(p) : 1.15 + Math.sin(p * Math.PI) * .43, worldZ(shot.y + (shot.ty - shot.y) * p),
         palette.color, shot.kind === 'player' ? 2.1 : 1.3, 4.2);
     }
     for (const impact of recentImpacts(game)) {
@@ -154,7 +155,7 @@ export function createLightPlan() {
     }
     const cast = castPose(game);
     if (cast > 0 && ELEMENT_LIGHT[chosen]) {
-      push(PRIORITY.cast, worldX(game.x), 1.6, PLAYER_Z - .9, ELEMENT_LIGHT[chosen].flash, cast * 1.7, 3.4);
+      push(PRIORITY.cast, worldX(game.x) - HAND_OFFSET, 1.8, PLAYER_Z - .76, ELEMENT_LIGHT[chosen].flash, cast * 1.7, 3.4);
     }
     for (const enemy of game.enemies) {
       if (enemy.type === 'colossus') continue;
@@ -193,7 +194,7 @@ export function createLightPlan() {
   function plan(game, chosen, { budget = LIGHT_SLOTS, reduced = false, decorative = true, finale = -1, bossZ = 0, duel = null } = {}) {
     used = 0;
     if (duel) versus(duel, reduced);
-    if (game) {
+    if (game && game.hp !== 0) {
       if (game.mode === 'boss') boss(game, reduced);
       special(game, reduced);
       combat(game, chosen, reduced);

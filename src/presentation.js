@@ -118,3 +118,37 @@ export function castPose(game) {
   if (age < 0 || age >= .32) return 0;
   return age < .065 ? .35 + age / .1 : (1 - (age - .065) / .255) ** 1.4;
 }
+
+// Presentation only. A run owns one damage envelope and the two newest
+// guard contacts. The simulation clock stops these envelopes during pause.
+const defenses = new WeakMap();
+function defense(game) {
+  if (!defenses.has(game)) defenses.set(game, { raised: -Infinity, broken: -Infinity, contacts: [] });
+  return defenses.get(game);
+}
+export const guardState = game => defenses.get(game);
+export const protecting = game => game.block && game.shield > 0 && game.shieldLock <= 0;
+export function raiseGuard(game) {
+  const state = defense(game);
+  state.raised = game.time;
+  state.broken = -Infinity;
+  state.contacts.length = 0;
+}
+export function breakGuard(game) {
+  defense(game).broken = game.time;
+}
+export function playerContact(game, shot, kind, damage = 0) {
+  const state = defense(game);
+  const side = Math.sign(shot.x - shot.tx) || 0;
+  if (kind === 'hurt') {
+    const strength = Math.min(1, .46 + damage / game.maxHp * 2.4);
+    state.hit = { time: game.time, side, strength: Math.max(strength, recoil(game)) };
+  } else {
+    if (state.contacts.length === 2) state.contacts.shift();
+    state.contacts.push({ time: game.time, side, perfect: kind === 'perfect' });
+  }
+}
+export function recoil(game) {
+  const hit = guardState(game)?.hit;
+  return hit && game.hit > 0 ? hit.strength * Math.max(0, 1 - (game.time - hit.time) / .24) ** 2 : 0;
+}

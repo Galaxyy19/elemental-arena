@@ -1,3 +1,4 @@
+import { guardState, recoil } from './presentation.js';
 import { $ } from './shared.js';
 import { createCanvasRenderer } from './render.js?v=0.5.15';
 import { createElementalMenu } from './elemental-menu.js?v=0.5.15';
@@ -166,9 +167,14 @@ export function createRendererManager({ deferStart = false } = {}) {
       const health = game.hp / game.maxHp;
       const beat = settings.reduced ? .5 : .5 + .5 * Math.sin(time * .0075);
       const low = health < .3 && game.hp > 0 ? .25 + (.3 - health) / .3 * (.3 + .35 * beat) : 0;
-      hurt = Math.max(game.hit / .25 * .9, low);
+      const pulse = recoil(game);
+      const side = pulse ? guardState(game).hit.side : 0;
+      const origin = side < 0 ? 'left' : side > 0 ? 'right' : 'center';
+      if ((pulse || low) && vignette.dataset.origin !== origin) vignette.dataset.origin = origin;
+      hurt = Math.max(pulse * (settings.reduced ? .55 : 1), low);
       ready = game.charge >= 100 ? (settings.reduced ? .55 : .4 + .25 * beat) : 0;
     }
+    if (!hurt && vignette.dataset.origin) delete vignette.dataset.origin;
     const nextHurt = hurt.toFixed(2), nextReady = ready.toFixed(2);
     if (nextHurt !== vignetteHurt) vignette.style.setProperty('--hurt', vignetteHurt = nextHurt);
     if (nextReady !== vignetteReady) vignette.style.setProperty('--ready', vignetteReady = nextReady);
